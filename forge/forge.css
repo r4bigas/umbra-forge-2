@@ -194,7 +194,7 @@ main { position: relative; min-width: 0; outline: none; }
 .level output { text-align: right; color: var(--text); font-weight: 600; }
 input[type='range'] { accent-color: var(--brass); height: 24px; }
 
-.points { flex-direction: row !important; gap: 10px !important; }
+.points { flex-direction: row !important; flex-wrap: wrap; gap: 10px !important; }
 .pt { flex: 1; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); }
 .pt-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--text-2); }
 .pt-row b { font-size: 17px; color: var(--text); }
@@ -889,3 +889,17 @@ body.engine .web-only { display: none !important; }
 .rx-row code { flex: 1; min-width: 0; padding: 8px; border-radius: var(--r-sm); background: var(--bg-2); border: 1px solid var(--line); font: 12px/1.45 var(--font-mono); word-break: break-all; user-select: all; }
 .warn-note { margin: 0; font-size: 12px; color: var(--ember); }
 @media (max-width: 900px) { .maps-layout { grid-template-columns: 1fr; } }
+
+/* PoE2 weapon set allocation (PoB2 colours: set I colorCodes.NEGATIVE, set II colorCodes.POSITIVE) */
+.ws-group { display: inline-flex; gap: 2px; }
+.ws-btn { font: 700 14px/1 var(--font-display); }
+.ws-btn.ws-1[aria-pressed="true"] { color: #fff; border-color: #dd0022; background: rgba(221, 0, 34, 0.32); }
+.ws-btn.ws-2[aria-pressed="true"] { color: #fff; border-color: #33ff77; background: rgba(51, 255, 119, 0.22); }
+.tip-ws { margin: 0; padding: 0 14px 10px; font-size: 12px; font-weight: 600; }
+.tip-ws.ws-1 { color: #ff5a6e; }
+.tip-ws.ws-2 { color: #33ff77; }
+.mastery-pop button[aria-selected="true"] { border-color: rgba(217, 180, 104, 0.8); background: var(--surface-2); }
+.pt-ws { font-size: 12px; color: var(--text-3); }
+.pt-ws .ws-1 { color: #ff5a6e; }
+.pt-ws .ws-2 { color: #33ff77; }
+.pt-ws { flex-basis: 100%; margin: 0; }

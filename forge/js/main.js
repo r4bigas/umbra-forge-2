@@ -1,6 +1,6 @@
 import { loadTree } from './tree.js';
 import { Renderer } from './renderer.js';
-import { summarize, nodeStats, aggregate, CAT_LABEL } from './stats.js';
+import { summarize, nodeStats, aggregate, CAT_LABEL, ATTRS, attrStats } from './stats.js';
 import { decodeCode, encodeCode, parseBuild, serializeBuild } from './pob.js';
 import { renderMeta } from './meta.js';
 import { engine } from './engine.js';
@@ -21,13 +21,14 @@ const classAttr = (c) => { const b = { str: c.base_str, dex: c.base_dex, int: c.
 const TYPE_LABEL = { normal: 'Passiva', notable: 'Notável', keystone: 'Keystone', mastery: 'Maestria', socket: 'Encaixe de Joia', ascStart: 'Ascendância', classStart: 'Início de classe' };
 
 let tree, renderer, gamedata = { gems: {}, displayStats: [] };
-const state = { classIndex: 0, ascIndex: 0, ascId: null, level: 90, alloc: new Set(), mastery: new Map() };
-const ui = { hover: null, preview: { add: new Set(), remove: new Set() }, matches: new Set(), matchList: [], focus: null, view: 'tree', imported: null, touchArmed: null };
+// ws: PoE2 weapon set (1|2) of allocated nodes; attr: chosen attribute ('Str'|'Dex'|'Int') of attribute nodes
+const state = { classIndex: 0, ascIndex: 0, ascId: null, level: 90, alloc: new Set(), mastery: new Map(), ws: new Map(), attr: new Map() };
+const ui = { allocMode: 0, lastAttr: 'Str', hover: null, preview: { add: new Set(), remove: new Set() }, matches: new Set(), matchList: [], focus: null, view: 'tree', imported: null, touchArmed: null };
 const undoStack = { past: [], future: [] };
 
 // ---------------------------------------------------------------- state
 function snapshot() {
-  return JSON.stringify({ c: state.classIndex, a: state.ascIndex, l: state.level, n: [...state.alloc], m: [...state.mastery] });
+  return JSON.stringify({ c: state.classIndex, a: state.ascIndex, l: state.level, n: [...state.alloc], m: [...state.mastery], w: [...state.ws], t: [...state.attr] });
 }
 function restore(json) {
   const s = JSON.parse(json);
@@ -35,10 +36,12 @@ function restore(json) {
   state.ascId = tree.ascendancyId(s.c, s.a);
   state.alloc = new Set(s.n.filter((id) => tree.nodes.has(String(id))).map(String));
   state.mastery = new Map(s.m);
+  state.ws = new Map(s.w || []); state.attr = new Map(s.t || []);
 }
 function commit(mutator) {
   const before = snapshot();
   mutator();
+  for (const m of [state.ws, state.attr]) for (const id of m.keys()) if (!state.alloc.has(id)) m.delete(id); // PoB2 drops both on deallocation
   if (snapshot() === before) return;
   undoStack.past.push(before);
   if (undoStack.past.length > 200) undoStack.past.shift();
@@ -93,7 +96,9 @@ function syncTree() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
     try {
-      await engine.call('set_tree', { classId: tree.classId(state.classIndex), ascendClassId: state.ascIndex, nodes: [...state.alloc, ...(ui.extra || [])], mastery: Object.fromEntries(state.mastery) }, 'tree');
+      const node = (id) => state.ws.has(id) || state.attr.has(id) ? { id, ws: state.ws.get(id), attr: state.attr.get(id) } : id;
+      await engine.call('set_tree', { classId: tree.classId(state.classIndex), ascendClassId: state.ascIndex, nodes: [...[...state.alloc].map(node), ...(ui.extra || [])],
+        mastery: Object.fromEntries(state.mastery), allocMode: ui.allocMode }, 'tree');
       refreshEngine('tree');
     } catch (e) { toast('PoB: ' + e, false, true); }
   }, 60);
@@ -109,6 +114,7 @@ async function pullTree() {
   state.alloc = new Set(t.alloc.filter((id) => tree.nodes.has(id) && tree.nodes.get(id).type !== 'classStart'));
   ui.extra = [...t.extra, ...t.alloc.filter((id) => !tree.nodes.has(id))]; // cluster-jewel nodes live only in PoB
   state.mastery = new Map(Object.entries(t.mastery));
+  state.ws = new Map(Object.entries(t.ws || {})); state.attr = new Map(Object.entries(t.attr || {}));
   ui.tattoos = t.tattoos || {};
   const info = await engine.call('info');
   state.level = info.level;
@@ -271,7 +277,7 @@ function goClass() { const n = tree.classStart.get(state.classIndex); if (n) fly
 function goAsc() { const n = state.ascId && tree.ascStart.get(state.ascId); if (n) flyTo(n.groupRef.x, n.groupRef.y, 0.32); else toast('Escolha uma ascendância primeiro'); }
 
 function viewState() {
-  return { alloc: state.alloc, mastery: state.mastery, classIndex: state.classIndex, ascId: state.ascId, hover: ui.hover, preview: ui.preview, matches: ui.matches, focus: ui.focus, heat: ui.heat, jewels: ui.jewels, tattoos: ui.tattoos };
+  return { alloc: state.alloc, mastery: state.mastery, ws: state.ws, attr: state.attr, classIndex: state.classIndex, ascId: state.ascId, hover: ui.hover, preview: ui.preview, matches: ui.matches, focus: ui.focus, heat: ui.heat, jewels: ui.jewels, tattoos: ui.tattoos };
 }
 
 // ---------------------------------------------------------------- interaction
@@ -306,9 +312,51 @@ function activate(node) {
     return;
   }
   if (node.type === 'mastery') { openMastery(node, path); return; }
-  commit(() => path.forEach((n) => state.alloc.add(n.id)));
+  if (node.isAttribute) { openAttr(node, path); return; }
+  commit(() => allocPath(path));
   const pts = tree.countPoints(state);
   if (pts.main > pts.mainMax || pts.asc > pts.ascMax) toast('Acima do limite de pontos', true);
+}
+
+// PoB2's AllocNode: the path goes to the weapon set being allocated (never ascendancy, keystone or socket nodes)
+// and its attribute nodes take the last chosen attribute
+function allocPath(path) {
+  for (const n of path) {
+    state.alloc.add(n.id);
+    if (ui.allocMode && !n.ascendancyName && n.type !== 'keystone' && n.type !== 'socket' && !n.containJewelSocket) state.ws.set(n.id, ui.allocMode);
+    if (n.isAttribute && !state.attr.has(n.id)) state.attr.set(n.id, ui.lastAttr);
+  }
+}
+
+// PoE2 attribute node: choose Strength, Dexterity or Intelligence (on allocation, or right click to change)
+const ATTR_PT = { Str: 'Força', Dex: 'Destreza', Int: 'Inteligência' };
+function openAttr(node, path) {
+  const pop = $('#mastery');
+  $('#tip').hidden = true;
+  const cur = state.attr.get(node.id);
+  pop.innerHTML = `<header><span class="eyebrow">Atributo</span><h3>${esc(node.name)}</h3></header>
+    <ul role="listbox" aria-label="Escolha o atributo">${ATTRS.map((a) => `
+      <li><button type="button" role="option" class="attr-opt attr-${a.toLowerCase()}" data-attr="${a}" aria-selected="${a === cur}"><span class="eyebrow">${ATTR_PT[a]}</span><br>${attrStats(node, a).map(statHTML).join('<br>')}</button></li>`).join('')}
+    </ul>`;
+  const [sx, sy] = renderer.toScreen(node.x, node.y);
+  placeFloating(pop, sx, sy);
+  pop.hidden = false;
+  pop.querySelector(`[data-attr="${cur || ui.lastAttr}"]`)?.focus();
+  pop.onclick = (ev) => {
+    const b = ev.target.closest('button[data-attr]');
+    if (!b) return;
+    ui.lastAttr = b.dataset.attr;
+    commit(() => { if (path) allocPath(path); state.attr.set(node.id, b.dataset.attr); });
+    closeMastery();
+  };
+}
+
+// PoB2's weapon set allocation mode (its point display toggle): new allocations go to set I or II
+function setAllocMode(m) {
+  ui.allocMode = ui.allocMode === m ? 0 : m;
+  for (const b of $$('[data-action^="ws-"]')) b.setAttribute('aria-pressed', String(b.dataset.action === 'ws-' + ui.allocMode));
+  toast(ui.allocMode ? `Alocando no conjunto de armas ${ui.allocMode === 1 ? 'I' : 'II'}` : 'Alocação normal');
+  if (engine) syncTree();
 }
 
 function openMastery(node, path) {
@@ -357,7 +405,9 @@ function showTip(node, sx, sy, info) {
     const chosen = state.mastery.get(node.id);
     body = `<ul class="tip-effects">${node.masteryEffects.map((e) => `<li class="${String(e.effect) === String(chosen) ? 'on' : ''}">${e.stats.map(statHTML).join('<br>')}</li>`).join('')}</ul>`;
   } else {
-    body = `<ul class="tip-stats">${(node.stats || []).map((s) => `<li>${statHTML(s)}</li>`).join('')}</ul>`;
+    body = `<ul class="tip-stats">${nodeStats(node, state).map((s) => `<li>${statHTML(s)}</li>`).join('')}</ul>`;
+    const ws = state.ws.get(node.id);
+    if (ws) body += `<p class="tip-ws ws-${ws}">Conjunto de armas ${ws === 1 ? 'I' : 'II'}</p>`;
     if (node.reminderText?.length) body += `<p class="tip-reminder">${node.reminderText.map(esc).join('<br>')}</p>`;
     if (node.flavourText) body += `<p class="tip-flavour">${esc(node.flavourText)}</p>`;
   }
@@ -376,9 +426,7 @@ function showTip(node, sx, sy, info) {
   tip.className = 'tip t-' + node.type + (alloc ? ' is-alloc' : '');
   const tattoo = ui.tattoos?.[node.id];
   if (tattoo) body = `<p class="tip-tattoo">Tatuagem em ${esc(node.name)}</p><ul class="tip-stats">${(tattoo.stats || []).map((x) => `<li>${statHTML(x)}</li>`).join('')}</ul>`;
-  const canTattoo = engine && !node.ascendancyName && (node.type === 'keystone' || (node.type === 'normal' && /^(Strength|Dexterity|Intelligence)$/.test(node.name))
-    || (node.type === 'notable' && /^\+30 to (Strength|Dexterity|Intelligence)/.test(node.stats?.[0] || '')) || tattoo);
-  if (canTattoo) foot += '<span class="tip-hint">Botão direito: tatuagem</span>';
+  if (node.isAttribute && alloc) foot += '<span class="tip-hint">Botão direito: trocar atributo</span>';
   tip.innerHTML = `<header><span class="eyebrow">${TYPE_LABEL[node.type]}${asc ? ' · ' + esc(asc) : ''}</span><h3>${esc(tattoo?.name || node.name)}</h3></header>${body}<div class="tip-pob"></div><footer>${foot}</footer>`;
   placeFloating(tip, sx, sy);
   if (engine) pobDiff(node, sx, sy);
@@ -391,7 +439,7 @@ function pobDiff(node, sx, sy) {
   diffTimer = setTimeout(async () => {
     const lines = await engine.call('node_tooltip', { node: node.id }, 'tip').catch(() => null);
     const box = $('#tip .tip-pob');
-    if (!lines || !box || ui.hover !== node) return;
+    if (!lines || !box || ui.hover !== node || $('#tip').hidden) return; // hidden: a choice popup took its place
     const text = (l) => (l.runs || []).map(([t]) => t).join('');
     const start = lines.findIndex((l) => /^(Allocating|Unallocating|Removing)/.test(text(l)));
     if (start < 0) return;
@@ -476,9 +524,9 @@ function bindCanvas() {
   }, { passive: false });
   cv.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    // right click on a node: PoB's tattoo popup (attribute nodes, +30 attribute notables, keystones)
-    const n = engine && renderer.hit(e.offsetX, e.offsetY);
-    if (n) { hideHover(); openPobPopup('tattoo_open', { node: n.id }); }
+    // right click on an allocated attribute node: change its attribute (PoB2 has no tattoos)
+    const n = renderer.hit(e.offsetX, e.offsetY);
+    if (n?.isAttribute && state.alloc.has(n.id)) { hideHover(); openAttr(n, null); }
   });
 
   const mini = $('#minimap');
@@ -553,7 +601,8 @@ function renderSide() {
   const meter = (v, max) => `<div class="meter ${v > max ? 'over' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${v}"><i style="--p:${Math.min(1, v / max)}"></i></div>`;
   $('#points').innerHTML = `
     <div class="pt"><div class="pt-row"><span>Passivas</span><b class="num">${pts.main}<small>/${pts.mainMax}</small></b></div>${meter(pts.main, pts.mainMax)}</div>
-    <div class="pt"><div class="pt-row"><span>Ascendância</span><b class="num">${pts.asc}<small>/${pts.ascMax}</small></b></div>${meter(pts.asc, pts.ascMax)}</div>`;
+    <div class="pt"><div class="pt-row"><span>Ascendância</span><b class="num">${pts.asc}<small>/${pts.ascMax}</small></b></div>${meter(pts.asc, pts.ascMax)}</div>
+    ${pts.ws1 || pts.ws2 ? `<p class="pt-ws">Conjuntos de armas: <b class="ws-1 num">I ${pts.ws1}</b> · <b class="ws-2 num">II ${pts.ws2}</b></p>` : ''}`;
   $('#core').innerHTML = `
     <div class="pool life"><span>Vida</span><b class="num">${sum.ci ? '1 <small>CI</small>' : fmt(sum.life)}</b><small>${sum.incLife ? `+${sum.incLife}% aumentada` : 'sem % da árvore'}</small></div>
     <div class="pool mana"><span>Mana</span><b class="num">${fmt(sum.mana)}</b><small>base + Int</small></div>
@@ -794,7 +843,7 @@ function bindShell() {
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
-      ({ import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc,
+      ({ import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
         reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast('Árvore limpa', true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),

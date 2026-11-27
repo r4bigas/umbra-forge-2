@@ -115,6 +115,64 @@ fn sweep_build(s: &mut Sweep, tag: &str, xml: &str) {
     s.call(tag, "editor_popup_close", Value::Null);
 }
 
+// PoE2 tree mechanics: class/ascendancy round trip, weapon set allocation, attribute choice.
+fn tree_mechanics(s: &mut Sweep, root: &std::path::Path) {
+    let t = "tree";
+    let tree: Value = serde_json::from_str(&std::fs::read_to_string(root.join("../../assets/tree/tree.json")).expect("tree.json")).unwrap();
+    s.call(t, "new_build", Value::Null);
+    // every class and ascendancy the UI offers: classId is PoB2's integerId, ascendClassId PoB2's 1-based order
+    for (ci, class) in tree["classes"].as_array().unwrap().iter().enumerate() {
+        let id = class["integerId"].as_i64().unwrap();
+        let start = tree["nodes"].as_object().unwrap().iter()
+            .find(|(_, n)| n["classStarts"].as_array().map_or(false, |a| a.iter().any(|x| x.as_u64() == Some(ci as u64))))
+            .map(|(k, _)| k.clone()).unwrap_or_default();
+        let ascs = class["ascendancies"].as_array().cloned().unwrap_or_default();
+        for asc in 0..=ascs.len() {
+            let st = s.call(t, "set_tree", json!({ "classId": id, "ascendClassId": asc, "nodes": [] }));
+            s.check(t, st["classId"].as_i64() == Some(id), &format!("class {}: tree_state.classId {} != {id}", class["name"], st["classId"]));
+            s.check(t, st["alloc"].as_array().map_or(false, |a| a.iter().any(|x| x.as_str() == Some(start.as_str()))),
+                &format!("class {}: start node {start} not allocated", class["name"]));
+            let want = if asc == 0 { "None".to_string() } else { ascs[asc - 1]["name"].as_str().unwrap_or("").to_string() };
+            s.check(t, st["ascendClassName"].as_str() == Some(want.as_str()), &format!("class {} asc {asc}: {} != {want}", class["name"], st["ascendClassName"]));
+        }
+    }
+    // Witch (integerId 1): start 54447 -> 44871 (+10 ES) -> 56216 (+5 to any Attribute)
+    let witch = json!(1);
+    let st = s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": ["44871", { "id": "56216", "ws": 2, "attr": "Str" }] }));
+    s.check(t, st["ws"]["56216"] == 2, &format!("tree_state.ws[56216] = {} (want 2)", st["ws"]["56216"]));
+    s.check(t, st["attr"]["56216"] == "Str", &format!("tree_state.attr[56216] = {} (want Str)", st["attr"]["56216"]));
+    s.call(t, "weapon_swap", json!({ "second": false }));
+    let str1 = s.call(t, "output", Value::Null)["Str"].as_f64().unwrap_or(0.0);
+    s.call(t, "weapon_swap", json!({ "second": true }));
+    let str2 = s.call(t, "output", Value::Null)["Str"].as_f64().unwrap_or(0.0);
+    s.check(t, str2 == str1 + 5.0, &format!("weapon set II node: Str {str1} -> {str2} after weapon_swap (want +5)"));
+    s.call(t, "weapon_swap", json!({ "second": false }));
+    let dex0 = s.call(t, "output", Value::Null)["Dex"].as_f64().unwrap_or(0.0);
+    let st = s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": ["44871", { "id": "56216", "attr": "Dex" }] }));
+    s.check(t, st["attr"]["56216"] == "Dex" && st["ws"].get("56216").is_none(), &format!("attr Dex / ws 0 not kept: {} {}", st["attr"], st["ws"]));
+    let dex1 = s.call(t, "output", Value::Null)["Dex"].as_f64().unwrap_or(0.0);
+    s.check(t, dex1 == dex0 + 5.0, &format!("attribute node set to Dex: Dex {dex0} -> {dex1} (want +5)"));
+    // a choice survives a set_tree that does not resend it; deallocating drops it; reallocating defaults to
+    // Strength, as PoB2's AllocNode does
+    let st = s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": ["44871", "56216"] }));
+    s.check(t, st["attr"]["56216"] == "Dex", &format!("kept attribute {} (want Dex)", st["attr"]["56216"]));
+    let st = s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": ["44871"] }));
+    s.check(t, st["attr"].get("56216").is_none(), "deallocated attribute node kept its override");
+    let st = s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": ["44871", "56216"] }));
+    s.check(t, st["attr"]["56216"] == "Str", &format!("default attribute {} (want Str)", st["attr"]["56216"]));
+    // the other tree methods inherited from Umbra 1 must work on PoB2
+    let tip = s.call(t, "node_tooltip", json!({ "node": "56216" }));
+    s.check(t, tip.as_array().map_or(false, |l| !l.is_empty()), "node_tooltip empty");
+    let jr = s.call(t, "jewel_radii", Value::Null);
+    s.check(t, jr["radii"].as_array().map_or(false, |l| !l.is_empty()), "jewel_radii has no radii");
+    let mut p = s.call(t, "node_power", json!({ "start": true, "index": 1, "maxDepth": 3 }));
+    for _ in 0..2000 { if p["done"] == true || p.is_null() { break; } p = s.call(t, "node_power", json!({ "index": 1 })); }
+    s.check(t, p["nodes"].as_object().map_or(false, |m| !m.is_empty()), "node_power returned no nodes");
+    let tl = s.call(t, "timeless_open", Value::Null);
+    s.check(t, !tl.is_null(), "timeless_open returned nothing");
+    s.call(t, "editor_popup_close", Value::Null);
+}
+
 fn main() {
     let root = std::env::current_dir().unwrap().join("../../tests/reference");
     let engine = Engine::start(default_pob_dir(), std::env::temp_dir().join("umbra-forge-2-sweep")).expect("engine boot");
@@ -123,6 +181,8 @@ fn main() {
     s.call("new", "new_build", Value::Null);
     let side = s.call("new", "sidebar", Value::Null);
     println!("sidebar (new build): {}", side["rows"].as_array().map(|r| r.iter().filter_map(|x| x["label"]["text"].as_str()).collect::<Vec<_>>().join(" | ")).unwrap_or_default());
+
+    tree_mechanics(&mut s, &root);
 
     for tag in ["attack", "spell", "minion"] {
         let xml = std::fs::read_to_string(root.join(format!("{tag}.xml"))).expect("reference xml");

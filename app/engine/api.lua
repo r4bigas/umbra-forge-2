@@ -366,27 +366,59 @@ function api.output()
 end
 
 -- ------------------------------------------------------------------ passive tree
+local ATTR_INDEX = { Str = 1, Dex = 2, Int = 3 }
+local ATTR_KEY = { Strength = "Str", Dexterity = "Dex", Intelligence = "Int" }
+
 function api.tree_state()
 	local spec = build().spec
-	local alloc, mastery, extra = {}, {}, {}
-	for id in pairs(spec.allocNodes) do alloc[#alloc + 1] = tostring(id) end
+	local alloc, mastery, extra, ws = {}, {}, {}, {}
+	for id, node in pairs(spec.allocNodes) do
+		alloc[#alloc + 1] = tostring(id)
+		if (node.allocMode or 0) ~= 0 then ws[tostring(id)] = node.allocMode end
+	end
 	for node, effect in pairs(spec.masterySelections) do mastery[tostring(node)] = tostring(effect) end
 	for _, id in ipairs(spec.allocSubgraphNodes or {}) do extra[#extra + 1] = tostring(id) end
 	local jewels = {}
 	for nodeId, itemId in pairs(spec.jewels) do if itemId ~= 0 then jewels[tostring(nodeId)] = itemId end end
-	local tattoos = {}
-	for id, n in pairs(spec.hashOverrides or {}) do tattoos[tostring(id)] = { name = n.dn or n.name, stats = n.sd } end
-	return { alloc = alloc, mastery = mastery, extra = extra, jewels = jewels, tattoos = tattoos,
-		classId = spec.curClassId, ascendClassId = spec.curAscendClassId, treeVersion = spec.treeVersion }
+	local tattoos, attr = {}, {}
+	for id, n in pairs(spec.hashOverrides or {}) do
+		if n.isAttribute then attr[tostring(id)] = ATTR_KEY[n.dn]
+		else tattoos[tostring(id)] = { name = n.dn or n.name, stats = n.sd } end
+	end
+	return { alloc = alloc, mastery = mastery, extra = extra, jewels = jewels, tattoos = tattoos, ws = ws, attr = attr,
+		classId = spec.curClassId, ascendClassId = spec.curAscendClassId, className = spec.curClassName,
+		ascendClassName = spec.curAscendClassName, treeVersion = spec.treeVersion }
 end
 
 -- The UI computes paths itself and sends the full allocation; PoB rebuilds and validates it.
+-- nodes: ids, or { id, ws = 1|2 (weapon set; omitted = both), attr = "Str"|"Dex"|"Int" (attribute nodes) }.
 function api.set_tree(a)
 	local spec = build().spec
-	local hashes, masteries = {}, {}
-	for _, id in ipairs(a.nodes) do hashes[#hashes + 1] = tonumber(id) end
+	local hashes, weaponSets, masteries, attrs = {}, {}, {}, {}
+	for _, n in ipairs(a.nodes) do
+		local id = tonumber(type(n) == "table" and n.id or n)
+		hashes[#hashes + 1] = id
+		if type(n) == "table" then weaponSets[id] = tonumber(n.ws); attrs[id] = ATTR_INDEX[n.attr] end
+	end
 	for node, effect in pairs(a.mastery or {}) do masteries[tonumber(node)] = tonumber(effect) end
-	spec:ImportFromNodeList(nil, a.classId, a.ascendClassId, spec.curSecondaryAscendClassId or 0, hashes, spec.hashOverrides, masteries)
+	for id in pairs(weaponSets) do
+		-- PoB2's AllocNode never puts ascendancy, keystone or jewel socket nodes in a weapon set
+		local node = spec.nodes[id]
+		if node and (node.ascendancyName or node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket) then weaponSets[id] = nil end
+	end
+	-- attribute choices: rebuild them with PoB2's SwitchAttributeNode (tattoo overrides stay); an attribute node
+	-- without a choice keeps its current one, else Strength like PoB2's AllocNode
+	local prev, overrides = {}, {}
+	for id, o in pairs(spec.hashOverrides or {}) do
+		if o.isAttribute then prev[id] = ATTR_INDEX[ATTR_KEY[o.dn]] else overrides[id] = o end
+	end
+	spec.hashOverrides = overrides
+	for _, id in ipairs(hashes) do
+		local node = spec.tree.nodes[id]
+		if node and node.isAttribute then spec:SwitchAttributeNode(id, attrs[id] or prev[id] or spec.attributeIndex or 1) end
+	end
+	if a.allocMode then spec.allocMode = tonumber(a.allocMode) end -- PoB2's tooltips path in the UI's weapon set mode
+	spec:ImportFromNodeList(nil, a.classId, a.ascendClassId, spec.curSecondaryAscendClassId or 0, hashes, weaponSets, spec.hashOverrides, masteries)
 	spec:AddUndoState()
 	recalc()
 	return api.tree_state()
@@ -396,8 +428,11 @@ function api.node_tooltip(a)
 	local b = build()
 	local node = b.spec.nodes[tonumber(a.node)]
 	if not node then return nil end
-	local tt = new("Tooltip"):Tooltip()
-	b.treeTab.viewer:AddNodeTooltip(tt, node, b)
+	local tt = new("Tooltip")
+	-- PoB2's tree view passes the allocated "increased Effect of Small Passive Skills" total it sums while drawing
+	local incSmall = 0
+	for _, n in pairs(b.spec.allocNodes) do incSmall = incSmall + n.modList:Sum("INC", nil, "SmallPassiveSkillEffect") end
+	b.treeTab.viewer:AddNodeTooltip(tt, node, b, incSmall)
 	return tooltipLines(tt)
 end
 
@@ -555,7 +590,7 @@ function api.gem_tooltip(a)
 	local g = build().skillsTab.socketGroupList[a.group]
 	local gem = g and g.gemList[a.gem]
 	if not gem or not gem.gemData then return nil end
-	local tt = new("Tooltip"):Tooltip()
+	local tt = new("Tooltip")
 	build().skillsTab.controls.gemTooltip = nil
 	local ok = pcall(function() build().skillsTab.gemSlots[1].nameSpec:AddGemTooltip(tt, gem) end)
 	if not ok then
@@ -596,7 +631,7 @@ function api.item_tooltip(a)
 	local tab = build().itemsTab
 	local item = a.id and tab.items[a.id] or (a.raw and new("Item"):Item(a.raw)) or (a.unique and pickDB(a).list[a.unique])
 	if not item then return nil end
-	local tt = new("Tooltip"):Tooltip()
+	local tt = new("Tooltip")
 	tab:AddItemTooltip(tt, item, a.slot and tab.slots[a.slot] or nil, a.unique ~= nil)
 	return tooltipLines(tt)
 end
@@ -720,7 +755,7 @@ local function serializeControl(name, c, ox, oy, force)
 	elseif isa(c, "SliderControl") then
 		o.kind, o.val, o.div = "slider", c.val, c.divCount
 		if c.tooltipFunc then
-			local tt = new("Tooltip"):Tooltip()
+			local tt = new("Tooltip")
 			if pcall(c.tooltipFunc, tt, c.val) then o.lines = tooltipLines(tt) end
 		end
 	elseif isa(c, "EditControl") then
@@ -917,7 +952,19 @@ end
 
 -- Tree tab's "Find Timeless Jewel" popup (PoB's own search, seeds and trade query)
 function api.timeless_open()
-	withWidths(build().treeTab.FindTimelessJewel, build().treeTab)
+	-- PoB2 0.23.1's finder indexes nodesInRadius of every jewel socket, but sockets with noRadius have none and it
+	-- errors; hide those from its socket list while it builds the popup (PoB2's own radius drawing skips them too)
+	local hidden = {}
+	for id, node in pairs(build().spec.nodes) do
+		local t = build().spec.tree.nodes[id]
+		if node.isJewelSocket and not (t and t.nodesInRadius) then
+			hidden[node] = { rawget(node, "isJewelSocket") } -- spec nodes may inherit the field from the tree node
+			node.isJewelSocket = false
+		end
+	end
+	local ok, err = pcall(withWidths, build().treeTab.FindTimelessJewel, build().treeTab)
+	for node, raw in pairs(hidden) do rawset(node, "isJewelSocket", raw[1]) end
+	if not ok then error(err, 0) end
 	-- PoB downloads the trade league list; the engine is offline, so offer the permanent leagues
 	-- (the trade site can switch league after opening the URL)
 	local league = main.popups[1] and main.popups[1].controls.searchTradeLeagueSelect
@@ -961,7 +1008,7 @@ end
 -- Hover tooltip of a control or of one option in a dropdown/list (affix tiers, "Adding this mod will give").
 function api.editor_tip(a)
 	local c = editorControl(a)
-	local tt = new("Tooltip"):Tooltip()
+	local tt = new("Tooltip")
 	if isa(c, "ListControl") then
 		if c.AddValueTooltip and c.list[a.index] then c:AddValueTooltip(tt, a.index, c.list[a.index]) end
 	elseif c.tooltipFunc then
@@ -1184,22 +1231,6 @@ end
 -- PoB's Options window (number formatting, colours, node power theme, defaults for new gems/items, paths...)
 function api.options_open()
 	withWidths(main.OpenOptionsPopup, main)
-	return api.skill_select({ scope = "build" })
-end
-
--- ------------------------------------------------------------------ tattoos (tree)
--- PoB's "Modify node" popup: same eligibility as PoB's right click (attribute nodes, +30 attribute notables,
--- keystones, already-tattooed nodes).
-function api.tattoo_open(a)
-	local b = build()
-	local node = assert(b.spec.nodes[tonumber(a.node)], "nó inexistente")
-	local sd1 = node.sd and node.sd[1] or ""
-	local ok = (node.isTattoo
-		or (node.type == "Normal" and (node.dn == "Strength" or node.dn == "Dexterity" or node.dn == "Intelligence"))
-		or (node.type == "Notable" and (sd1:match("+30 to Dexterity") or sd1:match("+30 to Strength") or sd1:match("+30 to Intelligence")))
-		or node.type == "Keystone") and not node.expansionSkill
-	if not ok then error("Esse nó não aceita tatuagem (só atributos, notáveis de +30 atributo e keystones).") end
-	withWidths(b.treeTab.ModifyNodePopup, b.treeTab, node)
 	return api.skill_select({ scope = "build" })
 end
 

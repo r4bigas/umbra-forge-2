@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { PassiveTree } from '../forge/js/tree.js';
-import { aggregate, summarize } from '../forge/js/stats.js';
+import { aggregate, summarize, nodeStats } from '../forge/js/stats.js';
 import { parseItem } from '../forge/js/pob.js';
 
 const raw = JSON.parse(readFileSync(new URL('../assets/tree/tree.json', import.meta.url), 'utf8'));
@@ -43,7 +43,7 @@ for (let ci = 0; ci < tree.classes.length; ci++) {
   assert.equal(tree.orphansOf(path[0], state).length, path.length);
   // attributes: base + tree text only (no double counting of grantedX)
   const s = summarize(tree, state);
-  const strLines = path.flatMap((n) => n.stats || []).filter((l) => /Strength|all Attributes/.test(l));
+  const strLines = path.flatMap((n) => nodeStats(n, state)) // unchosen attribute nodes count as Strength, like PoB2.filter((l) => /Strength|all Attributes/.test(l));
   assert.ok(s.str >= tree.classes[ci].base_str && s.str <= tree.classes[ci].base_str + 30 * strLines.length, `class ${ci}: str ${s.str} from ${strLines}`);
 }
 
@@ -52,6 +52,18 @@ const asc = tree.ascendancyList(1)[0].id;
 const ascNode = [...tree.nodes.values()].find((n) => n.ascendancyName === asc && n.type === 'notable');
 assert.equal(tree.pathTo(ascNode, { classIndex: 1, ascIndex: 0, ascId: null, alloc: new Set() }), null);
 assert.ok(tree.pathTo(ascNode, { classIndex: 1, ascIndex: 1, ascId: asc, alloc: new Set() }));
+
+// PoE2 attribute nodes: the chosen option's stats; weapon set passives count only the smaller set against the pool
+const attrNode = [...tree.nodes.values()].find((n) => n.isAttribute && n.options);
+assert.deepEqual(nodeStats(attrNode, { attr: new Map([[attrNode.id, 'Dex']]) }), ['+5 to Dexterity']);
+assert.deepEqual(nodeStats(attrNode, { attr: new Map() }), ['+5 to Strength']);
+{
+  const alloc = new Set([...tree.nodes.values()].filter((n) => n.type === 'normal' && !n.ascendancyName).slice(0, 5).map((n) => n.id));
+  const ids = [...alloc];
+  const ws = new Map([[ids[0], 1], [ids[1], 2], [ids[2], 2]]);
+  const pts = tree.countPoints({ alloc, ws });
+  assert.equal(pts.main, 4); assert.equal(pts.ws1, 1); assert.equal(pts.ws2, 2);
+}
 
 // a node allocated without connection (Thread of Hope) is never reported as orphan of an unrelated removal
 {

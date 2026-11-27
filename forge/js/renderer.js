@@ -17,6 +17,11 @@ const C = {
   remove: '#e5534b',
   removeGlow: 'rgba(229,83,75,0.25)',
   match: '#8fd4ff',
+  // PoB2 weapon set colours: set I uses colorCodes.NEGATIVE, set II colorCodes.POSITIVE
+  ws1: '#dd0022',
+  ws1Glow: 'rgba(221,0,34,0.26)',
+  ws2: '#33ff77',
+  ws2Glow: 'rgba(51,255,119,0.22)',
 };
 
 export class Renderer {
@@ -394,17 +399,22 @@ export class Renderer {
       }
       this.edgeStroke(base, C.edge, 7, null, 0, lod);
     }
-    const groups = { alloc: [], add: [], remove: [] };
+    const groups = { alloc: [], add: [], remove: [], ws1: [], ws2: [] };
+    const ws = view.ws || new Map();
     for (const e of this.tree.edges) {
       const { a, b } = e;
       const aA = this.isAlloc(a, view), bA = this.isAlloc(b, view);
       if (!aA && !bA && !add.has(a.id) && !add.has(b.id)) continue;
       if (!this.visible(a, view) || !this.visible(b, view)) continue;
       if (!inView(a.x, a.y) && !inView(b.x, b.y)) continue;
-      if (aA && bA) groups[rem.has(a.id) || rem.has(b.id) ? 'remove' : 'alloc'].push(e);
+      // PoB2 colours an allocated connector by the weapon set of either end
+      const w = ws.get(a.id) || ws.get(b.id);
+      if (aA && bA) groups[rem.has(a.id) || rem.has(b.id) ? 'remove' : w ? 'ws' + w : 'alloc'].push(e);
       else if ((add.has(a.id) || aA) && (add.has(b.id) || bA)) groups.add.push(e);
     }
     this.edgeStroke(groups.alloc, C.edgeAlloc, 9, C.edgeAllocGlow, 28, lod);
+    this.edgeStroke(groups.ws1, C.ws1, 9, C.ws1Glow, 28, lod);
+    this.edgeStroke(groups.ws2, C.ws2, 9, C.ws2Glow, 28, lod);
     this.edgeStroke(groups.remove, C.remove, 9, C.removeGlow, 28, lod);
     if (groups.add.length) {
       ctx.save();
@@ -429,6 +439,7 @@ export class Renderer {
       if (lod === 0) this.drawDot(n, state);
       else this.drawNode(n, state, view, lod);
       if (alloc && view.tattoos?.[n.id] && lod > 0) this.drawTattooMark(n);
+      if (alloc && ws.get(n.id) && state !== 'remove') this.drawWeaponSetRing(n, ws.get(n.id), lod);
     };
     for (const id of view.alloc) nodeAt(this.tree.nodes.get(id));
     for (const id of add) nodeAt(this.tree.nodes.get(id));
@@ -636,6 +647,18 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(92, 196, 176, 0.95)';
     ctx.lineWidth = Math.max(2, 9 * this.cam.s);
     ctx.setLineDash([Math.max(4, 16 * this.cam.s), Math.max(3, 10 * this.cam.s)]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // PoB2 tints the frame of a weapon set node with the set's colour; the planner rings it in that colour
+  drawWeaponSetRing(n, w, lod) {
+    const ctx = this.ctx;
+    const [x, y] = this.toScreen(n.x, n.y);
+    const r = lod === 0 ? 3.5 : (hitR(n) || 36) * this.cam.s + 1.5;
+    ctx.save();
+    ctx.strokeStyle = w === 1 ? C.ws1 : C.ws2;
+    ctx.lineWidth = Math.max(1.5, 7 * this.cam.s);
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }

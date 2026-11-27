@@ -271,7 +271,10 @@ export class PassiveTree {
       if (n.ascendancyName) asc++; else main++;
       bonus += n.grantedPassivePoints || 0;
     }
-    return { main, asc, mainMax: this.totalPoints + bonus, ascMax: this.ascPoints };
+    // PoB2: weapon set passives cost their own points; only the smaller set counts against the main pool
+    let ws1 = 0, ws2 = 0;
+    for (const [id, w] of state.ws || []) if (state.alloc.has(id)) { if (w === 1) ws1++; else ws2++; }
+    return { main: main - Math.min(ws1, ws2), asc, ws1, ws2, mainMax: this.totalPoints + bonus, ascMax: this.ascPoints };
   }
 
   search(q) {

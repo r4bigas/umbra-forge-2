@@ -9,7 +9,14 @@ export function nodeStats(node, state) {
     const e = node.masteryEffects?.find((m) => String(m.effect) === String(eff));
     return e ? e.stats : [];
   }
+  if (node.isAttribute && node.options) return attrStats(node, state.attr?.get(node.id) || 'Str');
   return node.stats || [];
+}
+
+// PoE2 attribute node: the stats of the chosen option (PoB2 option order Str, Dex, Int)
+export const ATTRS = ['Str', 'Dex', 'Int'];
+export function attrStats(node, attr) {
+  return Object.values(node.options?.[ATTRS.indexOf(attr) + 1]?.stats || {});
 }
 
 // Merge lines like "+10 to Strength" x3 into "+30 to Strength".
