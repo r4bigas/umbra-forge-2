@@ -5,7 +5,7 @@ Used by `app/src-tauri/examples/api_sweep.rs`.
 
 | File | Source | Class / ascendancy | Main skill | Level |
 |---|---|---|---|---|
-| `attack.xml` | https://pobb.in/ZSsHmBosjmCt (linked from https://mobalytics.gg/poe-2/builds/mastert-s-ice-artist-monk-league-start-to-endgame, "[0.5] Hollow Petals - MasterT's Hollow Palm Monk") | Monk / Martial Artist | Rend (attack; 14 skill sets) | 97 |
+| `attack.xml` | https://pobb.in/kid8DI3He1g4 (linked from https://mobalytics.gg/poe-2/profile/farham/builds/0-5-5-ice-shot-league-start, Farham "0.5.5 Ice Shot league start", listed on https://www.poebuilds.cc/poe2/ranger) | Ranger / Pathfinder | Ice Shot (bow attack) | 99 |
 | `spell.xml` | https://pobb.in/R9P_eVX7NScf (linked from https://mobalytics.gg/poe-2/builds/grim-totem-oracle-imexile, "[0.5] Grim totem Oracle imexile") | Druid / Oracle | Grim Pillars via Spell Totem (spell) | 97 |
 | `minion.xml` | https://pobb.in/AXInuo8fAYKk (listed on https://www.poebuilds.cc/poe2/minion) | Sorceress / Disciple of Varashta | Spiraling Conspiracy + Muster, skeletons and djinns (minion) | 89 |
 

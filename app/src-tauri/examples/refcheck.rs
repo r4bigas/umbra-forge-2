@@ -20,8 +20,11 @@ fn compare(tag: &str, prefix: &str, want: &Map<String, Value>, got: &Value, fail
         match w {
             Value::Object(m) => compare(tag, &format!("{key}."), m, &got[k], fails),
             _ => {
-                let w = w.as_f64().unwrap();
-                let g = got[k].as_f64().unwrap_or(0.0); // PoB leaves zero-valued keys unset
+                let (Some(w), Some(g)) = (w.as_f64(), got[k].as_f64()) else {
+                    println!("[{tag}] {key:<22} gui {w} umbra {} MISSING/NON-NUMERIC", got[k]);
+                    fails.push(format!("[{tag}] {key}: gui {w} umbra {} (missing or non-numeric)", got[k]));
+                    continue;
+                };
                 let ok = (g - w).abs() <= (w.abs() * 0.005).max(0.5);
                 println!("[{tag}] {key:<22} gui {w:>12} umbra {g:>14.2} {}", if ok { "ok" } else { "MISMATCH" });
                 if !ok { fails.push(format!("[{tag}] {key}: gui {w} umbra {g}")); }

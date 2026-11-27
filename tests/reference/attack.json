@@ -1,14 +1,19 @@
 {
-  "_source": "PoB Community (PoE2) 0.23.1 GUI sidebar, 2026-11-27. Main skill Rend shows 'Skill disabled: Main Hand weapon is not usable with this skill', so the GUI shows no DPS rows (FullDPS row hidden = 0).",
-  "mainSkill": "Rend",
+  "_source": "PoB Community (PoE2) 0.23.1 GUI sidebar, 2026-11-27 (sidebar scrolled for the resist rows). Ice Shot, part Arrow. CombinedDPS has no row: PoB hides it when it equals WithIgniteDPS (BuildDisplayStats condFunc), so it is the 'Total DPS inc. Ignite' value. No Full DPS row (= 0).",
+  "mainSkill": "Ice Shot",
+  "AverageDamage": 1928927.0,
+  "Speed": 1.81,
+  "TotalDPS": 3569842.1,
+  "IgniteDPS": 64313.6,
+  "WithIgniteDPS": 3634155.7,
+  "CombinedDPS": 3634155.7,
   "FullDPS": 0,
-  "CombinedDPS": 0,
-  "Life": 1453,
-  "EnergyShield": 4857,
-  "Spirit": 100,
-  "TotalEHP": 32726,
+  "Life": 1387,
+  "EnergyShield": 7398,
+  "Spirit": 150,
+  "TotalEHP": 288751,
   "FireResist": 75,
   "ColdResist": 75,
   "LightningResist": 75,
-  "ChaosResist": 20
+  "ChaosResist": 53
 }
