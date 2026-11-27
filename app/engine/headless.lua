@@ -110,13 +110,11 @@ function MakeDir(path) __host_mkdir(path) end -- no console window in the GUI ap
 function RemoveDir() end
 function SetWorkDir() end
 function GetWorkDir() return "." end
--- Sub-scripts: only PoB's OAuth callback server runs (in a worker thread on the Rust host).
--- Everything else (self-update checks, etc.) stays disabled so the app never modifies the PoB install.
+-- Sub-scripts: the Rust host runs only PoB2's own LaunchServer.lua (the OAuth return server) in a worker thread and
+-- refuses every other script (self-update checks, uploads, etc.), so the app never modifies the PoB install.
 function LaunchSubScript(script, funcList, subList, ...)
-	if type(script) == "string" and script:find('server:bind("localhost", 49082)', 1, true) then -- OAuth return server
-		return __host_subscript_launch(script, ...)
-	end
-	return nil
+	if type(script) ~= "string" then return nil end
+	return __host_subscript_launch(script, ...)
 end
 function AbortSubScript() end
 function IsSubScriptRunning(id) return __host_subscript_running(id) end
@@ -251,19 +249,15 @@ function require(name)
 end
 
 dofile("Launch.lua")
--- PoB downloads through lcurl in a sub-script thread; here they go through the Rust host, synchronously.
+-- PoB downloads through lcurl in a sub-script thread; here they go through the Rust host (blocking), and the
+-- callback runs on the next frame, as PoB's own async download would (PoB2's Trader sets up controls after the call).
+local pendingDownloads = {}
 mainObject.DownloadPage = function(self, url, callback, params)
 	params = params or {}
 	local code, body, err, header = __host_http(url, params.header, params.body)
 	if not err and code ~= 200 then err = "Response code: " .. tostring(code) end
 	if not err and #body == 0 then err = "No data returned" end
-	-- PoB reads the profile page only to fix the account name's letter case; when that page refuses us,
-	-- carry on with the name as typed (the character list itself already loaded).
-	local typed = err and url:match("/account/view%-profile/([^/?]+)$")
-	if typed then
-		body, err = '<a href="/account/view-profile/' .. typed:gsub("%%23", "#") .. '/characters">', nil
-	end
-	callback({ header = header or "", body = body }, err)
+	pendingDownloads[#pendingDownloads + 1] = function() callback({ header = header or "", body = body }, err) end
 end
 runCallback("OnInit")
 runCallback("OnFrame")
@@ -271,6 +265,9 @@ if mainObject.promptMsg then error("PoB startup failed: " .. tostring(mainObject
 
 -- deliver finished sub-scripts the way SimpleGraphic does (OnSubFinished / OnSubError), then run a frame
 local function pollSubScripts()
+	local done = pendingDownloads
+	pendingDownloads = {}
+	for _, cb in ipairs(done) do cb() end
 	for _, r in ipairs(__host_subscript_poll()) do
 		if mainObject.subScripts and mainObject.subScripts[r.id] then
 			if r.ok then mainObject:OnSubFinished(r.id, unpack(r.values, 1, r.values.n))
@@ -279,4 +276,4 @@ local function pollSubScripts()
 	end
 end
 pob = { launch = mainObject, frame = function() pollSubScripts(); runCallback("OnFrame") end,
-	busy = function() return next(mainObject.subScripts or {}) ~= nil end }
+	busy = function() return next(mainObject.subScripts or {}) ~= nil or #pendingDownloads > 0 end }

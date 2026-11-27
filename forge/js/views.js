@@ -647,7 +647,7 @@ function bindEditor() {
 // all in PoB pixels. Here they are placed 1:1 and the controls stay live (same bridge as the item editor).
 const SURF_TITLE = {
   party: ['Buffs de party', 'Party', 'Cole o código da build de um colega para aplicar auras, warcries, curses e links dele no seu build.'],
-  import: ['Import/Export do PoB', 'Importar personagem', 'Digite o nome da conta (perfil com personagens públicos), busque e importe árvore, itens e gemas do personagem.'],
+  import: ['Import/Export do PoB', 'Importar personagem', 'Entre com a conta Path of Exile para importar árvore, itens e gemas de um personagem, ou cole o código ou a URL de uma build.'],
   compare: ['Mesma aba do PoB', 'Comparar builds', 'Importe outra build (código ou build salva) e compare resumo, skills, itens, cálculos e config.'],
 };
 const SURF_PT = {
@@ -657,7 +657,7 @@ const SURF_PT = {
   'Disable Party Effects': 'Desativar efeitos', 'Rebuild All': 'Reaplicar tudo', Auras: 'Auras', 'Warcry Skills': 'Warcries', 'Link Skills': 'Links',
   Curses: 'Curses', 'Party Member Stats': 'Stats do membro', 'Enemy Conditions': 'Condições do inimigo', 'Enemy Modifiers': 'Modificadores do inimigo',
   'Enter a build code/URL below:': 'Código da build do colega:', 'Copy tree': 'Copiar árvore', 'Expanded mode': 'Modo expandido',
-  'Show only differences': 'Só diferenças', 'Overlay comparison': 'Sobrepor', 'Authorize with Path of Exile': 'Entrar com a conta Path of Exile', 'Logout': 'Sair',
+  'Show only differences': 'Só diferenças', 'Overlay comparison': 'Sobrepor', 'Authorize with Path of Exile': 'Entrar com a conta Path of Exile', 'Logout': 'Sair', 'Logout from Path of Exile API': 'Sair da conta',
   'Import By Account Name': 'Importar pelo nome da conta', 'Start': 'Buscar', 'Passive Tree and Jewels': 'Árvore e joias', 'Items and Skills': 'Itens e skills',
   'Delete jewels': 'Apagar joias', 'Delete skills': 'Apagar skills', 'Delete equipment': 'Apagar equipamento', 'Ignore weapon swap': 'Ignorar troca de arma', 'Done': 'Concluir',
 };

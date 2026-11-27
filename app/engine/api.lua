@@ -812,8 +812,10 @@ local function serializeControl(name, c, ox, oy, force)
 	if not force and (not ok or not shown) then return nil end
 	local okp, x, y = pcall(c.GetPos, c)
 	local oks, w, h = pcall(c.GetSize, c)
+	-- PoB's IsEnabled is truthy: an enabled() returning nil (e.g. Trader "Find best" before leagues load) is disabled
+	local oke, en = pcall(c.GetProperty, c, "enabled")
 	local o = { name = tostring(name), x = okp and x - ox or 0, y = okp and y - oy or 0,
-		w = oks and w or 0, h = oks and h or 0, enabled = prop(c, "enabled") ~= false }
+		w = oks and w or 0, h = oks and h or 0, enabled = not oke or not not en }
 	local tip = prop(c, "tooltipText")
 	if type(tip) == "string" then o.tip = StripEscapes(tip) end
 	if isa(c, "ListControl") then
@@ -1117,6 +1119,8 @@ end
 -- drawn strings/rectangles plus the controls PoB positioned during that Draw. The UI lays both out at PoB's pixels.
 local surfaceSize = { compare = { 1200, 4000 }, party = { 1200, 860 }, import = { 1200, 900 } }
 function api.surface(a)
+	-- the UI re-polls while busy: run a frame so finished sub-scripts/downloads (OAuth return) reach PoB
+	if pob.busy() then pob.frame() end
 	local tab = assert(build()[surfaceTabs[a.scope]], "aba inexistente")
 	if a.scope == "compare" then tab.treeOverlayMode = true end -- the UI draws one overlaid tree (no side-by-side)
 	-- (the OAuth section is live: PoB's login server runs as a host sub-script)

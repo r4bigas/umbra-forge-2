@@ -33,12 +33,14 @@ com a interface do Umbra Forge por cima. Os números são do próprio PoB, não 
   - janela "Opções" do PoB (barra de cima): separadores de número, cores, tema do heatmap de nós, qualidade padrão de gema e
     afixo, pasta de builds etc. O padrão da pasta é a do PoB desktop (`Documents\Path of Building\Builds`);
   - conversão de árvore de versão antiga: aviso na árvore e os popups do PoB ("Convert", "Copy + Convert", converter todas);
-  - Trader do PoB (botão Trade nos Itens): "Find best" gera a busca ponderada no trade oficial por slot, respeitando o limite de
+  - Trader do PoB (botão Trade nos Itens): "Find best" gera a busca ponderada no trade do PoE2 (`pathofexile.com/trade2/search/poe2/<liga>`) por slot, respeitando o limite de
     requisições da GGG; "Comprar similar" no editor de item copia a URL do trade;
   - login OAuth do PoB (aba Conta, "Entrar com a conta Path of Exile"): usa o cadastro do PoB na GGG (client_id=pob); o servidor de
-    retorno do PoB (`LaunchServer.lua`, portas 49082-49084) roda como subscript no host. Só esse subscript é permitido;
+    retorno do PoB2 (`LaunchServer.lua`, portas 49082-49084) roda como subscript no host. O `engine.rs` só aceita o texto exato
+    desse arquivo da instalação; qualquer outro subscript (atualizador, upload do "Share") é recusado;
     o atualizador do PoB continua desativado. O token fica nas configurações do app, separado do PoB;
-  - aba Conta (Import/Export do PoB): importar personagem pelo nome da conta (perfil público), importar build por código ou URL, gerar código;
+  - aba Conta (Import/Export do PoB2): importar personagem (só com login OAuth: o PoE2 não tem perfil público), importar build por
+    código ou URL (pobb.in, poe.ninja, Maxroll, poe2db.tw, Pastebin, Rentry), gerar código. O "Share" (encurtar em site) fica desativado;
   - abas Party (buffs de colegas + "Copiar código de suporte") e Comparar (resumo, árvore sobreposta, skills, itens, cálculos, config e power report).
     São as próprias abas do PoB: `headless.lua` captura o que o `Draw` delas desenha (texto e retângulos) e a UI reposiciona
     isso com os controles vivos (`api.surface`);
@@ -58,7 +60,8 @@ com a interface do Umbra Forge por cima. Os números são do próprio PoB, não 
   (github.com/grindinggear/atlastree-export) para `assets/atlas/`. O plano fica no navegador e é trocado pelo link oficial
   `pathofexile.com/fullscreen-atlas-skill-tree/<código>`.
 
-Rede: os downloads do PoB (`launch:DownloadPage`) passam pelo host Rust (`__host_http`, ureq). Só acontecem por ação do usuário
+Rede: os downloads do PoB (`launch:DownloadPage`) passam pelo host Rust (`__host_http`, ureq); o callback roda no frame seguinte,
+como no PoB. Com `UMBRA_OFFLINE` definido (o `api_sweep` define) nenhum download sai da máquina. Só acontecem por ação do usuário
 (importar conta ou URL, compartilhar, ligas do trade), com User-Agent genérico.
 
 O PoB precisa estar instalado em `%APPDATA%\Path of Building Community`; se estiver em outro lugar, defina `POB_DIR`.

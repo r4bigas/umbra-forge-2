@@ -132,11 +132,9 @@ fn run_subscript(script: &str, args: Vec<SubVal>) -> Result<Vec<SubVal>, String>
         let package: mlua::Table = g.get("package")?;
         package.set("path", "lua/?.lua;lua/?/init.lua;./?.lua")?;
         package.set("cpath", "./?.dll")?;
-        g.set("ConPrintf", lua.create_function(|_, (fmt, rest): (String, mlua::Variadic<mlua::Value>)| {
-            eprintln!("[subscript] {fmt} {}", rest.len());
-            Ok(())
-        })?)?;
-        g.set("OpenURL", lua.create_function(|_, url: String| { open_url(&url); Ok(()) })?)?;
+        let con: Function = lua.load(r#"return function(fmt, ...) io.stderr:write("[subscript] ", string.format(fmt, ...), "\n") end"#).eval()?;
+        g.set("ConPrintf", con)?;
+        g.set("OpenURL", lua.create_function(|_, url: String| { eprintln!("[subscript] OpenURL {url}"); open_url(&url); Ok(()) })?)?;
         g.set("Copy", lua.create_function(|_, _t: String| Ok(()))?)?;
         let f = lua.load(script).set_name("@subscript").into_function()?;
         let mut call_args = mlua::MultiValue::new();
@@ -213,7 +211,10 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
     )?;
 
     // PoB sub-scripts (LaunchSubScript) run in their own Lua state on a worker thread, like SimpleGraphic does.
-    // Only PoB's OAuth callback server is allowed (headless.lua filters): nothing like PoB's self-updater runs here.
+    // Allow-list: only the exact text of PoB2's own LaunchServer.lua (OAuth callback server, ports 49082-49084) runs;
+    // any other script (self-updater, build-site uploads...) gets nil, as if LaunchSubScript had failed.
+    // (PoB reads it in text mode, so compare without CRs)
+    let launch_server = std::fs::read_to_string("LaunchServer.lua").ok().map(|t| t.replace('\r', ""));
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
     type SubResult = Result<Vec<SubVal>, String>;
@@ -222,6 +223,10 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
     g.set(
         "__host_subscript_launch",
         lua.create_function(move |_, (script, args): (String, mlua::Variadic<mlua::Value>)| {
+            if launch_server.as_deref() != Some(script.replace('\r', "").as_str()) {
+                eprintln!("[subscript] refused ({} bytes)", script.len());
+                return Ok(None);
+            }
             let mut guard = s.lock().unwrap();
             guard.0 += 1;
             let id = guard.0;
@@ -240,7 +245,7 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
                 let res = run_subscript(&script, args);
                 s2.lock().unwrap().1.insert(id, Some(res));
             });
-            Ok(id)
+            Ok(Some(id))
         })?,
     )?;
     let s = subs.clone();
@@ -296,6 +301,11 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
     g.set(
         "__host_http",
         lua.create_function(|lua, (url, header, body): (String, Option<String>, Option<mlua::String>)| {
+            // tests (api_sweep) run with UMBRA_OFFLINE: every download fails here, nothing leaves the machine
+            if std::env::var_os("UMBRA_OFFLINE").is_some() {
+                eprintln!("[offline] {} {url}", if body.is_some() { "POST" } else { "GET" });
+                return Ok((0u16, lua.create_string("")?, Some("offline".to_string()), String::new()));
+            }
             let agent = ureq::AgentBuilder::new()
                 .timeout(std::time::Duration::from_secs(30))
                 .user_agent(concat!("UmbraForge/", env!("CARGO_PKG_VERSION"), " (Path of Building engine)"))

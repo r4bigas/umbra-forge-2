@@ -420,7 +420,139 @@ fn skills_sweep(s: &mut Sweep, xml: &str) {
     s.call(t, "group_delete", json!({ "index": gi }));
 }
 
+fn ctrl_text(controls: &Value, name: &str) -> String {
+    find_ctrl(controls, name).map_or(String::new(), |c| if c["kind"] == "edit" { c["text"].as_str().unwrap_or("").to_string() } else { opt_text(&c["label"]) })
+}
+
+// percent-decoding for the trade URL's q= parameter
+fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            out.push(u8::from_str_radix(&s[i + 1..i + 3], 16).unwrap_or(b'?'));
+            i += 3;
+        } else {
+            out.push(if b[i] == b'+' { b' ' } else { b[i] });
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
+// export -> load_code round trips, share code with weapon sets/attribute choices, Party/Compare/Import surfaces,
+// PoB2's build-code import box, and the Trader's "Find best" query (offline: UMBRA_OFFLINE)
+fn share_sweep(s: &mut Sweep, root: &std::path::Path) {
+    for tag in ["attack", "spell", "minion"] {
+        let t = &format!("share-{tag}");
+        s.call(t, "load_xml", json!({ "xml": std::fs::read_to_string(root.join(format!("{tag}.xml"))).unwrap(), "name": tag }));
+        let o1 = s.call(t, "output", Value::Null);
+        let code = s.call(t, "export", Value::Null)["code"].as_str().unwrap_or("").to_string();
+        s.check(t, code.len() > 100 && !code.contains('+') && !code.contains('/'), "export code is not base64url");
+        s.call(t, "load_code", json!({ "code": code }));
+        let o2 = s.call(t, "output", Value::Null);
+        // the minion reference's damage is its minions' (player CombinedDPS is 0 in the PoB2 GUI too)
+        let dps = |o: &Value| if tag == "minion" { num(&o["Minion"], "WithDotDPS") } else { num(o, "CombinedDPS") };
+        for k in ["CombinedDPS", "Life"] {
+            let (a, b) = if k == "Life" { (num(&o1, k), num(&o2, k)) } else { (dps(&o1), dps(&o2)) };
+            println!("[{t}] {k} {a} -> {b} after export/load_code");
+            s.check(t, a > 0.0 && (a - b).abs() <= a.abs() * 1e-9, &format!("{k} {a} -> {b} after export/load_code"));
+        }
+    }
+
+    // weapon sets and attribute choices survive the share code (Witch: 44871, then 56216 in set II as Dex)
+    let t = "share-tree";
+    s.call(t, "new_build", Value::Null);
+    s.call(t, "set_tree", json!({ "classId": 1, "ascendClassId": 0, "nodes": ["44871", { "id": "56216", "ws": 2, "attr": "Dex" }] }));
+    let before = s.call(t, "tree_state", Value::Null);
+    let code = s.call(t, "export", Value::Null)["code"].as_str().unwrap_or("").to_string();
+    s.call(t, "new_build", Value::Null);
+    s.call(t, "load_code", json!({ "code": code }));
+    let after = s.call(t, "tree_state", Value::Null);
+    s.check(t, before["ws"]["56216"] == 2 && before["attr"]["56216"] == "Dex", &format!("setup ws {} attr {}", before["ws"], before["attr"]));
+    s.check(t, after["ws"] == before["ws"] && after["attr"] == before["attr"] && after["classId"] == before["classId"],
+        &format!("share code lost weapon sets/attributes: ws {} attr {} class {}", after["ws"], after["attr"], after["classId"]));
+
+    // PoB2's Import/Export tab: code box validates a code; the character section needs OAuth (PoE2 has no public profile)
+    let t = "share-import";
+    let attack = std::fs::read_to_string(root.join("attack.xml")).unwrap();
+    s.call(t, "load_xml", json!({ "xml": attack, "name": "attack" }));
+    let code = s.call(t, "export", Value::Null)["code"].as_str().unwrap_or("").to_string();
+    let imp = s.call(t, "surface", json!({ "scope": "import" }));
+    s.check(t, find_ctrl(&imp["controls"], "authenticateButton").is_some(), "import surface: no 'Authorize with Path of Exile' button");
+    let imp = s.call(t, "editor_set", json!({ "scope": "import", "name": "importCodeIn", "text": code }));
+    s.check(t, ctrl_text(&imp["controls"], "importCodeState").contains("Code is valid"), &format!("import code state: {}", ctrl_text(&imp["controls"], "importCodeState")));
+    let imp = s.call(t, "editor_set", json!({ "scope": "import", "name": "importCodeIn", "text": "https://pobb.in/kid8DI3He1g4" }));
+    s.check(t, ctrl_text(&imp["controls"], "importCodeState").contains("pobb.in"), &format!("pobb.in URL state: {}", ctrl_text(&imp["controls"], "importCodeState")));
+    s.call(t, "editor_set", json!({ "scope": "import", "name": "generateCode", "click": true }));
+    let imp = s.call(t, "surface", json!({ "scope": "import" }));
+    s.check(t, ctrl_text(&imp["controls"], "generateCodeOut").len() > 100, "Generate left the code box empty");
+
+    // Party: the tab draws, and a support code imports this build's buffs
+    let t = "share-party";
+    let party = s.call(t, "surface", json!({ "scope": "party" }));
+    // PoB2's PartyTab:Draw draws only its background and controls: the surface is its positioned controls
+    s.check(t, find_ctrl(&party["controls"], "importCodeIn").is_some() && find_ctrl(&party["controls"], "ShowAdvanceTools").is_some(),
+        "party surface: no import box / advanced toggle");
+    let plain = s.call(t, "export", Value::Null)["xml"].as_str().unwrap_or("").to_string();
+    let sup = s.call(t, "export", json!({ "support": true }));
+    let (support, sxml) = (sup["code"].as_str().unwrap_or("").to_string(), sup["xml"].as_str().unwrap_or("").to_string());
+    println!("[{t}] support export: {} ExportedBuffs blocks (plain export {})", sxml.matches("<ExportedBuffs").count(), plain.matches("<ExportedBuffs").count());
+    s.check(t, sxml.contains("<ExportedBuffs") && !plain.contains("<ExportedBuffs"), "support export carries no ExportedBuffs (or plain export does)");
+    s.call(t, "editor_set", json!({ "scope": "party", "name": "importCodeIn", "text": support }));
+    s.call(t, "editor_set", json!({ "scope": "party", "name": "importCodeGo", "click": true }));
+    // the raw buff lists are PoB's "Show Advanced Info" view
+    let party = s.call(t, "editor_set", json!({ "scope": "party", "name": "ShowAdvanceTools", "state": true }));
+    let auras = ["editPartyMemberStats", "editAuras", "editCurses", "editWarcries", "editLinks", "enemyCond", "enemyMods"].iter()
+        .map(|n| ctrl_text(&party["controls"], n)).collect::<String>();
+    println!("[{t}] party buff lists after support import: {} chars", auras.len());
+    s.check(t, !auras.is_empty(), "party: support code imported no buffs");
+    s.call(t, "editor_set", json!({ "scope": "party", "name": "ShowAdvanceTools", "state": false }));
+    s.call(t, "editor_set", json!({ "scope": "party", "name": "clear", "click": true }));
+
+    // Compare: import a build to compare, then every view draws
+    let t = "share-compare";
+    let spell = std::fs::read_to_string(root.join("spell.xml")).unwrap();
+    s.call(t, "load_xml", json!({ "xml": spell, "name": "spell" }));
+    let cmp = s.call(t, "compare_import", json!({ "code": code, "label": "attack" }));
+    s.check(t, cmp["draw"].as_array().map_or(false, |d| !d.is_empty()), "compare surface: empty draw list");
+    let text = cmp["draw"].to_string();
+    s.check(t, text.contains("attack"), "compare summary does not name the compared build");
+
+    // Trader "Find best" (no OAuth token): PoB2 puts a weighted trade2 search URL in the row's box, no request
+    let t = "share-trade";
+    s.call(t, "load_xml", json!({ "xml": attack, "name": "attack" }));
+    let tr = s.call(t, "trade_open", Value::Null);
+    let best = |st: &Value| st["popup"]["controls"].as_array().and_then(|c| c.iter().find(|x| x["name"] == "bestButton1")).map_or(Value::Null, |x| x["enabled"].clone());
+    s.check(t, best(&tr) == false, "Find best enabled before the league list arrived");
+    // the UI ticks open popups: the (offline) league list falls back to PoB2's Standard/Hardcore
+    let tr = s.call(t, "popup_tick", json!({ "scope": "build" }));
+    s.check(t, best(&tr) == true, "Find best still disabled after the league list");
+    s.check(t, tr["popup"]["title"].as_str().unwrap_or("").len() > 0, &format!("trade_open: no popup ({})", tr["popup"]["title"]));
+    let st = s.call(t, "editor_set", json!({ "scope": "build", "popup": true, "name": "bestButton1", "click": true }));
+    s.check(t, st["popup"]["title"] == "Query Options", &format!("Find best: popup {}", st["popup"]["title"]));
+    s.call(t, "editor_set", json!({ "scope": "build", "popup": true, "name": "generateQuery", "click": true }));
+    let mut url = String::new();
+    for _ in 0..200 {
+        let st = s.call(t, "popup_tick", json!({ "scope": "build" }));
+        url = st["popup"]["controls"].as_array().and_then(|c| c.iter().find(|x| x["name"] == "uri1")).and_then(|x| x["text"].as_str()).unwrap_or("").to_string();
+        if !url.is_empty() { break; }
+    }
+    println!("[{t}] Find best URL: {}", &url[..url.len().min(160)]);
+    let prefix = "https://www.pathofexile.com/trade2/search/poe2/Standard?q=";
+    s.check(t, url.starts_with(prefix), &format!("Find best URL: {}", &url[..url.len().min(200)]));
+    let q: Value = serde_json::from_str(&url_decode(url.strip_prefix(prefix).unwrap_or(""))).unwrap_or(Value::Null);
+    let filters = q["query"]["stats"][0]["filters"].as_array().map_or(0, |f| f.len());
+    println!("[{t}] query stats type {} with {filters} weighted filters", q["query"]["stats"][0]["type"]);
+    s.check(t, q["query"]["stats"][0]["type"] == "weight2" || q["query"]["stats"][0]["type"] == "weight", &format!("query is not a weighted search: {}", q["query"]["stats"][0]["type"]));
+    s.check(t, filters > 0, "weighted query has no stat filters");
+    s.call(t, "editor_close", Value::Null);
+}
+
 fn main() {
+    // the sweep never touches the network: PoB's downloads fail at the host instead
+    std::env::set_var("UMBRA_OFFLINE", "1");
     let root = std::env::current_dir().unwrap().join("../../tests/reference");
     let engine = Engine::start(default_pob_dir(), std::env::temp_dir().join("umbra-forge-2-sweep")).expect("engine boot");
     let mut s = Sweep { engine, fails: vec![] };
@@ -432,6 +564,7 @@ fn main() {
     tree_mechanics(&mut s, &root);
     items_sweep(&mut s);
     skills_sweep(&mut s, &std::fs::read_to_string(root.join("attack.xml")).expect("attack.xml"));
+    share_sweep(&mut s, &root);
 
     for tag in ["attack", "spell", "minion"] {
         let xml = std::fs::read_to_string(root.join(format!("{tag}.xml"))).expect("reference xml");
