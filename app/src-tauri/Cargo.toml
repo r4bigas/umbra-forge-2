@@ -2,7 +2,7 @@
 name = "umbra-forge-2"
 version = "0.1.0"
 edition = "2021"
-description = "Umbra Forge: Path of Building planner with PoB's own calculation engine"
+description = "Umbra Forge 2: Path of Building (PoE2) planner"
 
 [lib]
 name = "umbra_forge_2_lib"

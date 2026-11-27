@@ -81,7 +81,7 @@ Desktop em modo dev (a UI é servida por `python -m http.server 8740` na raiz do
 cd app && npx @tauri-apps/cli@2 dev
 ```
 
-Executável release (`src-tauri/target/release/umbra-forge.exe`; o `lua51.dll` vai junto na mesma pasta):
+Executável release (`src-tauri/target/release/umbra-forge-2.exe`; o `lua51.dll` vai junto na mesma pasta):
 
 ```bash
 cd app && npx @tauri-apps/cli@2 build
