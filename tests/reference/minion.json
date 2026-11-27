@@ -1,0 +1,14 @@
+{
+  "_source": "PoB Community (PoE2) 0.23.1 GUI sidebar, 2026-11-27. Minion block: DoT DPS and Total DPS inc. DoT 29,190.4, minion Total Life 5,341.0; no Full DPS row (= 0).",
+  "mainSkill": "Spiraling Conspiracy",
+  "FullDPS": 0,
+  "Life": 1617,
+  "EnergyShield": 11513,
+  "Spirit": 161,
+  "TotalEHP": 23840,
+  "FireResist": 75,
+  "ColdResist": 75,
+  "LightningResist": 66,
+  "ChaosResist": 46,
+  "Minion": { "TotalDot": 29190.4, "WithDotDPS": 29190.4, "Life": 5341.0 }
+}

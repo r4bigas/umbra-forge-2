@@ -1,0 +1,15 @@
+{
+  "_source": "PoB Community (PoE2) 0.23.1 GUI sidebar, 2026-11-27. Skill part 'Pillars' shows Average Hit (no DPS row); no Full DPS row (= 0); no Energy Shield row (= 0).",
+  "mainSkill": "Spell Totem, Grim Pillars",
+  "FullDPS": 0,
+  "AverageHit": 260732.3,
+  "Speed": 2.04,
+  "Life": 1506,
+  "EnergyShield": 0,
+  "Spirit": 345,
+  "TotalEHP": 13439,
+  "FireResist": 75,
+  "ColdResist": 75,
+  "LightningResist": 75,
+  "ChaosResist": 75
+}

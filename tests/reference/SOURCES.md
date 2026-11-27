@@ -10,3 +10,12 @@ Used by `app/src-tauri/examples/api_sweep.rs`.
 | `minion.xml` | https://pobb.in/AXInuo8fAYKk (listed on https://www.poebuilds.cc/poe2/minion) | Sorceress / Disciple of Varashta | Spiraling Conspiracy + Muster, skeletons and djinns (minion) | 89 |
 
 Fetched 2026-11-27.
+
+## GUI reference numbers
+
+`{attack,spell,minion}.json` hold the numbers the PoB Community (PoE2) 0.23.1 GUI sidebar shows for each build
+(opened as saved, no options changed), checked by `app/src-tauri/examples/refcheck.rs`. Never edit them to match
+Umbra: a mismatch is a bridge bug.
+
+`old-tree.xml` is `minion.xml` with its Spec `treeVersion` set to `0_3`; PoB2 treats it as an old tree
+(`treeOld`, missing nodes dropped) and offers its Convert popup.

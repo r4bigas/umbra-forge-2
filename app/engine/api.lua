@@ -349,11 +349,19 @@ function api.map_rank(a)
 	return out
 end
 
-function api.output()
+-- Player numbers at the top level; a minion build's own numbers (its DPS, life...) under Minion,
+-- as PoB's sidebar shows them in its "Minion:" block.
+local function numbers(t)
 	local res = {}
-	for k, v in pairs(build().calcsTab.mainOutput) do
+	for k, v in pairs(t) do
 		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then res[k] = v end
 	end
+	return res
+end
+function api.output()
+	local calcs = build().calcsTab
+	local res = numbers(calcs.mainOutput)
+	if calcs.mainEnv.minion then res.Minion = numbers(calcs.mainEnv.minion.output) end
 	return res
 end
 
