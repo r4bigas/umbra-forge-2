@@ -6,7 +6,7 @@ import { renderMeta } from './meta.js';
 import { engine } from './engine.js';
 import { mountAtlas, atlasUndo, atlasCanUndo } from './atlas.js';
 import { renderMaps, mapsBuildChanged } from './maps.js';
-import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel } from './views.js';
+import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -690,8 +690,6 @@ async function doShare() {
 }
 
 // ---------------------------------------------------------------- build view
-const SLOT_PT = { Weapon: 'Arma', Helmet: 'Elmo', 'Body Armour': 'Armadura', Gloves: 'Luvas', Boots: 'Botas', Amulet: 'Amuleto', Ring: 'Anel', Belt: 'Cinto', Flask: 'Frasco', Swap: '(troca)' };
-const slotLabel = (slot) => slot.replace(/Body Armour|Weapon|Helmet|Gloves|Boots|Amulet|Ring|Belt|Flask|Swap/g, (w) => SLOT_PT[w]);
 // "R-R-G B" -> linked groups of coloured sockets
 function socketPips(sockets) {
   if (!sockets) return '';
@@ -752,7 +750,7 @@ function renderBuild() {
     </section>
     <div class="build-cols">
       <section class="panel"><h3>Equipamento e gemas</h3><div class="items">${b.slots.map(({ slot, item }) => `
-        <article class="item r-${item.rarity.toLowerCase()}"><header><span class="slot">${esc(slotLabel(slot))}</span><h4>${esc(item.name)}</h4>${item.base ? `<p>${esc(item.base)}</p>` : ''}${socketPips(item.sockets)}</header>
+        <article class="item r-${item.rarity.toLowerCase()}"><header><span class="slot">${esc(slotPt(slot))}</span><h4>${esc(item.name)}</h4>${item.base ? `<p>${esc(item.base)}</p>` : ''}${socketPips(item.sockets)}</header>
         ${groupsFor(slot).map(skillGroup).join('')}
         ${item.implicits.length ? `<ul class="impl">${item.implicits.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
         <ul>${item.mods.slice(0, 10).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${item.flags?.length ? `<p class="flags">${item.flags.map(esc).join(' · ')}</p>` : ''}</article>`).join('') || '<p class="muted">Sem itens equipados.</p>'}

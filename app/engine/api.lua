@@ -672,7 +672,8 @@ end
 -- ------------------------------------------------------------------ items
 local function itemInfo(item)
 	return { id = item.id, name = item.name, title = item.title, base = item.baseName, type = item.type,
-		rarity = item.rarity, raw = item:BuildRaw(), sockets = item.sockets and #item.sockets or 0 }
+		rarity = item.rarity, raw = item:BuildRaw(), sockets = item.sockets and #item.sockets or 0,
+		runeSockets = item.itemSocketCount or 0, runes = item.runes and #item.runes > 0 and item.runes or nil }
 end
 
 function api.items()
@@ -698,7 +699,7 @@ end
 
 function api.item_tooltip(a)
 	local tab = build().itemsTab
-	local item = a.id and tab.items[a.id] or (a.raw and new("Item"):Item(a.raw)) or (a.unique and pickDB(a).list[a.unique])
+	local item = a.id and tab.items[a.id] or (a.raw and new("Item", a.raw)) or (a.unique and pickDB(a).list[a.unique])
 	if not item then return nil end
 	local tt = new("Tooltip")
 	tab:AddItemTooltip(tt, item, a.slot and tab.slots[a.slot] or nil, a.unique ~= nil)
@@ -707,7 +708,7 @@ end
 
 function api.item_add(a)
 	local tab = build().itemsTab
-	local item = new("Item"):Item(a.raw)
+	local item = new("Item", a.raw)
 	if not item.base then error("Não reconheci o item. Cole o texto completo (Ctrl+C no jogo ou no trade).") end
 	item:NormaliseQuality()
 	tab:AddItem(item, a.slot ~= nil)
@@ -820,6 +821,11 @@ local function serializeControl(name, c, ox, oy, force)
 			o.options[i] = runs(entryLabel(v))
 			-- right-hand detail column (e.g. character list: class in its colour + level)
 			if type(v) == "table" and v.detail then o.details = o.details or {}; o.details[i] = runs(tostring(v.detail)) end
+			-- entries labelled by their effect but named otherwise (PoB2 rune/soul core lists: label = mod line, name = rune)
+			if type(v) == "table" and not v.detail and type(v.name) == "string" and type(v.label) == "string"
+				and not StripEscapes(v.label):find(v.name, 1, true) then
+				o.details = o.details or {}; o.details[i] = runs(v.name)
+			end
 		end
 	elseif isa(c, "SliderControl") then
 		o.kind, o.val, o.div = "slider", c.val, c.divCount
@@ -966,7 +972,7 @@ end
 function api.editor_open(a)
 	local tab = build().itemsTab
 	local item = assert(tab.items[a.id], "item inexistente")
-	local copy = new("Item"):Item(item:BuildRaw())
+	local copy = new("Item", item:BuildRaw())
 	copy.id = item.id
 	tab:SetDisplayItem(copy)
 	return api.editor_state()

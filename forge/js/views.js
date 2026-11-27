@@ -11,9 +11,10 @@ const GEM_COLOR = { 1: 'r', 2: 'g', 3: 'b' };
 // gem art from GGG's CDN when known, the coloured socket dot otherwise
 const gemArt = (x, extra = '') => iconImg(gemIcon(x.name), `gem-art ${extra}`, x.name) || `<i class="gem g-${GEM_COLOR[x.color] || 'w'} ${extra}"></i>`;
 const itemArt = (it, cls = 'item-art') => (it && iconImg(itemIcon(it), cls, it.name?.split(',')[0] || '')) || `<span class="${cls} none" aria-hidden="true"></span>`;
-const SLOT_PT = { 'Weapon 1': 'Arma 1', 'Weapon 2': 'Arma 2', 'Weapon 1 Swap': 'Arma 1 (troca)', 'Weapon 2 Swap': 'Arma 2 (troca)', Helmet: 'Elmo', 'Body Armour': 'Armadura', Gloves: 'Luvas', Boots: 'Botas', Amulet: 'Amuleto', 'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', Belt: 'Cinto',
-  Head: 'Wickerman: cabeça', Body: 'Wickerman: corpo', Arm: 'Wickerman: braço', Leg: 'Wickerman: perna' };
-export const slotPt = (s) => SLOT_PT[s] || s?.replace(/^Flask (\d)/, 'Frasco $1').replace(/^Jewel/, 'Joia') || '';
+// PoB2 0.23.1 ItemsTab slot names (baseSlots + weapon set II swaps; Arm/Leg are the Incursion limb slots)
+const SLOT_PT = { 'Weapon 1': 'Arma 1', 'Weapon 2': 'Arma 2', 'Weapon 1 Swap': 'Arma 1 (conjunto II)', 'Weapon 2 Swap': 'Arma 2 (conjunto II)', Helmet: 'Elmo', 'Body Armour': 'Armadura', Gloves: 'Luvas', Boots: 'Botas', Amulet: 'Amuleto', 'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', Belt: 'Cinto',
+  'Charm 1': 'Talismã 1', 'Charm 2': 'Talismã 2', 'Charm 3': 'Talismã 3', 'Flask 1': 'Frasco 1', 'Flask 2': 'Frasco 2', 'Arm 1': 'Braço 1', 'Arm 2': 'Braço 2', 'Leg 1': 'Perna 1', 'Leg 2': 'Perna 2' };
+export const slotPt = (s) => SLOT_PT[s] || s?.replace(/^Jewel/, 'Joia').replace(/^Socket/, 'Encaixe') || '';
 
 let ctx; // { toast, onChanged, icon }
 const st = { skills: null, gems: null, items: null, selGroup: 1, selItem: null, dbQuery: '', dbType: '' };
@@ -204,7 +205,8 @@ function bindSkills(root, sel) {
 }
 
 // ---------------------------------------------------------------- items
-const ITEM_TYPES = ['', 'One Handed Sword', 'Two Handed Sword', 'One Handed Axe', 'Two Handed Axe', 'One Handed Mace', 'Two Handed Mace', 'Sceptre', 'Staff', 'Claw', 'Dagger', 'Wand', 'Bow', 'Quiver', 'Shield', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring', 'Belt', 'Jewel', 'Flask'];
+// PoB2 item.type values (Data/Bases)
+const ITEM_TYPES = ['', 'One Hand Sword', 'Two Hand Sword', 'One Hand Axe', 'Two Hand Axe', 'One Hand Mace', 'Two Hand Mace', 'Spear', 'Flail', 'Sceptre', 'Staff', 'Wand', 'Bow', 'Crossbow', 'Quiver', 'Claw', 'Dagger', 'Talisman', 'Focus', 'Shield', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring', 'Belt', 'Jewel', 'Charm', 'Flask'];
 
 export async function renderItems(root) {
   let edState;
@@ -217,13 +219,13 @@ export async function renderItems(root) {
   const slotRow = (s) => {
     const it = byId.get(s.itemId);
     return `<div class="slot-row ${it ? 'r-' + it.rarity.toLowerCase() : 'empty'}">${itemArt(it, 'slot-art')}
-      <span class="slot-name">${esc(slotPt(s.label || s.name))}</span>
+      <span class="slot-name">${esc(slotPt(SLOT_PT[s.name] ? s.name : s.label || s.name))}</span>
       <select data-slot="${esc(s.name)}" aria-label="${esc(slotPt(s.name))}"><option value="0">—</option>${s.options.map((id) => `<option value="${id}" ${id === s.itemId ? 'selected' : ''}>${esc(byId.get(id)?.name.split(',')[0] || id)}</option>`).join('')}</select>
       ${it ? `<button type="button" class="icon-btn sm" data-show="${it.id}" aria-label="Ver item">${ctx.icon('eye', 14)}</button>` : ''}</div>`;
   };
   root.innerHTML = `
     <div class="ev-head"><div><span class="eyebrow">Equipamento</span><h2>Itens</h2></div>
-      <div class="row"><label class="chk"><input type="checkbox" id="swap" ${st.items.useSecondWeaponSet ? 'checked' : ''}> Usar armas da troca (Weapon Swap)</label>
+      <div class="row"><label class="chk"><input type="checkbox" id="swap" ${st.items.useSecondWeaponSet ? 'checked' : ''}> Usar conjunto de armas II</label>
         <button type="button" class="btn sm" data-it="trade" title="Trader do PoB: buscas no trade oficial por itens melhores para este build">Trade</button>
         <button type="button" class="btn sm" data-it="craft-text">Criar do texto</button>
         <button type="button" class="btn primary sm" data-it="craft">${ctx.icon('plus')}Criar item</button></div></div>
@@ -247,7 +249,7 @@ export async function renderItems(root) {
   bindItems(root);
   if (edState.open || edState.popup) { renderEditor(edState); return; }
   if (st.selItem) showItem(root, st.selItem);
-  if (st.dbQuery || st.dbType || st.dbSrc) searchDB(root);
+  if (st.dbQuery || st.dbType) searchDB(root);
 }
 
 async function showItem(root, id) {
@@ -255,14 +257,16 @@ async function showItem(root, id) {
   const tip = $('#item-tip', root);
   const it = st.items?.items.find((i) => i.id === id);
   try { tip.innerHTML = (it && itemIcon(it) ? `<div class="item-hero">${itemArt(it, 'hero-art')}</div>` : '') + tooltipHTML(await engine.call('item_tooltip', { id })); } catch (e) { tip.textContent = String(e); }
+  const runes = (it?.runes || []).filter((r) => r !== 'None');
+  if (runes.length) tip.insertAdjacentHTML('beforeend', `<p class="muted it-runes">Runas: ${runes.map(esc).join(' · ')}</p>`);
   $('#item-actions', root).innerHTML = `<button type="button" class="btn sm" data-it="edit">Editar / craftar</button><button type="button" class="btn sm danger-ghost" data-it="delete">Excluir item</button>`;
 }
 
 let dbTimer;
 async function searchDB(root) {
   const list = $('#db-list', root);
-  if (!st.dbQuery && !st.dbType && !st.dbSrc) { list.innerHTML = '<li class="muted">Digite para buscar…</li>'; return; }
-  const r = await engine.call('item_db', { q: st.dbQuery, type: st.dbType || undefined, db: st.dbSrc || undefined, limit: 60 });
+  if (!st.dbQuery && !st.dbType) { list.innerHTML = '<li class="muted">Digite para buscar…</li>'; return; }
+  const r = await engine.call('item_db', { q: st.dbQuery, type: st.dbType || undefined, limit: 60 });
   list.innerHTML = r.items.map((i) => `<li><button type="button" class="r-unique" data-unique="${esc(i.name)}">${itemArt({ rarity: 'UNIQUE', name: i.name, base: i.base }, 'list-art')}${esc(i.name.split(',')[0])}<small>${esc(i.base || '')} · nv ${i.req}</small></button></li>`).join('')
     + (r.total > r.items.length ? `<li class="muted">+${r.total - r.items.length} resultados — refine a busca</li>` : '') || '<li class="muted">Nada encontrado.</li>';
 }
@@ -274,7 +278,6 @@ function bindItems(root) {
     if (s) { try { await engine.call('item_equip', { slot: s.dataset.slot, id: Number(s.value) }); } catch (er) { fail(er); } after(); }
     if (e.target.id === 'swap') { await engine.call('weapon_swap', { second: e.target.checked }); after(); }
     if (e.target.id === 'db-type') { st.dbType = e.target.value; searchDB(root); }
-    if (e.target.id === 'db-src') { st.dbSrc = e.target.value; st.dbType = ''; searchDB(root); }
   };
   const q = $('#db-q', root);
   if (q) q.oninput = (e) => { st.dbQuery = e.target.value.trim(); clearTimeout(dbTimer); dbTimer = setTimeout(() => searchDB(root), 180); };
@@ -284,7 +287,7 @@ function bindItems(root) {
     const uq = e.target.closest('[data-unique]');
     if (uq) {
       const tip = $('#item-tip', root);
-      tip.innerHTML = tooltipHTML(await engine.call('item_tooltip', { unique: uq.dataset.unique, db: st.dbSrc || undefined }));
+      tip.innerHTML = tooltipHTML(await engine.call('item_tooltip', { unique: uq.dataset.unique }));
       $('#item-actions', root).innerHTML = `<button type="button" class="btn primary sm" data-it="add-unique" data-name="${esc(uq.dataset.unique)}">Adicionar ao build</button>`;
       return;
     }
@@ -303,7 +306,7 @@ function bindItems(root) {
       } else if (act.dataset.it === 'preview') {
         $('#item-tip', root).innerHTML = tooltipHTML(await engine.call('item_tooltip', { raw: $('#item-raw', root).value }));
       } else if (act.dataset.it === 'add-unique') {
-        const r = await engine.call('item_db_add', { name: act.dataset.name, db: st.dbSrc || undefined });
+        const r = await engine.call('item_db_add', { name: act.dataset.name });
         st.selItem = r.id; ctx.toast('Único adicionado'); after();
       } else if (act.dataset.it === 'delete' && st.selItem && confirm('Excluir este item do build?')) {
         await engine.call('item_delete', { id: st.selItem }); st.selItem = null; after();

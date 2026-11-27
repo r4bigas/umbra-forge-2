@@ -221,6 +221,104 @@ fn tree_mechanics(s: &mut Sweep, root: &std::path::Path) {
     s.call(t, "editor_popup_close", Value::Null);
 }
 
+fn opt_text(o: &Value) -> String {
+    o.as_array().map(|r| r.iter().filter_map(|x| x[0].as_str()).collect()).unwrap_or_default()
+}
+fn find_ctrl<'a>(controls: &'a Value, name: &str) -> Option<&'a Value> {
+    controls.as_array()?.iter().find(|c| c["name"] == name)
+}
+fn opt_index(c: Option<&Value>, want: &str) -> Option<usize> {
+    c?["options"].as_array()?.iter().position(|o| opt_text(o) == want).map(|i| i + 1)
+}
+fn slot_item(items: &Value, slot: &str) -> i64 {
+    items["slots"].as_array().and_then(|l| l.iter().find(|x| x["name"] == slot)).map_or(-1, |x| x["itemId"].as_i64().unwrap_or(0))
+}
+
+// PoE2 items: rune sockets, charms, weapon set II, tooltips, DBs and the item editor (PoB2's own controls).
+fn items_sweep(s: &mut Sweep) {
+    let t = "items";
+    s.call(t, "new_build", Value::Null);
+    let base = s.call(t, "output", Value::Null)["Armour"].as_f64().unwrap_or(0.0);
+    // PoB2 keeps a socketed rune as "Rune: <name>" plus its mod line flagged (rune), as the game's copied text has it
+    let body = |rune: &str| {
+        let line = if rune == "None" { "" } else { "16% increased Armour, Evasion and Energy Shield (rune)\n" };
+        format!("Rarity: RARE\nDoom Shell\nVaal Cuirass\nQuality: 20\nSockets: S S\nRune: {rune}\nRune: None\n{line}+50 to maximum Life")
+    };
+    let r = s.call(t, "item_add", json!({ "raw": body("Iron Rune"), "slot": "Body Armour" }));
+    let with_rune = r["id"].as_i64().unwrap_or(0);
+    s.check(t, slot_item(&r["items"], "Body Armour") == with_rune && with_rune > 0, "rune body armour not equipped in Body Armour");
+    s.check(t, r["items"]["items"].as_array().map_or(false, |l| l.iter().any(|x| x["id"] == with_rune && x["raw"].as_str().unwrap_or("").contains("Rune: Iron Rune"))),
+        "items raw lost Rune: Iron Rune");
+    s.check(t, r["items"]["items"].as_array().map_or(false, |l| l.iter().any(|x| x["id"] == with_rune && x["runes"][0] == "Iron Rune" && x["runeSockets"] == 2)),
+        "items: runes/runeSockets not reported");
+    let armour_rune = s.call(t, "output", Value::Null)["Armour"].as_f64().unwrap_or(0.0);
+    s.check(t, armour_rune > base, &format!("Armour {base} -> {armour_rune} after equipping rune body armour"));
+    let r = s.call(t, "item_add", json!({ "raw": body("None"), "slot": "Body Armour" }));
+    let armour_plain = s.call(t, "output", Value::Null)["Armour"].as_f64().unwrap_or(0.0);
+    s.check(t, armour_rune > armour_plain, &format!("Iron Rune adds no Armour ({armour_plain} without, {armour_rune} with)"));
+    s.call(t, "item_delete", json!({ "id": r["id"] }));
+    s.call(t, "item_equip", json!({ "slot": "Body Armour", "id": with_rune }));
+
+    // charm slot and weapon set II
+    let r = s.call(t, "item_add", json!({ "raw": "Rarity: NORMAL\nThawing Charm", "slot": "Charm 1" }));
+    s.check(t, slot_item(&r["items"], "Charm 1") == r["id"].as_i64().unwrap_or(-2), "charm not listed under Charm 1");
+    s.call(t, "weapon_swap", json!({ "second": true }));
+    let r = s.call(t, "item_add", json!({ "raw": "Rarity: NORMAL\nGolden Blade", "slot": "Weapon 1 Swap" }));
+    s.check(t, slot_item(&r["items"], "Weapon 1 Swap") == r["id"].as_i64().unwrap_or(-2), "sword not listed under Weapon 1 Swap");
+    s.check(t, r["items"]["useSecondWeaponSet"] == true, "useSecondWeaponSet not reported");
+    s.call(t, "weapon_swap", json!({ "second": false }));
+
+    // tooltips and PoB2's item databases
+    let tt = s.call(t, "item_tooltip", json!({ "id": with_rune }));
+    s.check(t, tt.as_array().map_or(false, |l| !l.is_empty()), "item_tooltip(id) empty");
+    let tt = s.call(t, "item_tooltip", json!({ "raw": body("Iron Rune") }));
+    s.check(t, tt.as_array().map_or(false, |l| !l.is_empty()), "item_tooltip(raw) empty");
+    let db = s.call(t, "item_db", json!({ "q": "", "limit": 5 }));
+    s.check(t, db["total"].as_i64().unwrap_or(0) > 0, "item_db uniques empty");
+    if let Some(name) = db["items"][0]["name"].as_str() {
+        s.call(t, "item_tooltip", json!({ "unique": name }));
+    }
+    let db = s.call(t, "item_db", json!({ "q": "", "rares": true, "limit": 5 }));
+    s.check(t, db["total"].as_i64().unwrap_or(0) > 0, "item_db rares empty");
+
+    // editor: open an equipped item, then craft from a PoE2 base, socket a rune, add to the build
+    let st = s.call(t, "editor_open", json!({ "id": with_rune }));
+    s.check(t, find_ctrl(&st["controls"], "displayItemRune1").is_some(), "editor_open: no displayItemRune1 control");
+    s.call(t, "editor_close", Value::Null);
+    let before = s.call(t, "items", Value::Null)["items"].as_array().map_or(0, |l| l.len());
+    let st = s.call(t, "editor_craft", Value::Null);
+    let pc = st["popup"]["controls"].clone();
+    match opt_index(find_ctrl(&pc, "type"), "Body Armour: Armour") {
+        Some(i) => { s.call(t, "editor_set", json!({ "popup": true, "name": "type", "index": i })); }
+        None => s.check(t, false, "craft popup: no Body Armour: Armour type"),
+    }
+    let st = s.call(t, "editor_state", Value::Null);
+    match opt_index(find_ctrl(&st["popup"]["controls"], "base"), "Vaal Cuirass") {
+        Some(i) => { s.call(t, "editor_set", json!({ "popup": true, "name": "base", "index": i })); }
+        None => s.check(t, false, "craft popup: no Vaal Cuirass base"),
+    }
+    let st = s.call(t, "editor_set", json!({ "popup": true, "name": "save", "click": true }));
+    s.check(t, st["open"] == true && st["controls"].as_array().map_or(false, |l| !l.is_empty()), "editor_state after craft has no controls");
+    // PoB2 labels rune entries by their mod line; the rune name comes through as the entry's detail
+    let rune_idx = find_ctrl(&st["controls"], "displayItemRune1").and_then(|c| c["details"].as_array())
+        .and_then(|d| d.iter().position(|x| opt_text(x) == "Iron Rune")).map(|i| i + 1);
+    match rune_idx {
+        Some(i) => {
+            let st = s.call(t, "editor_set", json!({ "name": "displayItemRune1", "index": i }));
+            let lines: String = st["tooltip"].to_string();
+            s.check(t, lines.contains("Armour, Evasion and Energy Shield"), "rune choice not in editor tooltip");
+        }
+        None => s.check(t, false, "crafted Vaal Cuirass: no Iron Rune option"),
+    }
+    s.call(t, "editor_set", json!({ "name": "addDisplayItem", "click": true }));
+    let after = s.call(t, "items", Value::Null);
+    let n = after["items"].as_array().map_or(0, |l| l.len());
+    s.check(t, n == before + 1, &format!("editor_craft add: {before} -> {n} items"));
+    s.check(t, after["items"].as_array().and_then(|l| l.last()).map_or(false, |x| x["raw"].as_str().unwrap_or("").contains("Rune: Iron Rune")),
+        "crafted item lost its rune");
+    s.call(t, "editor_close", Value::Null);
+}
+
 fn main() {
     let root = std::env::current_dir().unwrap().join("../../tests/reference");
     let engine = Engine::start(default_pob_dir(), std::env::temp_dir().join("umbra-forge-2-sweep")).expect("engine boot");
@@ -231,6 +329,7 @@ fn main() {
     println!("sidebar (new build): {}", side["rows"].as_array().map(|r| r.iter().filter_map(|x| x["label"]["text"].as_str()).collect::<Vec<_>>().join(" | ")).unwrap_or_default());
 
     tree_mechanics(&mut s, &root);
+    items_sweep(&mut s);
 
     for tag in ["attack", "spell", "minion"] {
         let xml = std::fs::read_to_string(root.join(format!("{tag}.xml"))).expect("reference xml");
