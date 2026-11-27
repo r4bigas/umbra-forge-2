@@ -237,8 +237,7 @@ export async function renderItems(root) {
         <textarea id="item-raw" rows="7" placeholder="Cole o texto do item (Ctrl+C no jogo, trade ou PoB)"></textarea>
         <div class="row"><button type="button" class="btn primary sm" data-it="paste">Adicionar</button><button type="button" class="btn sm" data-it="preview">Pré-visualizar</button></div>
         <h3>Base de itens do PoB</h3>
-        <div class="row"><select id="db-src" aria-label="Base"><option value="" ${st.dbSrc ? '' : 'selected'}>Únicos</option><option value="viscera" ${st.dbSrc ? 'selected' : ''}>Viscera (Wickerman)</option></select>
-          <input id="db-q" type="search" placeholder="Buscar item ou base" value="${esc(st.dbQuery)}">
+        <div class="row"><input id="db-q" type="search" placeholder="Buscar item ou base" value="${esc(st.dbQuery)}">
           <select id="db-type">${ITEM_TYPES.map((t) => `<option value="${t}" ${t === st.dbType ? 'selected' : ''}>${t || 'Todos'}</option>`).join('')}</select></div>
         <ul id="db-list" class="db-list"><li class="muted">Digite para buscar…</li></ul>
         <h3>Todos os itens <small class="num">${items.length}</small></h3>

@@ -76,12 +76,21 @@ function api.export(a)
 	return { xml = xml, code = (common.base64.encode(Deflate(xml)):gsub("+", "-"):gsub("/", "_")) }
 end
 
--- Builds saved by the desktop PoB live here too, so both apps share the same files.
+-- Builds saved by the desktop PoB2 live here too, so both apps share the same files.
+local pob2BuildsDir = (os.getenv("USERPROFILE") or "") .. "/Documents/Path of Building (PoE2)/Builds/"
 -- PoB's own build path setting (Options > "Build save path"); the default is the desktop PoB's folder.
 local function buildsDir()
 	local p = (main.buildPath or ""):gsub("\\", "/")
-	if p == "" then p = (os.getenv("USERPROFILE") or "") .. "/Documents/Path of Building/Builds/" end
+	if p == "" then p = pob2BuildsDir end
 	return p:sub(-1) == "/" and p or p .. "/"
+end
+
+-- PoB's "Build save path" (also set by PoB's own Options window); the sweep test points it at a temp dir
+function api.set_build_path(a)
+	local p = tostring(assert(a.path, "caminho vazio")):gsub("\\", "/")
+	assert(p:match("%S"), "caminho vazio")
+	main.buildPath = p:sub(-1) == "/" and p or p .. "/"
+	return { dir = buildsDir() }
 end
 
 -- Build list with sub-folders, like PoB's build screen. Names and folders are validated so nothing can
@@ -570,9 +579,9 @@ function api.items()
 	return { slots = slots, items = items, useSecondWeaponSet = tab.activeItemSet.useSecondWeaponSet or false }
 end
 
--- PoB's item databases: uniques (default), rare templates, Viscera (PoB 2.68 / 3.30)
+-- PoB's item databases: uniques (default) and rare templates (PoB2 has no Viscera DB)
 local function pickDB(a)
-	return a.db == "viscera" and main.visceraDB or a.rares and main.rareDB or main.uniqueDB
+	return a.rares and main.rareDB or main.uniqueDB
 end
 
 function api.item_tooltip(a)
@@ -627,7 +636,7 @@ local function waitDB(db)
 	for _ = 1, 400 do if not db.loading then return end pob.frame() end
 end
 
--- Unique/rare/Viscera item database search (PoB's own DBs)
+-- Unique/rare item database search (PoB's own DBs)
 function api.item_db(a)
 	local db = pickDB(a)
 	waitDB(db)
@@ -1363,12 +1372,12 @@ function api.set_new(a)
 		local cur, spec = b.spec
 		if a.copy then
 			local src = assert(b.treeTab.specList[a.id], "árvore inexistente")
-			spec = new("PassiveSpec"):PassiveSpec(b, src.treeVersion)
+			spec = new("PassiveSpec", b, src.treeVersion)
 			spec.jewels = copyTable(src.jewels)
 			spec:RestoreUndoState(src:CreateUndoState())
 			spec:BuildClusterJewelGraphs()
 		else
-			spec = new("PassiveSpec"):PassiveSpec(b, latestTreeVersion)
+			spec = new("PassiveSpec", b, latestTreeVersion)
 			spec:SelectClass(cur.curClassId)
 			spec:SelectAscendClass(cur.curAscendClassId)
 			spec:SelectSecondaryAscendClass(cur.curSecondaryAscendClassId)
@@ -1548,16 +1557,21 @@ function api.dispatch(method, argsJson)
 	local fn = api[method]
 	if not fn or method == "dispatch" then error("Método desconhecido: " .. tostring(method)) end
 	local args = argsJson and argsJson ~= "" and json.decode(argsJson) or {}
-	return json.encode(fn(args) or json.null)
+	pob.launch.promptMsg = nil
+	local res = json.encode(fn(args) or json.null)
+	-- PoB catches errors inside its own frame and shows them as a prompt; report those instead of hiding them
+	local msg = pob.launch.promptMsg
+	if msg then
+		pob.launch.promptMsg = nil
+		error(StripEscapes(msg):match("In '%w+': ([^\n]+)") or StripEscapes(msg), 0)
+	end
+	return res
 end
 
 -- The engine's PoB keeps its settings in the app's data folder, so its "default" build path would point there;
--- make the default the desktop PoB's Builds folder (the one this app shares), keeping any path the user chose.
-do
-	local docs = (os.getenv("USERPROFILE") or "") .. "/Documents/Path of Building/Builds/"
-	if main.buildPath == main.defaultBuildPath then main.buildPath = docs end
-	main.defaultBuildPath = docs
-end
+-- make the default the desktop PoB2's Builds folder (the one this app shares), keeping any path the user chose.
+if main.buildPath == main.defaultBuildPath then main.buildPath = pob2BuildsDir end
+main.defaultBuildPath = pob2BuildsDir
 
 pob.api = api
 -- Start on an empty build, like PoB's "New" button (the launcher boots into the build list).
@@ -1580,7 +1594,8 @@ do
 	-- tree version that does not exist ("<latest>_alternate") and leave the spec without a tree. Fall back to the
 	-- newest installed tree and keep the build's class when the character's class is unknown.
 	local importNodes = PassiveSpec.ImportFromNodeList
-	PassiveSpec.ImportFromNodeList = function(self, className, classId, ascendClassId, secondary, hashes, overrides, masteries, treeVersion)
+	-- PoB2 signature: weaponSets sits between the hash list and the overrides
+	PassiveSpec.ImportFromNodeList = function(self, className, classId, ascendClassId, secondary, hashes, weaponSets, overrides, masteries, treeVersion)
 		if treeVersion and not treeVersions[treeVersion] then
 			ConPrintf("Unknown tree version %s, using %s", treeVersion, latestTreeVersion)
 			treeVersion = latestTreeVersion
@@ -1590,7 +1605,7 @@ do
 			ConPrintf("Unknown class %s, keeping the build's class", className)
 			className, classId, ascendClassId = nil, self.curClassId or 0, 0
 		end
-		return importNodes(self, className, classId, ascendClassId, secondary, hashes, overrides, masteries, treeVersion)
+		return importNodes(self, className, classId, ascendClassId, secondary, hashes, weaponSets, overrides, masteries, treeVersion)
 	end
 
 	-- A previous failed import can leave the active spec without a tree; rebuild it before importing again.
