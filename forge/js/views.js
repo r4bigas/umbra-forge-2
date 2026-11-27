@@ -124,6 +124,12 @@ export async function renderSkills(root) {
     [st.skills, st.gems] = await Promise.all([engine.call('skills'), st.gems || engine.call('gems'), iconsReady]);
   } catch (e) { fail(e); return; }
   const { groups, slots } = st.skills;
+  // PoB2 data repeats some names (Unleash skill + support, Spear Stab main/off hand): the picker label must map to one gem id
+  if (!st.gemByLabel) {
+    const seen = new Map();
+    for (const g of st.gems) seen.set(g.name, (seen.get(g.name) || 0) + 1);
+    st.gemByLabel = new Map(st.gems.map((g) => [seen.get(g.name) > 1 ? `${g.name} (${g.support ? 'Suporte' : g.variantId})` : g.name, g]));
+  }
   if (!groups.find((g) => g.index === st.selGroup)) st.selGroup = groups[0]?.index || 0;
   // group list sectioned by the item slot that holds the gems
   const order = [...slots, ''];
@@ -136,15 +142,15 @@ export async function renderSkills(root) {
     <div class="sk-layout">
       <nav class="sk-list" aria-label="Grupos de gemas">${[...bySlot].filter(([, gs]) => gs.length).map(([slot, gs]) => `
         <section><h3 class="label">${esc(slot ? slotPt(slot) : 'Sem item')}</h3>${gs.map((g) => `
-          <button type="button" class="sk-item ${g.index === st.selGroup ? 'on' : ''} ${g.enabled ? '' : 'off'}" data-group="${g.index}">
+          <button type="button" class="sk-item ${g.index === st.selGroup ? 'on' : ''} ${g.enabled && g.slotEnabled ? '' : 'off'}" data-group="${g.index}">
             <span class="gems">${g.gems.map((x) => gemArt(x, x.enabled ? '' : 'dim')).join('')}</span>
             <span class="name">${esc(g.label || g.displayLabel || g.gems.find((x) => !x.support)?.name || 'Grupo vazio')}</span>
-            ${g.main ? '<em>principal</em>' : ''}${g.source ? '<em class="dim">do item</em>' : ''}
+            ${g.main ? '<em>principal</em>' : ''}${g.source ? '<em class="dim">do item</em>' : ''}${g.spiritReserved ? `<em class="dim">${g.spiritReserved} espírito</em>` : ''}${g.slotEnabled ? '' : '<em class="dim">outro set de armas</em>'}
           </button>`).join('')}</section>`).join('') || '<p class="muted">Nenhum grupo. Crie o primeiro.</p>'}
       </nav>
       <div class="sk-edit">${sel ? groupEditor(sel, slots) : '<div class="empty-state"><h2>Sem grupos de gemas</h2><p>Crie um grupo e adicione gemas para o PoB calcular o dano.</p></div>'}</div>
     </div>
-    <datalist id="gem-names">${st.gems.map((g) => `<option value="${esc(g.name)}">${g.support ? 'Suporte' : 'Skill'} · ${esc(g.tags || '')}</option>`).join('')}</datalist>`;
+    <datalist id="gem-names">${[...st.gemByLabel].map(([label, g]) => `<option value="${esc(label)}">${g.support ? 'Suporte' : 'Skill'} · ${esc(g.tags || '')}</option>`).join('')}</datalist>`;
   bindSkills(root, sel);
 }
 
@@ -163,7 +169,7 @@ function groupEditor(g, slots) {
     <table class="gem-table"><thead><tr><th></th><th>Gema</th><th>Nível</th><th>Qual.</th><th>Ativa</th><th></th></tr></thead><tbody>
       ${g.gems.map((x, i) => `<tr data-gem="${i + 1}" class="${x.errMsg ? 'err' : ''}">
         <td>${gemArt(x)}</td>
-        <td><input class="g-name" list="gem-names" value="${esc(x.name)}" aria-label="Gema">${x.errMsg ? `<small class="err">${esc(x.errMsg)}</small>` : ''}</td>
+        <td><input class="g-name" list="gem-names" value="${esc(gemLabel(x))}" aria-label="Gema">${x.errMsg ? `<small class="err">${esc(x.errMsg)}</small>` : ''}</td>
         <td><input class="g-level num" type="number" min="1" max="40" value="${x.level ?? 20}" aria-label="Nível"></td>
         <td><input class="g-quality num" type="number" min="0" max="23" value="${x.quality ?? 0}" aria-label="Qualidade"></td>
         <td><input class="g-enabled" type="checkbox" ${x.enabled ? 'checked' : ''} aria-label="Ativa"></td>
@@ -171,6 +177,14 @@ function groupEditor(g, slots) {
       <tr class="new"><td><i class="gem g-w dim"></i></td><td colspan="5"><input class="g-new" list="gem-names" placeholder="Adicionar gema… (digite para buscar)" aria-label="Adicionar gema"></td></tr>
     </tbody></table>`;
 }
+
+function gemLabel(x) {
+  for (const [label, g] of st.gemByLabel) if (g.id === x.id) return label;
+  return x.name;
+}
+
+// picked label -> PoB2 gem id (as GemSelectControl sets gemId); free text falls back to PoB2's FindSkillGem
+const gemPick = (text) => { const g = st.gemByLabel.get(text.trim()); return g ? { id: g.id } : { name: text.trim() }; };
 
 function bindSkills(root, sel) {
   const update = async (method, args) => {
@@ -195,13 +209,13 @@ function bindSkills(root, sel) {
   $('#g-fulldps', root).onchange = (e) => update('group_set', { index: sel.index, includeInFullDPS: e.target.checked });
   root.querySelectorAll('[data-gem]').forEach((tr) => {
     const gem = Number(tr.dataset.gem);
-    tr.querySelector('.g-name').onchange = (e) => update('gem_set', { group: sel.index, gem, name: e.target.value });
+    tr.querySelector('.g-name').onchange = (e) => update('gem_set', { group: sel.index, gem, ...gemPick(e.target.value) });
     tr.querySelector('.g-level').onchange = (e) => update('gem_set', { group: sel.index, gem, level: Number(e.target.value) });
     tr.querySelector('.g-quality').onchange = (e) => update('gem_set', { group: sel.index, gem, quality: Number(e.target.value) });
     tr.querySelector('.g-enabled').onchange = (e) => update('gem_set', { group: sel.index, gem, enabled: e.target.checked });
   });
   const nw = $('.g-new', root);
-  nw.onchange = () => { if (nw.value.trim()) update('gem_set', { group: sel.index, name: nw.value.trim() }).then(() => $('.g-new', root)?.focus()); };
+  nw.onchange = () => { if (nw.value.trim()) update('gem_set', { group: sel.index, ...gemPick(nw.value) }).then(() => $('.g-new', root)?.focus()); };
 }
 
 // ---------------------------------------------------------------- items

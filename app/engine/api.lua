@@ -559,14 +559,20 @@ end
 local function gemInfo(gem)
 	local ge = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
 	return {
-		name = gem.nameSpec, level = gem.level, quality = gem.quality, enabled = gem.enabled, count = gem.count,
+		id = gem.gemId, name = gem.nameSpec, level = gem.level, quality = gem.quality, enabled = gem.enabled, count = gem.count,
 		support = ge and ge.support or false, color = ge and ge.color or 0, errMsg = gem.errMsg,
-		reqLevel = gem.reqLevel, fromItem = gem.fromItem,
+		reqLevel = gem.reqLevel, fromItem = gem.fromItem, naturalMaxLevel = gem.naturalMaxLevel,
 	}
 end
 
 function api.skills()
 	local b = build()
+	-- spirit each group reserves, as PoB2's CalcDefence stores it per active skill
+	local spirit = {}
+	for _, s in ipairs(b.calcsTab.mainEnv and b.calcsTab.mainEnv.player.activeSkillList or {}) do
+		local r = s.socketGroup and s.skillData.SpiritReservedBase
+		if r then spirit[s.socketGroup] = (spirit[s.socketGroup] or 0) + r end
+	end
 	local groups = {}
 	for i, g in ipairs(b.skillsTab.socketGroupList) do
 		local gems = {}
@@ -575,28 +581,30 @@ function api.skills()
 			index = i, label = g.label or "", slot = g.slot, enabled = g.enabled, source = g.source,
 			includeInFullDPS = g.includeInFullDPS or false, displayLabel = g.displayLabel and StripEscapes(g.displayLabel),
 			main = i == b.mainSocketGroup, gems = gems,
+			-- PoB2 CalcSetup: false while the group's slot belongs to the inactive weapon set
+			slotEnabled = g.slotEnabled ~= false, spiritReserved = spirit[g],
 		}
 	end
+	-- PoB2's own "Socketed in" list (weapon set II swaps included)
 	local slots = {}
-	for _, s in ipairs(b.itemsTab.orderedSlots) do
-		if not s.nodeId then slots[#slots + 1] = s.slotName end
+	for _, s in ipairs(b.skillsTab.controls.groupSlot.list) do
+		if s.slotName then slots[#slots + 1] = s.slotName end
 	end
 	return { groups = groups, slots = slots }
 end
 
-local gemIndex
+-- PoB2's gem data, filtered like GemSelectControl (legacy gems only when the Skills tab shows them)
 function api.gems()
-	if gemIndex then return gemIndex end
+	local b = build()
 	local list = {}
-	for id, g in pairs(build().data.gems) do
+	for id, g in pairs(b.data.gems) do
 		local ge = g.grantedEffect
-		if ge and not ge.unsupported then
-			list[#list + 1] = { id = id, name = g.name, support = ge.support or false, color = ge.color or 0,
-				tags = g.tagString, maxLevel = g.naturalMaxLevel, vaal = g.vaalGem or false }
+		if ge and (b.skillsTab.showLegacyGems or not ge.legacy) then
+			list[#list + 1] = { id = id, name = g.name, variantId = g.variantId, support = ge.support or false, color = ge.color or 0,
+				tags = g.tagString, maxLevel = g.naturalMaxLevel, lineage = ge.isLineage or false }
 		end
 	end
-	table.sort(list, function(x, y) return x.name < y.name end)
-	gemIndex = list
+	table.sort(list, function(x, y) return x.name < y.name or (x.name == y.name and x.id < y.id) end)
 	return list
 end
 
@@ -634,13 +642,24 @@ function api.set_main(a)
 	return api.sidebar()
 end
 
--- Add (gem == nil) or edit a gem in a group
+-- Add (gem == nil) or edit a gem in a group. `id` is a PoB2 gem id (api.gems), picked like GemSelectControl does;
+-- `name` goes through PoB2's FindSkillGem.
 function api.gem_set(a)
-	local g = assert(build().skillsTab.socketGroupList[a.group], "grupo inexistente")
+	local tab = build().skillsTab
+	local g = assert(tab.socketGroupList[a.group], "grupo inexistente")
 	local gem = a.gem and g.gemList[a.gem]
 	if not gem then
-		gem = { nameSpec = "", level = 20, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, new = true }
+		gem = { nameSpec = "", level = 1, quality = tab.defaultGemQuality or 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true,
+			count = 1, new = true, corrupted = false, corruptLevel = 0 }
 		g.gemList[#g.gemList + 1] = gem
+	end
+	if a.id then
+		assert(build().data.gems[a.id], "gema inexistente")
+		gem.gemId, gem.skillId = a.id, nil
+		tab:ProcessSocketGroup(g)
+		-- new/changed gems take PoB2's default level (SkillsTab gem slot callback)
+		gem.level = tab:ProcessGemLevel(gem.gemData)
+		gem.naturalMaxLevel = gem.level
 	end
 	if a.name then gem.nameSpec, gem.gemId, gem.skillId = a.name, nil, nil end
 	if a.level then gem.level = a.level end
@@ -655,17 +674,15 @@ function api.gem_delete(a)
 	return skillsChanged()
 end
 
+local gemTooltipModule
 function api.gem_tooltip(a)
 	local g = build().skillsTab.socketGroupList[a.group]
 	local gem = g and g.gemList[a.gem]
 	if not gem or not gem.gemData then return nil end
 	local tt = new("Tooltip")
-	build().skillsTab.controls.gemTooltip = nil
-	local ok = pcall(function() build().skillsTab.gemSlots[1].nameSpec:AddGemTooltip(tt, gem) end)
-	if not ok then
-		tt:AddLine(20, colorCodes.GEM .. gem.nameSpec)
-		tt:AddLine(16, "^x7F7F7F" .. (gem.gemData.tagString or ""))
-	end
+	-- PoB2 moved the gem tooltip into Classes/GemTooltip (GemSelectControl:AddGemTooltip now takes only the gem)
+	gemTooltipModule = gemTooltipModule or LoadModule("Classes/GemTooltip")
+	gemTooltipModule.AddGemTooltip(tt, build(), gem)
 	return tooltipLines(tt)
 end
 
@@ -1050,9 +1067,10 @@ end
 -- Skill selectors: the sidebar's (build scope: main skill) and the Calcs tab's own (calcs scope), as rows of
 -- { label, control }. Part, stages, mines, minion and minion skill appear only when PoB shows them for that skill.
 local buildSkillRows = {
-	{ "Socket Group", "mainSocketGroup" }, { "Active Skill", "mainSkill" }, { "Skill Part", "mainSkillPart" },
+	{ "Socket Group", "mainSocketGroup" }, { "Active Skill", "mainSkill" }, { "Stat Set", "statSet" }, { "Skill Part", "mainSkillPart" },
 	{ "Skill Stages", "mainSkillStageCount" }, { "Active Mines", "mainSkillMineCount" },
-	{ "Minion", "mainSkillMinion" }, { "Spectres", "mainSkillMinionLibrary" }, { "Minion Skill", "mainSkillMinionSkill" },
+	{ "Minion", "mainSkillMinion" }, { "Spectres", "mainSkillMinionLibrary" }, { "Beasts", "mainSkillBeastLibrary" },
+	{ "Minion Skill", "mainSkillMinionSkill" }, { "Minion Stat Set", "mainSkillMinionSkillStatSet" },
 }
 function api.skill_select(a)
 	local b = build()

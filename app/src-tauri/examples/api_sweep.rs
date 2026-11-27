@@ -319,6 +319,107 @@ fn items_sweep(s: &mut Sweep) {
     s.call(t, "editor_close", Value::Null);
 }
 
+fn num(v: &Value, k: &str) -> f64 { v[k].as_f64().unwrap_or(0.0) }
+fn gem_id(gems: &Value, name: &str, support: bool) -> Value {
+    gems.as_array().and_then(|l| l.iter().find(|g| g["name"] == name && g["support"] == support)).map_or(Value::Null, |g| g["id"].clone())
+}
+
+// PoE2 skills: gem picker from PoB2 data, spirit reservation, main skill, supports, weapon-set-specific groups.
+fn skills_sweep(s: &mut Sweep, xml: &str) {
+    let t = "skills";
+    s.call(t, "load_xml", json!({ "xml": xml, "name": t }));
+    let gems = s.call(t, "gems", Value::Null);
+    let names: Vec<&str> = gems.as_array().map(|l| l.iter().filter_map(|g| g["name"].as_str()).collect()).unwrap_or_default();
+    s.check(t, names.len() > 300, &format!("gems: only {} entries", names.len()));
+    for n in ["Herald of Ice", "Ice Shot", "Bow Shot", "Fork"] { s.check(t, names.contains(&n), &format!("gems: no {n}")); }
+    // PoB2 data has a skill and a support both named Unleash: the picker needs ids, not names
+    let unleash_sup = gem_id(&gems, "Unleash", true);
+    s.check(t, unleash_sup.is_string() && gem_id(&gems, "Unleash", false).is_string(), "gems: Unleash skill + support not both listed with ids");
+    let herald = gem_id(&gems, "Herald of Ice", false);
+
+    let sk = s.call(t, "skills", Value::Null);
+    let slots: Vec<&str> = sk["slots"].as_array().map(|l| l.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+    s.check(t, slots.contains(&"Weapon 1 Swap") && !slots.iter().any(|x| x.starts_with("Charm")), &format!("skills.slots not PoB2's group slot list: {slots:?}"));
+    let ngroups = sk["groups"].as_array().map_or(0, |l| l.len());
+
+    // spirit: a Herald reserves spirit; unreserved drops by exactly what PoB2 reserved
+    let o0 = s.call(t, "output", Value::Null);
+    s.call(t, "group_add", json!({}));
+    let g = ngroups + 1;
+    let sk = s.call(t, "gem_set", json!({ "group": g, "id": herald }));
+    let gem = &sk["groups"][g - 1]["gems"][0];
+    s.check(t, gem["name"] == "Herald of Ice" && gem["errMsg"].is_null() && gem["support"] == false, &format!("gem_set by id: {gem}"));
+    let o1 = s.call(t, "output", Value::Null);
+    // output.SpiritReserved is capped at Spirit (this build is over-reserved); the group's own reservation is not
+    let reserved = num(&sk["groups"][g - 1], "spiritReserved");
+    let dropped = num(&o0, "SpiritUnreserved") - num(&o1, "SpiritUnreserved");
+    println!("[{t}] Herald of Ice: Spirit {} group reserves {reserved}, unreserved {} -> {}", o1["Spirit"], o0["SpiritUnreserved"], o1["SpiritUnreserved"]);
+    s.check(t, reserved > 0.0 && (dropped - reserved).abs() < 1e-6, &format!("Herald of Ice: group reserves {reserved}, unreserved -{dropped}"));
+    let side = s.call(t, "sidebar", Value::Null);
+    let labels = side["rows"].to_string();
+    s.check(t, labels.contains("Unreserved Spirit"), "sidebar: no Unreserved Spirit row after reserving");
+    let tip = s.call(t, "gem_tooltip", json!({ "group": g, "gem": 1 }));
+    s.check(t, tip.as_array().map_or(0, |l| l.len()) > 3 && tip.to_string().contains("Herald of Ice"), "gem_tooltip: not PoB2's full gem tooltip");
+
+    // gem_set by id works for names PoB2 data has twice
+    let sk = s.call(t, "gem_set", json!({ "group": g, "id": unleash_sup }));
+    let gem = &sk["groups"][g - 1]["gems"][1];
+    s.check(t, gem["name"] == "Unleash" && gem["support"] == true && gem["errMsg"].is_null(), &format!("gem_set Unleash support by id: {gem}"));
+    s.call(t, "gem_delete", json!({ "group": g, "gem": 2 }));
+
+    // main skill: Bow Shot (group 1) vs Ice Shot (group 4) give different main DPS
+    s.call(t, "set_main", json!({ "index": 1 }));
+    let bow = num(&s.call(t, "output", Value::Null), "CombinedDPS");
+    s.call(t, "set_main", json!({ "index": 4 }));
+    let ice = num(&s.call(t, "output", Value::Null), "CombinedDPS");
+    println!("[{t}] main DPS: Bow Shot {bow} | Ice Shot {ice}");
+    s.check(t, bow > 0.0 && ice > 0.0 && bow != ice, &format!("set_main: Bow Shot {bow} vs Ice Shot {ice}"));
+    for scope in ["main", "calcs"] {
+        let r = s.call(t, "skill_select", json!({ "scope": scope }));
+        s.check(t, r["rows"].as_array().map_or(false, |l| !l.is_empty()), &format!("skill_select {scope}: no rows"));
+    }
+
+    // support: Bow Shot without / with Brutality II
+    s.call(t, "set_main", json!({ "index": 1 }));
+    let sk = s.call(t, "skills", Value::Null);
+    let pos = sk["groups"][0]["gems"].as_array().and_then(|l| l.iter().position(|x| x["name"] == "Brutality II")).map(|i| i + 1);
+    match pos {
+        Some(i) => {
+            s.call(t, "gem_delete", json!({ "group": 1, "gem": i }));
+            let without = num(&s.call(t, "output", Value::Null), "CombinedDPS");
+            s.call(t, "gem_set", json!({ "group": 1, "id": gem_id(&gems, "Brutality II", true) }));
+            let with = num(&s.call(t, "output", Value::Null), "CombinedDPS");
+            println!("[{t}] Bow Shot DPS: without Brutality II {without} | with {with} (loaded {bow})");
+            s.check(t, without != with && (with - bow).abs() <= bow * 0.005, &format!("support: without {without}, re-added {with}, loaded {bow}"));
+        }
+        None => s.check(t, false, "attack.xml group 1 has no Brutality II"),
+    }
+
+    // weapon-set-specific group: socketed in Weapon 1 Swap, it only reserves while set II is active.
+    // Equipping the bow in the swap slot drops the swap talisman's item-granted group, so find ours by its gem.
+    let items = s.call(t, "items", Value::Null);
+    s.call(t, "item_equip", json!({ "slot": "Weapon 1 Swap", "id": slot_item(&items, "Weapon 1") }));
+    let herald_group = |sk: &Value| sk["groups"].as_array().and_then(|l| l.iter().find(|x| x["source"].is_null() && x["gems"][0]["name"] == "Herald of Ice"))
+        .map_or(Value::Null, |x| x.clone());
+    let u0 = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
+    let gi = herald_group(&s.call(t, "skills", Value::Null))["index"].clone();
+    let sk = s.call(t, "group_set", json!({ "index": gi, "slot": "Weapon 1 Swap" }));
+    let hg = herald_group(&sk);
+    s.check(t, hg["slotEnabled"] == false, &format!("set I: swap group slotEnabled {}", hg["slotEnabled"]));
+    let u1 = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
+    s.check(t, u1 - u0 == reserved, &format!("set I: moving Herald to swap gave unreserved {u0} -> {u1} (want +{reserved})"));
+    s.call(t, "weapon_swap", json!({ "second": true }));
+    let hg = herald_group(&s.call(t, "skills", Value::Null));
+    s.check(t, hg["slotEnabled"] == true && num(&hg, "spiritReserved") > 0.0, &format!("set II: swap group {hg}"));
+    let on = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
+    s.call(t, "group_set", json!({ "index": gi, "enabled": false }));
+    let off = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
+    println!("[{t}] set II: unreserved {on} with swap Herald, {off} without");
+    s.check(t, off - on == num(&hg, "spiritReserved"), &format!("set II: swap Herald unreserved {on} vs {off}"));
+    s.call(t, "weapon_swap", json!({ "second": false }));
+    s.call(t, "group_delete", json!({ "index": gi }));
+}
+
 fn main() {
     let root = std::env::current_dir().unwrap().join("../../tests/reference");
     let engine = Engine::start(default_pob_dir(), std::env::temp_dir().join("umbra-forge-2-sweep")).expect("engine boot");
@@ -330,6 +431,7 @@ fn main() {
 
     tree_mechanics(&mut s, &root);
     items_sweep(&mut s);
+    skills_sweep(&mut s, &std::fs::read_to_string(root.join("attack.xml")).expect("attack.xml"));
 
     for tag in ["attack", "spell", "minion"] {
         let xml = std::fs::read_to_string(root.join(format!("{tag}.xml"))).expect("reference xml");
