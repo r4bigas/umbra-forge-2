@@ -192,12 +192,14 @@ function api.info()
 	local used, ascUsed = spec:CountAllocNodes()
 	return {
 		name = b.buildName, level = b.characterLevel, treeVersion = spec.treeVersion,
+		version = pob.launch.versionNumber, -- PoB release, e.g. "0.23.1"
 		classId = spec.curClassId, className = spec.curClassName,
 		ascendClassId = spec.curAscendClassId, ascendClassName = spec.curAscendClassName,
 		pointsUsed = used, ascPointsUsed = ascUsed,
 		mainSocketGroup = b.mainSocketGroup,
 		-- tree version check (PoB's "convert" bar): the planner draws the latest tree only
 		treeOld = not spec.treeVersion:match("^" .. latestTreeVersion),
+		latestTreeVersion = latestTreeVersion,
 		treeVersionLabel = treeVersions[spec.treeVersion] and treeVersions[spec.treeVersion].display or spec.treeVersion,
 		latestTreeLabel = treeVersions[latestTreeVersion] and treeVersions[latestTreeVersion].display or latestTreeVersion,
 	}

@@ -291,8 +291,6 @@ fn boot(pob_dir: &Path, user_dir: &Path) -> mlua::Result<Function> {
     // Trees newer than the installed PoB (GGG's export, converted by tools/build_tree_data.py --ggg).
     // headless.lua serves them as TreeData/<version>/... so the PoB install is never written to.
     let treedata = lua.create_table()?;
-    treedata.set("3_30/tree.lua", include_str!("../../engine/treedata/3_30/tree.lua"))?;
-    treedata.set("3_30/sprites.lua", include_str!("../../engine/treedata/3_30/sprites.lua"))?;
     g.set("__host_treedata", treedata)?;
 
     lua.load(HEADLESS).set_name("@headless.lua").exec()?;

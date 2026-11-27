@@ -150,6 +150,7 @@ local function registerHostTrees()
 		local v = key:match("^(%d+_%d+)/tree%.lua$")
 		if v and not treeVersions[v] then added[#added + 1] = v end
 	end
+	if #added == 0 then return end -- nothing embedded: keep PoB's own latestTreeVersion
 	table.sort(added)
 	for _, v in ipairs(added) do
 		local major, minor = v:match("(%d+)_(%d+)")
