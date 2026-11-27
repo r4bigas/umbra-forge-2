@@ -186,6 +186,9 @@ function api.build_folder(a)
 	return api.builds_list({ folder = a.folder })
 end
 
+-- Override layer status: version, whether it is active, and the override paths PoB actually loaded.
+function api.override_state() return __override_state() end
+
 function api.info()
 	local b = build()
 	local spec = b.spec

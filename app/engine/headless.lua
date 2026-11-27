@@ -2,7 +2,8 @@
 -- Replaces the SimpleGraphic runtime (window, renderer, input) with no-op stubs so PoB's own
 -- Modules/Classes run unchanged: every calculation, item, gem and config option is PoB's.
 -- The Rust host sets the working directory to the PoB install and provides:
---   __host_inflate(str), __host_deflate(str), __host_user_dir (string), __host_time() (ms)
+--   __host_inflate(str), __host_deflate(str), __host_user_dir (string), __host_time() (ms),
+--   __host_overrides (path -> text), __host_overrides_version, __host_pob_version (strings, may be nil)
 
 arg = {} -- command-line args (PoB checks them for a build path)
 
@@ -131,26 +132,84 @@ function Restart() end
 function Exit() end
 function TakeScreenshot() end
 
--- Trees newer than the installed PoB come from the host (__host_treedata["3_30/tree.lua"], ...):
--- reads of TreeData/<version>/<file> are served from memory and the versions are registered after GameVersions.
+-- Override layer: on patch day, files shipped in engine/overrides/ (__host_overrides: PoB-relative path -> text)
+-- replace PoB's own, but only while overrides/VERSION is newer than the installed PoB. The install is never written.
+local function versionParts(v)
+	local t = {}
+	for n in tostring(v):gmatch("%d+") do t[#t + 1] = tonumber(n) end
+	return t
+end
+local function versionNewer(a, b)
+	local pa, pb = versionParts(a), versionParts(b)
+	for i = 1, math.max(#pa, #pb) do
+		local x, y = pa[i] or 0, pb[i] or 0
+		if x ~= y then return x > y end
+	end
+	return false
+end
+local overrideActive = __host_overrides_version ~= nil and versionNewer(__host_overrides_version, __host_pob_version or "0")
+local overrideServed = {}
+function overrideFor(path)
+	if not overrideActive or type(path) ~= "string" then return nil end
+	local key = path:gsub("\\", "/"):gsub("^%./", "")
+	local text = __host_overrides[key]
+	if text then overrideServed[key] = true end
+	return text
+end
+function __override_state()
+	local served = {}
+	for k in pairs(overrideServed) do served[#served + 1] = k end
+	table.sort(served)
+	return { version = __host_overrides_version, active = overrideActive and true or false, served = served }
+end
+
+-- In-memory read-only file with the read formats PoB uses.
+local function textFile(text)
+	local pos = 1
+	local f = {}
+	function f:read(fmt)
+		if type(fmt) == "number" then
+			if pos > #text then return nil end
+			local r = text:sub(pos, pos + fmt - 1); pos = pos + fmt; return r
+		end
+		fmt = tostring(fmt or "l"):gsub("^%*", ""):sub(1, 1)
+		if fmt == "a" then local r = text:sub(pos); pos = #text + 1; return r end
+		if pos > #text then return nil end
+		local e = text:find("\n", pos, true) or #text + 1
+		local r = text:sub(pos, fmt == "L" and e or e - 1)
+		pos = e + 1
+		return r
+	end
+	function f:lines() return function() return self:read("l") end end
+	function f:close() end
+	return f
+end
 local rawOpen = io.open
 io.open = function(path, mode)
-	-- PoB's own file wins once it ships the version; the host copy is only a fallback
-	local f, err = rawOpen(path, mode)
-	if f then return f, err end
-	local text = type(path) == "string" and (mode or "r"):match("^r") and __host_treedata[path:match("^TreeData/(.+)$") or ""]
-	if text then
-		return { read = function() return text end, close = function() end, lines = function() return text:gmatch("[^\n]*") end }
-	end
+	local text = (mode or "r"):match("^rb?$") and overrideFor(path)
+	if text then return textFile(text) end
 	return rawOpen(path, mode)
 end
-local function registerHostTrees()
+local rawLoadfile, rawDofile = loadfile, dofile
+function loadfile(path, ...)
+	local text = overrideFor(path)
+	if text then return loadstring(text, "@" .. path) end
+	return rawLoadfile(path, ...)
+end
+function dofile(path)
+	local fn, err = loadfile(path)
+	if not fn then error(err, 2) end
+	return fn()
+end
+-- A TreeData/<ver>/tree.lua that GameVersions.lua does not list becomes a known, latest tree.
+local function registerOverrideTrees()
+	if not overrideActive then return end
 	local added = {}
-	for key in pairs(__host_treedata) do
-		local v = key:match("^(%d+_%d+)/tree%.lua$")
+	for key in pairs(__host_overrides) do
+		local v = key:match("^TreeData/(%d+_%d+)/tree%.lua$")
 		if v and not treeVersions[v] then added[#added + 1] = v end
 	end
-	if #added == 0 then return end -- nothing embedded: keep PoB's own latestTreeVersion
+	if #added == 0 then return end -- keep PoB's own latestTreeVersion
 	table.sort(added)
 	for _, v in ipairs(added) do
 		local major, minor = v:match("(%d+)_(%d+)")
@@ -168,7 +227,7 @@ function LoadModule(fileName, ...)
 	if not fn then error("LoadModule() error loading '" .. fileName .. "': " .. err) end
 	if fileName == "GameVersions.lua" then
 		local r = { fn(...) }
-		registerHostTrees()
+		registerOverrideTrees()
 		return unpack(r)
 	end
 	return fn(...)

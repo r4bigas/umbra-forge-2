@@ -51,11 +51,8 @@ com a interface do Umbra Forge por cima. Os números são do próprio PoB, não 
   monta buscas de stash por tolerância (tokens únicos entre os mods conhecidos pelo PoB).
 - Cálculos tem a opção "Gráficos" (`api.charts`): maior hit por tipo, resistências vs. máximo, mitigação e dano por tipo.
 - A UI é `../forge/`. No navegador comum ela funciona sem o motor, com estimativa só da árvore.
-- Árvore 3.30 antes do PoB: `tools/build_tree_data.py 3_30 --ggg data.json` converte o export oficial da GGG
-  (github.com/grindinggear/skilltree-export) para `engine/treedata/3_30/` no formato do PoB. O `engine.rs` embute esses
-  arquivos e o `headless.lua` os serve como `TreeData/3_30/` e registra a versão como a mais recente, sem gravar nada na
-  instalação do PoB. Quando o PoB traz a versão (2.68+ traz a 3_30), os arquivos dele têm prioridade e a cópia embutida
-  vira só fallback. A UI da árvore (`assets/tree`) é gerada da TreeData do PoB com `build_tree_data.py 3_30`. Os nós "Blightcore" (proxy de um jewel novo)
+- Overrides de dia de patch (dados novos antes do PoB): ver `engine/overrides/README.md`. O `engine.rs` lê a pasta, o `headless.lua` serve os arquivos no lugar dos do PoB enquanto `VERSION` for maior que a versão instalada, sem gravar nada na instalação.
+  A UI da árvore (`assets/tree`) é gerada da TreeData do PoB com `build_tree_data.py 3_30`. Os nós "Blightcore" (proxy de um jewel novo)
   ficam ocultos até o PoB implementar a mecânica.
 - Aba Atlas (só na UI, o PoB não tem Atlas tree): `--atlas data.json` converte o export oficial
   (github.com/grindinggear/atlastree-export) para `assets/atlas/`. O plano fica no navegador e é trocado pelo link oficial

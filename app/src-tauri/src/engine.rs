@@ -23,8 +23,51 @@ pub fn default_pob_dir() -> PathBuf {
     PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("Path of Building Community (PoE2)")
 }
 
+/// Patch-day overrides folder, first that exists: $UMBRA_OVERRIDES, <exe dir>/overrides, (debug) engine/overrides.
+pub fn default_overrides_dir() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(d) = std::env::var("UMBRA_OVERRIDES") {
+        candidates.push(PathBuf::from(d));
+    }
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("overrides"))) {
+        candidates.push(dir);
+    }
+    if cfg!(debug_assertions) {
+        candidates.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/overrides")));
+    }
+    candidates.into_iter().find(|p| p.is_dir())
+}
+
+/// Every file under `root` as (forward-slash relative path, bytes).
+fn read_overrides(root: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if let (Ok(rel), Ok(bytes)) = (path.strip_prefix(root), std::fs::read(&path)) {
+                out.push((rel.to_string_lossy().replace('\\', "/"), bytes));
+            }
+        }
+    }
+    out
+}
+
+/// PoB's installed release from manifest.xml (`<Version ... number="0.23.1"`); read here because `launch` does not exist yet.
+fn installed_version(pob_dir: &Path) -> Option<String> {
+    let manifest = std::fs::read_to_string(pob_dir.join("manifest.xml")).ok()?;
+    let rest = manifest.split("<Version").nth(1)?.split("number=\"").nth(1)?;
+    Some(rest.split('"').next()?.to_string())
+}
+
 impl Engine {
     pub fn start(pob_dir: PathBuf, user_dir: PathBuf) -> Result<Self, String> {
+        Self::start_with_overrides(pob_dir, user_dir, default_overrides_dir())
+    }
+
+    pub fn start_with_overrides(pob_dir: PathBuf, user_dir: PathBuf, overrides: Option<PathBuf>) -> Result<Self, String> {
         if !pob_dir.join("Launch.lua").exists() {
             return Err(format!("Path of Building não encontrado em {}", pob_dir.display()));
         }
@@ -34,7 +77,7 @@ impl Engine {
             .name("pob-engine".into())
             .stack_size(256 << 20) // PoB's calc recursion is deep
             .spawn(move || {
-                let dispatch = match boot(&pob_dir, &user_dir) {
+                let dispatch = match boot(&pob_dir, &user_dir, overrides.as_deref()) {
                     Ok(f) => {
                         let _ = ready_tx.send(Ok(()));
                         f
@@ -117,7 +160,7 @@ fn run_subscript(script: &str, args: Vec<SubVal>) -> Result<Vec<SubVal>, String>
     run().map_err(|e| e.to_string())
 }
 
-fn boot(pob_dir: &Path, user_dir: &Path) -> mlua::Result<Function> {
+fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Result<Function> {
     // PoB loads everything with paths relative to its install folder.
     std::env::set_current_dir(pob_dir).map_err(mlua::Error::external)?;
     std::fs::create_dir_all(user_dir).map_err(mlua::Error::external)?;
@@ -288,10 +331,23 @@ fn boot(pob_dir: &Path, user_dir: &Path) -> mlua::Result<Function> {
         })?,
     )?;
 
-    // Trees newer than the installed PoB (GGG's export, converted by tools/build_tree_data.py --ggg).
-    // headless.lua serves them as TreeData/<version>/... so the PoB install is never written to.
-    let treedata = lua.create_table()?;
-    g.set("__host_treedata", treedata)?;
+    // Patch-day overrides (see engine/overrides/README.md): headless.lua serves them over the install while
+    // VERSION is newer than the installed PoB. No VERSION file = no overrides.
+    let table = lua.create_table()?;
+    if let Some(root) = overrides {
+        if let Ok(version) = std::fs::read_to_string(root.join("VERSION")) {
+            g.set("__host_overrides_version", version.trim())?;
+            for (rel, bytes) in read_overrides(root) {
+                if rel != "VERSION" && rel != "README.md" {
+                    table.set(rel, lua.create_string(&bytes)?)?;
+                }
+            }
+        }
+    }
+    g.set("__host_overrides", table)?;
+    if let Some(v) = installed_version(pob_dir) {
+        g.set("__host_pob_version", v)?;
+    }
 
     lua.load(HEADLESS).set_name("@headless.lua").exec()?;
     lua.load(API).set_name("@api.lua").exec()?;
