@@ -1,0 +1,53 @@
+// Self-check for the planner's core logic. Run: node tools/selfcheck.mjs
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { PassiveTree } from '../forge/js/tree.js';
+import { aggregate, summarize } from '../forge/js/stats.js';
+import { parseItem } from '../forge/js/pob.js';
+
+const tree = new PassiveTree(JSON.parse(readFileSync(new URL('../assets/tree/tree.json', import.meta.url), 'utf8')));
+
+// aggregate sums identical lines
+const agg = aggregate(['+10 to Strength', '+10 to Strength', '8% increased maximum Life']);
+assert.equal(agg.find((e) => e.key === '+# to Strength').text, '+20 to Strength');
+
+// pathing: every class reaches a notable, path ends at target and is connected
+for (let ci = 0; ci < tree.classes.length; ci++) {
+  const state = { classIndex: ci, ascIndex: 0, ascId: null, level: 90, alloc: new Set(), mastery: new Map() };
+  const start = tree.classStart.get(ci);
+  const target = [...tree.nodes.values()].filter((n) => n.type === 'notable' && !n.ascendancyName && !n.hidden)
+    .sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y))[0];
+  const path = tree.pathTo(target, state);
+  assert.ok(path && path.at(-1) === target, `class ${ci}: no path to ${target.name}`);
+  path.forEach((n) => state.alloc.add(n.id));
+  // removing the first node orphans the whole path
+  assert.equal(tree.orphansOf(path[0], state).length, path.length);
+  // attributes: base + tree text only (no double counting of grantedX)
+  const s = summarize(tree, state);
+  const strLines = path.flatMap((n) => n.stats || []).filter((l) => /Strength|all Attributes/.test(l));
+  assert.ok(s.str >= tree.classes[ci].base_str && s.str <= tree.classes[ci].base_str + 30 * strLines.length, `class ${ci}: str ${s.str} from ${strLines}`);
+}
+
+// ascendancy nodes are only reachable for the chosen ascendancy
+const asc = tree.ascendancyList(1)[0].id;
+const ascNode = [...tree.nodes.values()].find((n) => n.ascendancyName === asc && n.type === 'notable');
+assert.equal(tree.pathTo(ascNode, { classIndex: 1, ascIndex: 0, ascId: null, alloc: new Set() }), null);
+assert.ok(tree.pathTo(ascNode, { classIndex: 1, ascIndex: 1, ascId: asc, alloc: new Set() }));
+
+// a node allocated without connection (Thread of Hope) is never reported as orphan of an unrelated removal
+{
+  const state = { classIndex: 0, ascIndex: 0, ascId: null, alloc: new Set(), mastery: new Map() };
+  const start = tree.classStart.get(0);
+  const near = [...start.adj].find((n) => tree.usable(n, state) && n.type === 'normal');
+  const far = [...tree.nodes.values()].find((n) => n.type === 'normal' && !n.hidden && !n.ascendancyName && Math.hypot(n.x - start.x, n.y - start.y) > 8000);
+  state.alloc.add(near.id); state.alloc.add(far.id);
+  assert.deepEqual(tree.orphansOf(near, state).map((n) => n.id), [near.id]);
+}
+
+// item parser: header lines stay out of mods, flags are separated
+const it = parseItem('Rarity: RARE\nVengeance Talons\nChimerascale Gauntlets\nArmour: 366\nArmourBasePercentile: 0.41\nIntangibility: 8%\nSearing Exarch Item\nItem Level: 85\nImplicits: 1\n15% chance to Impale\n{crafted}+15% to Fire and Chaos Resistances\n{fractured}+105 to maximum Life\nFractured Item\nCorrupted');
+assert.deepEqual(it.implicits, ['15% chance to Impale']);
+assert.deepEqual(it.mods, ['+15% to Fire and Chaos Resistances', '+105 to maximum Life']);
+assert.deepEqual(it.flags, ['Fractured Item', 'Corrupted']);
+
+console.log('selfcheck ok:', tree.nodes.size, 'nodes,', tree.edges.length, 'edges');

@@ -1,0 +1,24 @@
+[package]
+name = "umbra-forge-2"
+version = "0.1.0"
+edition = "2021"
+description = "Umbra Forge: Path of Building planner with PoB's own calculation engine"
+
+[lib]
+name = "umbra_forge_2_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+# Links against Path of Building's own LuaJIT (lua51.dll) so PoB's C modules (lua-utf8, socket) load too.
+mlua = { version = "0.10", features = ["luajit"] }
+flate2 = "1"
+# HTTP for PoB downloads (account import, build URLs); rustls, no system TLS needed
+ureq = "2"
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,1599 @@
+-- JSON bridge between the Umbra Forge UI and PoB's build object.
+-- Every method reads or mutates PoB's own state, then lets PoB recalculate (buildFlag + one frame).
+local json = require("dkjson")
+local main = pob.launch.main
+
+local function build() return main.modes.BUILD end
+local function recalc() build().buildFlag = true; pob.frame() end
+
+-- PoB colour codes (^7, ^xRRGGBB) -> plain text + colour for the UI
+local codeColor = { ["0"] = "#000000", ["1"] = "#ff4040", ["2"] = "#40ff40", ["3"] = "#6060ff", ["4"] = "#ffff40",
+	["5"] = "#ff40ff", ["6"] = "#40ffff", ["7"] = "#ffffff", ["8"] = "#b4b4b4", ["9"] = "#808080" }
+local function colorOf(text)
+	local hex = text:match("^%^x(%x%x%x%x%x%x)")
+	return hex and "#" .. hex or codeColor[text:match("^%^(%d)") or ""]
+end
+local function colored(text)
+	if type(text) ~= "string" then return { text = text ~= nil and tostring(text) or "" } end
+	return { text = StripEscapes(text), color = colorOf(text) }
+end
+-- Split a PoB string with inline colour codes into runs: {{text,color},...}
+local function runs(text, base)
+	text = tostring(text)
+	local out, color, pos = {}, base or codeColor["7"], 1
+	while pos <= #text do
+		local s, e, hex = text:find("%^x(%x%x%x%x%x%x)", pos)
+		local s2, e2, digit = text:find("%^(%d)", pos)
+		if s2 and (not s or s2 < s) then s, e, hex = s2, e2, nil end
+		local stop = s and s - 1 or #text
+		if stop >= pos then out[#out + 1] = { text:sub(pos, stop), color } end
+		if not s then break end
+		color = hex and "#" .. hex or codeColor[digit]
+		pos = e + 1
+	end
+	return out
+end
+local function tooltipLines(tt)
+	local lines = {}
+	for _, l in ipairs(tt.lines) do
+		if l.text then lines[#lines + 1] = { size = l.size, runs = runs(l.text) } else lines[#lines + 1] = { sep = true } end
+	end
+	return lines
+end
+
+local api = {}
+
+-- ------------------------------------------------------------------ build lifecycle
+function api.new_build()
+	main:SetMode("BUILD", false, "Nova build")
+	pob.frame()
+	return api.info()
+end
+
+function api.load_xml(a)
+	main:SetMode("BUILD", false, a.name or "Build", a.xml)
+	pob.frame()
+	build().buildName = a.name or build().buildName
+	pob.frame()
+	return api.info()
+end
+
+function api.load_code(a)
+	local code = a.code:gsub("%s", ""):gsub("-", "+"):gsub("_", "/")
+	local xml = Inflate(common.base64.decode(code))
+	if not xml or #xml == 0 then error("Código inválido ou incompleto") end
+	return api.load_xml({ xml = xml, name = a.name })
+end
+
+-- support = true: PoB's "Export support" (Import/Export tab): the code carries this build's auras, curses,
+-- warcries and links so a party member can import them in their Party tab.
+function api.export(a)
+	local party = build().partyTab
+	local was = party.enableExportBuffs
+	if a and a.support then party.enableExportBuffs = true; recalc() end
+	local xml = build():SaveDB("code")
+	if a and a.support and not was then party.enableExportBuffs = was; recalc() end
+	return { xml = xml, code = (common.base64.encode(Deflate(xml)):gsub("+", "-"):gsub("/", "_")) }
+end
+
+-- Builds saved by the desktop PoB live here too, so both apps share the same files.
+-- PoB's own build path setting (Options > "Build save path"); the default is the desktop PoB's folder.
+local function buildsDir()
+	local p = (main.buildPath or ""):gsub("\\", "/")
+	if p == "" then p = (os.getenv("USERPROFILE") or "") .. "/Documents/Path of Building/Builds/" end
+	return p:sub(-1) == "/" and p or p .. "/"
+end
+
+-- Build list with sub-folders, like PoB's build screen. Names and folders are validated so nothing can
+-- reach outside the Builds folder.
+local currentFolder = "" -- folder of the last opened/saved build: saves go back there
+local function safeName(s, what)
+	s = tostring(s or ""):gsub('[\\/:*?"<>|]', "_"):match("^%s*(.-)%s*$")
+	assert(s ~= "" and s ~= "." and s ~= "..", (what or "nome") .. " inválido")
+	return s
+end
+local function folderPath(folder)
+	local parts = {}
+	for p in tostring(folder or ""):gmatch("[^/\\]+") do parts[#parts + 1] = safeName(p, "pasta") end
+	return table.concat(parts, "/")
+end
+local function dirOf(folder) local f = folderPath(folder); return buildsDir() .. (f ~= "" and f .. "/" or "") end
+local function exists(path) local f = io.open(path, "rb"); if f then f:close(); return true end end
+
+-- class, ascendancy, level from the <Build> tag at the top of a PoB build file
+local function buildHeader(path)
+	local f = io.open(path, "rb")
+	if not f then return {} end
+	local head = f:read(4096) or ""
+	f:close()
+	local tag = head:match("<Build%s[^>]*>") or ""
+	local function attr(k) return tag:match(k .. '="([^"]*)"') end
+	return { level = tonumber(attr("level")), class = attr("className"), ascendancy = attr("ascendClassName") }
+end
+
+function api.builds_list(a)
+	local folder = folderPath(a and a.folder)
+	local dir = dirOf(folder)
+	local builds, folders = {}, {}
+	for _, f in ipairs(__host_list_dir(dir) or {}) do
+		if f.dir then
+			folders[#folders + 1] = { name = f.name, modified = f.modified }
+		elseif f.name:match("%.xml$") then
+			local h = buildHeader(dir .. f.name)
+			builds[#builds + 1] = { name = f.name:gsub("%.xml$", ""), modified = f.modified, level = h.level,
+				class = h.class, ascendancy = h.ascendancy ~= "None" and h.ascendancy or nil }
+		end
+	end
+	table.sort(builds, function(x, y) return x.modified > y.modified end)
+	table.sort(folders, function(x, y) return x.name:lower() < y.name:lower() end)
+	return { dir = buildsDir(), folder = folder, current = currentFolder, builds = builds, folders = folders }
+end
+
+function api.open_build(a)
+	local folder = folderPath(a.folder)
+	local f = assert(io.open(dirOf(folder) .. safeName(a.name) .. ".xml", "rb"))
+	local xml = f:read("*a"); f:close()
+	currentFolder = folder
+	return api.load_xml({ xml = xml, name = a.name })
+end
+
+function api.save_build(a)
+	local name = safeName(a.name or build().buildName or "Build")
+	local folder = folderPath(a.folder or currentFolder)
+	local xml = build():SaveDB(name)
+	local f = assert(io.open(dirOf(folder) .. name .. ".xml", "wb"))
+	f:write(xml); f:close()
+	build().buildName = name
+	currentFolder = folder
+	return { name = name, folder = folder }
+end
+
+-- rename / copy / move / delete a build file; folders: new / rename / delete (only when empty)
+function api.build_file(a)
+	local dir = dirOf(a.folder)
+	local name = safeName(a.name)
+	local src = dir .. name .. ".xml"
+	if a.op == "delete" then
+		assert(os.remove(src))
+	elseif a.op == "rename" or a.op == "copy" or a.op == "move" then
+		local dst = (a.op == "move" and dirOf(a.to) or dir) .. (a.op == "move" and name or safeName(a.new)) .. ".xml"
+		assert(not exists(dst), "Já existe um build com esse nome ali.")
+		if a.op == "copy" then
+			local f = assert(io.open(src, "rb")); local data = f:read("*a"); f:close()
+			local o = assert(io.open(dst, "wb")); o:write(data); o:close()
+		else
+			assert(os.rename(src, dst))
+		end
+	else
+		error("operação inválida")
+	end
+	return api.builds_list({ folder = a.folder })
+end
+
+function api.build_folder(a)
+	local base = dirOf(a.folder)
+	if a.op == "new" then
+		local err = __host_mkdir(base .. safeName(a.name, "pasta"))
+		assert(not err, err)
+	elseif a.op == "rename" then
+		assert(os.rename(base .. safeName(a.name, "pasta"), base .. safeName(a.new, "pasta")))
+	elseif a.op == "delete" then
+		local err = __host_rmdir(base .. safeName(a.name, "pasta"))
+		assert(not err, "Só dá para excluir pastas vazias.")
+	else
+		error("operação inválida")
+	end
+	return api.builds_list({ folder = a.folder })
+end
+
+function api.info()
+	local b = build()
+	local spec = b.spec
+	local used, ascUsed = spec:CountAllocNodes()
+	return {
+		name = b.buildName, level = b.characterLevel, treeVersion = spec.treeVersion,
+		classId = spec.curClassId, className = spec.curClassName,
+		ascendClassId = spec.curAscendClassId, ascendClassName = spec.curAscendClassName,
+		pointsUsed = used, ascPointsUsed = ascUsed,
+		mainSocketGroup = b.mainSocketGroup,
+		-- tree version check (PoB's "convert" bar): the planner draws the latest tree only
+		treeOld = not spec.treeVersion:match("^" .. latestTreeVersion),
+		treeVersionLabel = treeVersions[spec.treeVersion] and treeVersions[spec.treeVersion].display or spec.treeVersion,
+		latestTreeLabel = treeVersions[latestTreeVersion] and treeVersions[latestTreeVersion].display or latestTreeVersion,
+	}
+end
+
+function api.set_level(a)
+	build().characterLevelAutoMode = false -- like typing a level in PoB
+	build().characterLevel = a.level
+	build().configTab:UpdateLevel()
+	recalc()
+	return api.info()
+end
+
+-- PoB's own sidebar (same rows, labels and formatting as the desktop app)
+function api.sidebar()
+	local b = build()
+	local rows = {}
+	for _, row in ipairs(b.controls.statBox.list) do
+		if row[1] then rows[#rows + 1] = { label = colored(row[1]), value = row[2] and colored(row[2]) or nil } else rows[#rows + 1] = { gap = true } end
+	end
+	local warnings = {}
+	for _, l in ipairs(b.controls.warnings.lines or {}) do warnings[#warnings + 1] = StripEscapes(l) end
+	-- main skill selector, like PoB's "Main skill" dropdown
+	local skills = {}
+	for i, g in ipairs(b.skillsTab.socketGroupList) do
+		if g.displayLabel and g.enabled then skills[#skills + 1] = { index = i, label = StripEscapes(g.displayLabel) } end
+	end
+	return { rows = rows, warnings = warnings, mainSkills = skills, main = b.mainSocketGroup }
+end
+
+-- Numbers for the Calcs charts, grouped by what each chart shows (all from PoB's mainOutput)
+function api.charts()
+	local o = build().calcsTab.mainOutput
+	local function num(v) return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or 0 end
+	local types = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+	local src = o.MainHand or o -- attacks keep per-hand numbers, spells keep them at the top
+	local maxHit, res, dmg = {}, {}, {}
+	for _, t in ipairs(types) do
+		maxHit[#maxHit + 1] = { type = t, value = num(o[t .. "MaximumHitTaken"]) }
+		if t ~= "Physical" then
+			-- PoB keeps no "max" key: the cap is the capped value plus what is still missing to reach it
+			res[#res + 1] = { type = t, value = num(o[t .. "Resist"]), max = num(o[t .. "Resist"]) + num(o["Missing" .. t .. "Resist"]), total = num(o[t .. "ResistTotal"]) }
+		end
+		local avg = num(src[t .. "HitAverage"])
+		dmg[#dmg + 1] = { type = t, value = avg > 0 and avg or (num(src[t .. "Min"]) + num(src[t .. "Max"])) / 2 }
+	end
+	return {
+		tiles = { dps = num(o.FullDPS) > 0 and num(o.FullDPS) or num(o.CombinedDPS) > 0 and num(o.CombinedDPS) or num(o.TotalDPS),
+			ehp = num(o.TotalEHP), life = num(o.Life), es = num(o.EnergyShield), mana = num(o.Mana), ward = num(o.Ward) },
+		maxHit = maxHit, res = res, dmg = dmg,
+		mitigation = {
+			{ key = "PhysicalDamageReduction", value = num(o.PhysicalDamageReduction) },
+			{ key = "BlockChance", value = num(o.BlockChance) },
+			{ key = "SpellBlockChance", value = num(o.SpellBlockChance) },
+			{ key = "SpellSuppressionChance", value = num(o.SpellSuppressionChance) },
+			{ key = "MeleeEvadeChance", value = num(o.MeleeEvadeChance) },
+			{ key = "ProjectileEvadeChance", value = num(o.ProjectileEvadeChance) },
+		},
+	}
+end
+
+-- ------------------------------------------------------------------ map mods (Mapas tab)
+-- PoB's own map affixes (Data/ModMap.lua: the "Map Modifiers" section of Config) plus the player curses maps apply.
+-- map_eval runs PoB's quick calculator with the chosen affixes added, so every number is PoB's.
+local mapCurses = {
+	["of Elemental Weakness"] = { skill = "ElementalWeakness", line = "Players are Cursed with Elemental Weakness" },
+	["of Vulnerability"] = { skill = "Vulnerability", line = "Players are Cursed with Vulnerability" },
+	["of Enfeeblement"] = { skill = "Enfeeble", line = "Players are Cursed with Enfeeble" },
+	["of Temporal Chains"] = { skill = "TemporalChains", line = "Players are Cursed with Temporal Chains" },
+}
+local tierIndex = { LOW = 1, MED = 2, HIGH = 3 }
+
+function api.map_mods()
+	local list = {}
+	-- every affix PoB describes (the Config dropdowns list only some of them)
+	for name, a in pairs(data.mapMods.AffixData) do
+		if a.tooltipLines and #a.tooltipLines > 0 then
+			list[#list + 1] = { name = name, kind = name:match("^of ") and "suffix" or "prefix", lines = a.tooltipLines, calc = a.apply ~= nil }
+		end
+	end
+	for name, c in pairs(mapCurses) do list[#list + 1] = { name = name, kind = "suffix", lines = { c.line }, calc = true } end
+	table.sort(list, function(x, y) return x.name < y.name end)
+	return list
+end
+
+local function mapRun(names, tier, effect)
+	local b = build()
+	local calcs = b.calcsTab.calcs
+	-- the CALCULATOR pass caches skills by id: drop it so each run sees its own map mods
+	if GlobalCache and GlobalCache.cachedData then GlobalCache.cachedData["CALCULATOR"] = {} end
+	local env = calcs.initEnv(b, "CALCULATOR")
+	local mult, val = 1 + (effect or 0) / 100, tierIndex[tier or "HIGH"] or 3
+	for _, name in ipairs(names or {}) do
+		local a, c = data.mapMods.AffixData[name], mapCurses[name]
+		if c then
+			-- PoB's Config note: map curses are level 10 in mid tier and 15 in high tier maps
+			env.modDB:NewMod("ExtraCurse", "LIST", { skillId = c.skill, level = val == 3 and 15 or val == 2 and 10 or 5, applyToPlayer = true })
+		elseif a and a.apply then
+			if a.type == "check" then a.apply(val, mult, env.modDB, env.enemyDB)
+			elseif a.type == "list" then a.apply(val, mult, a.values, env.modDB, env.enemyDB)
+			elseif a.type == "count" then a.apply(val, 100, mult, a.values, env.modDB, env.enemyDB) end
+		end
+	end
+	calcs.perform(env)
+	local o = env.player.output
+	local function num(v) return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or 0 end
+	local src = o.MainHand or o
+	local res = { ehp = num(o.TotalEHP), dps = num(o.CombinedDPS) > 0 and num(o.CombinedDPS) or num(o.TotalDPS),
+		life = num(o.Life), regen = num(o.LifeRegenRecovery), leech = num(o.LifeLeechGainRate), maxHit = {}, hit = {} }
+	for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+		res.maxHit[t] = num(o[t .. "MaximumHitTaken"])
+		res.hit[t] = num(src[t .. "HitAverage"])
+	end
+	res.minion = env.player.mainSkill and env.player.mainSkill.minion ~= nil or false
+	return res
+end
+
+-- { mods = {names}, tier = "HIGH"|"MED"|"LOW", effect = n } -> base, combined and per-mod results
+function api.map_eval(a)
+	local out = { base = mapRun({}, a.tier, a.effect), all = mapRun(a.mods, a.tier, a.effect), each = {} }
+	for _, name in ipairs(a.mods or {}) do out.each[name] = mapRun({ name }, a.tier, a.effect) end
+	return out
+end
+
+-- every affix alone, in slices so other engine calls are not held up ({ from, count, tier })
+function api.map_rank(a)
+	local names = {}
+	for _, m in ipairs(api.map_mods()) do names[#names + 1] = m.name end
+	local out, from = {}, a.from or 1
+	if from == 1 then out.base = mapRun({}, a.tier, a.effect) end
+	out.each = {}
+	for i = from, math.min(#names, from + (a.count or 12) - 1) do out.each[names[i]] = mapRun({ names[i] }, a.tier, a.effect) end
+	out.next = from + (a.count or 12) <= #names and from + (a.count or 12) or nil
+	out.total = #names
+	return out
+end
+
+function api.output()
+	local res = {}
+	for k, v in pairs(build().calcsTab.mainOutput) do
+		if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then res[k] = v end
+	end
+	return res
+end
+
+-- ------------------------------------------------------------------ passive tree
+function api.tree_state()
+	local spec = build().spec
+	local alloc, mastery, extra = {}, {}, {}
+	for id in pairs(spec.allocNodes) do alloc[#alloc + 1] = tostring(id) end
+	for node, effect in pairs(spec.masterySelections) do mastery[tostring(node)] = tostring(effect) end
+	for _, id in ipairs(spec.allocSubgraphNodes or {}) do extra[#extra + 1] = tostring(id) end
+	local jewels = {}
+	for nodeId, itemId in pairs(spec.jewels) do if itemId ~= 0 then jewels[tostring(nodeId)] = itemId end end
+	local tattoos = {}
+	for id, n in pairs(spec.hashOverrides or {}) do tattoos[tostring(id)] = { name = n.dn or n.name, stats = n.sd } end
+	return { alloc = alloc, mastery = mastery, extra = extra, jewels = jewels, tattoos = tattoos,
+		classId = spec.curClassId, ascendClassId = spec.curAscendClassId, treeVersion = spec.treeVersion }
+end
+
+-- The UI computes paths itself and sends the full allocation; PoB rebuilds and validates it.
+function api.set_tree(a)
+	local spec = build().spec
+	local hashes, masteries = {}, {}
+	for _, id in ipairs(a.nodes) do hashes[#hashes + 1] = tonumber(id) end
+	for node, effect in pairs(a.mastery or {}) do masteries[tonumber(node)] = tonumber(effect) end
+	spec:ImportFromNodeList(nil, a.classId, a.ascendClassId, spec.curSecondaryAscendClassId or 0, hashes, spec.hashOverrides, masteries)
+	spec:AddUndoState()
+	recalc()
+	return api.tree_state()
+end
+
+function api.node_tooltip(a)
+	local b = build()
+	local node = b.spec.nodes[tonumber(a.node)]
+	if not node then return nil end
+	local tt = new("Tooltip"):Tooltip()
+	b.treeTab.viewer:AddNodeTooltip(tt, node, b)
+	return tooltipLines(tt)
+end
+
+-- What the planner can't know from the static tree data: cluster-jewel subgraphs (nodes PoB generates from the
+-- socketed jewel, with their positions and links) and the jewel art PoB draws inside each allocated socket.
+local nodeTypes = { Normal = "normal", Notable = "notable", Keystone = "keystone", Socket = "socket", Mastery = "mastery" }
+function api.tree_extra()
+	local b = build()
+	local spec, viewer = b.spec, b.treeTab.viewer
+	local sockets = {}
+	local function socketInfo(node)
+		local e = { alt = node.expansionJewel ~= nil }
+		if node.alloc then
+			local ok, _, jewel = pcall(b.itemsTab.GetSocketAndJewelForNodeID, b.itemsTab, node.id)
+			if ok and jewel then
+				e.overlay = viewer:GetJewelSocketOverlay(jewel, node.expansionJewel)
+				e.jewel = jewel.title or jewel.name
+			end
+		end
+		sockets[tostring(node.id)] = e
+	end
+	for nodeId in pairs(spec.tree.sockets or {}) do
+		local node = spec.nodes[nodeId]
+		if node and node.name ~= "Charm Socket" then socketInfo(node) end
+	end
+	local graphs = {}
+	for _, sg in pairs(spec.subGraphs) do
+		local g = sg.group
+		local nodes, links, seen = {}, {}, {}
+		for _, node in ipairs(sg.nodes) do
+			nodes[#nodes + 1] = {
+				id = tostring(node.id), x = node.x, y = node.y, orbit = node.o, type = nodeTypes[node.type] or "normal",
+				name = node.dn, stats = node.sd, icon = node.icon, alloc = node.alloc or false,
+			}
+			if node.type == "Socket" then socketInfo(node) end
+			for _, other in ipairs(node.linked or {}) do
+				local key = math.min(node.id, other.id) .. ":" .. math.max(node.id, other.id)
+				if not seen[key] then
+					seen[key] = true
+					-- same group and orbit: PoB draws an arc around the group centre
+					local arc = other.group == node.group and other.o == node.o and (node.o or 0) > 0
+					links[#links + 1] = { tostring(node.id), tostring(other.id), arc or nil }
+				end
+			end
+		end
+		graphs[#graphs + 1] = {
+			socket = tostring(sg.parentSocket.id), x = g.x, y = g.y,
+			size = g.oo[3] and 3 or g.oo[2] and 2 or g.oo[1] and 1 or 0, nodes = nodes, links = links,
+		}
+	end
+	return { sockets = sockets, graphs = graphs }
+end
+
+-- ------------------------------------------------------------------ skills
+local function gemInfo(gem)
+	local ge = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+	return {
+		name = gem.nameSpec, level = gem.level, quality = gem.quality, enabled = gem.enabled, count = gem.count,
+		support = ge and ge.support or false, color = ge and ge.color or 0, errMsg = gem.errMsg,
+		reqLevel = gem.reqLevel, fromItem = gem.fromItem,
+	}
+end
+
+function api.skills()
+	local b = build()
+	local groups = {}
+	for i, g in ipairs(b.skillsTab.socketGroupList) do
+		local gems = {}
+		for _, gem in ipairs(g.gemList) do gems[#gems + 1] = gemInfo(gem) end
+		groups[#groups + 1] = {
+			index = i, label = g.label or "", slot = g.slot, enabled = g.enabled, source = g.source,
+			includeInFullDPS = g.includeInFullDPS or false, displayLabel = g.displayLabel and StripEscapes(g.displayLabel),
+			main = i == b.mainSocketGroup, gems = gems,
+		}
+	end
+	local slots = {}
+	for _, s in ipairs(b.itemsTab.orderedSlots) do
+		if not s.nodeId then slots[#slots + 1] = s.slotName end
+	end
+	return { groups = groups, slots = slots }
+end
+
+local gemIndex
+function api.gems()
+	if gemIndex then return gemIndex end
+	local list = {}
+	for id, g in pairs(build().data.gems) do
+		local ge = g.grantedEffect
+		if ge and not ge.unsupported then
+			list[#list + 1] = { id = id, name = g.name, support = ge.support or false, color = ge.color or 0,
+				tags = g.tagString, maxLevel = g.naturalMaxLevel, vaal = g.vaalGem or false }
+		end
+	end
+	table.sort(list, function(x, y) return x.name < y.name end)
+	gemIndex = list
+	return list
+end
+
+local function skillsChanged()
+	local b = build()
+	for _, g in ipairs(b.skillsTab.socketGroupList) do b.skillsTab:ProcessSocketGroup(g) end
+	b.skillsTab:AddUndoState()
+	recalc()
+	return api.skills()
+end
+
+function api.group_add(a)
+	local list = build().skillsTab.socketGroupList
+	list[#list + 1] = { label = a.label or "", enabled = true, slot = a.slot, gemList = {} }
+	return skillsChanged()
+end
+
+function api.group_set(a)
+	local g = assert(build().skillsTab.socketGroupList[a.index], "grupo inexistente")
+	for _, k in ipairs({ "label", "enabled", "includeInFullDPS" }) do if a[k] ~= nil then g[k] = a[k] end end
+	if a.slot ~= nil then g.slot = a.slot ~= "" and a.slot or nil end
+	return skillsChanged()
+end
+
+function api.group_delete(a)
+	local b = build()
+	table.remove(b.skillsTab.socketGroupList, a.index)
+	if b.mainSocketGroup >= a.index then b.mainSocketGroup = math.max(1, b.mainSocketGroup - 1) end
+	return skillsChanged()
+end
+
+function api.set_main(a)
+	build().mainSocketGroup = a.index
+	recalc()
+	return api.sidebar()
+end
+
+-- Add (gem == nil) or edit a gem in a group
+function api.gem_set(a)
+	local g = assert(build().skillsTab.socketGroupList[a.group], "grupo inexistente")
+	local gem = a.gem and g.gemList[a.gem]
+	if not gem then
+		gem = { nameSpec = "", level = 20, quality = 0, enabled = true, enableGlobal1 = true, enableGlobal2 = true, count = 1, new = true }
+		g.gemList[#g.gemList + 1] = gem
+	end
+	if a.name then gem.nameSpec, gem.gemId, gem.skillId = a.name, nil, nil end
+	if a.level then gem.level = a.level end
+	if a.quality then gem.quality = a.quality end
+	if a.enabled ~= nil then gem.enabled = a.enabled end
+	return skillsChanged()
+end
+
+function api.gem_delete(a)
+	local g = assert(build().skillsTab.socketGroupList[a.group], "grupo inexistente")
+	table.remove(g.gemList, a.gem)
+	return skillsChanged()
+end
+
+function api.gem_tooltip(a)
+	local g = build().skillsTab.socketGroupList[a.group]
+	local gem = g and g.gemList[a.gem]
+	if not gem or not gem.gemData then return nil end
+	local tt = new("Tooltip"):Tooltip()
+	build().skillsTab.controls.gemTooltip = nil
+	local ok = pcall(function() build().skillsTab.gemSlots[1].nameSpec:AddGemTooltip(tt, gem) end)
+	if not ok then
+		tt:AddLine(20, colorCodes.GEM .. gem.nameSpec)
+		tt:AddLine(16, "^x7F7F7F" .. (gem.gemData.tagString or ""))
+	end
+	return tooltipLines(tt)
+end
+
+-- ------------------------------------------------------------------ items
+local function itemInfo(item)
+	return { id = item.id, name = item.name, title = item.title, base = item.baseName, type = item.type,
+		rarity = item.rarity, raw = item:BuildRaw(), sockets = item.sockets and #item.sockets or 0 }
+end
+
+function api.items()
+	local tab = build().itemsTab
+	local slots = {}
+	for _, s in ipairs(tab.orderedSlots) do
+		local ok, shown = pcall(s.IsShown, s)
+		shown = not ok or not not shown -- PoB treats any falsy shown() (nil included) as hidden
+		local options = {}
+		for _, id in ipairs(s.items or {}) do if id ~= 0 then options[#options + 1] = id end end
+		slots[#slots + 1] = { name = s.slotName, label = s.label, itemId = s.selItemId or 0, shown = shown, options = options,
+			jewelNode = s.nodeId and tostring(s.nodeId) or nil, allocated = s.nodeId and build().spec.allocNodes[s.nodeId] ~= nil or nil }
+	end
+	local items = {}
+	for _, id in ipairs(tab.itemOrderList) do if tab.items[id] then items[#items + 1] = itemInfo(tab.items[id]) end end
+	return { slots = slots, items = items, useSecondWeaponSet = tab.activeItemSet.useSecondWeaponSet or false }
+end
+
+-- PoB's item databases: uniques (default), rare templates, Viscera (PoB 2.68 / 3.30)
+local function pickDB(a)
+	return a.db == "viscera" and main.visceraDB or a.rares and main.rareDB or main.uniqueDB
+end
+
+function api.item_tooltip(a)
+	local tab = build().itemsTab
+	local item = a.id and tab.items[a.id] or (a.raw and new("Item"):Item(a.raw)) or (a.unique and pickDB(a).list[a.unique])
+	if not item then return nil end
+	local tt = new("Tooltip"):Tooltip()
+	tab:AddItemTooltip(tt, item, a.slot and tab.slots[a.slot] or nil, a.unique ~= nil)
+	return tooltipLines(tt)
+end
+
+function api.item_add(a)
+	local tab = build().itemsTab
+	local item = new("Item"):Item(a.raw)
+	if not item.base then error("Não reconheci o item. Cole o texto completo (Ctrl+C no jogo ou no trade).") end
+	item:NormaliseQuality()
+	tab:AddItem(item, a.slot ~= nil)
+	if a.slot and tab.slots[a.slot] then tab.slots[a.slot]:SetSelItemId(item.id) end
+	tab:PopulateSlots()
+	tab:AddUndoState()
+	recalc()
+	return { id = item.id, items = api.items() }
+end
+
+function api.item_equip(a)
+	local tab = build().itemsTab
+	local slot = assert(tab.slots[a.slot], "slot inexistente")
+	slot:SetSelItemId(a.id or 0)
+	tab:PopulateSlots()
+	tab:AddUndoState()
+	recalc()
+	return api.items()
+end
+
+function api.item_delete(a)
+	local tab = build().itemsTab
+	local item = assert(tab.items[a.id], "item inexistente")
+	tab:DeleteItem(item)
+	tab:AddUndoState()
+	recalc()
+	return api.items()
+end
+
+function api.weapon_swap(a)
+	build().itemsTab.activeItemSet.useSecondWeaponSet = a.second and true or false
+	build().itemsTab:AddUndoState()
+	recalc()
+	return api.items()
+end
+
+local function waitDB(db)
+	for _ = 1, 400 do if not db.loading then return end pob.frame() end
+end
+
+-- Unique/rare/Viscera item database search (PoB's own DBs)
+function api.item_db(a)
+	local db = pickDB(a)
+	waitDB(db)
+	local q = (a.q or ""):lower()
+	local res = {}
+	for name, item in pairs(db.list) do
+		if (q == "" or name:lower():find(q, 1, true) or (item.baseName or ""):lower():find(q, 1, true))
+			and (not a.type or item.type == a.type) then
+			res[#res + 1] = { name = name, base = item.baseName, type = item.type, req = item.requirements and item.requirements.level or 0 }
+		end
+	end
+	table.sort(res, function(x, y) return x.name < y.name end)
+	local out = {}
+	for i = 1, math.min(#res, a.limit or 80) do out[i] = res[i] end
+	return { total = #res, items = out }
+end
+
+function api.item_db_add(a)
+	local db = pickDB(a)
+	waitDB(db)
+	local item = assert(db.list[a.name], "item não encontrado")
+	return api.item_add({ raw = item:BuildRaw(), slot = a.slot })
+end
+
+-- ------------------------------------------------------------------ item editor
+-- Drives PoB's own display-item controls headless: the craft popup, affix dropdowns and roll sliders, influence,
+-- quality, catalyst, sockets, variants, cluster jewel options, and the enchant/anoint/corrupt/implicit/custom-mod
+-- popups. Controls are serialised generically (kind, position, value), so every PoB rule stays PoB's.
+local function isa(c, cls) return c._className == cls or rawget(c, cls) ~= nil end
+local function prop(c, name)
+	local ok, v = pcall(c.GetProperty, c, name)
+	if ok then return v end
+end
+local function entryLabel(v)
+	if type(v) == "table" then return tostring(v.label or v.name or v.display or "") end
+	return tostring(v)
+end
+local editorSkip = { displayItemTip = true, displayItemTooltipAnchor = true }
+
+local function serializeControl(name, c, ox, oy, force)
+	if type(c) ~= "table" or not c.IsShown then return nil end
+	local ok, shown = pcall(c.IsShown, c)
+	if not force and (not ok or not shown) then return nil end
+	local okp, x, y = pcall(c.GetPos, c)
+	local oks, w, h = pcall(c.GetSize, c)
+	local o = { name = tostring(name), x = okp and x - ox or 0, y = okp and y - oy or 0,
+		w = oks and w or 0, h = oks and h or 0, enabled = prop(c, "enabled") ~= false }
+	local tip = prop(c, "tooltipText")
+	if type(tip) == "string" then o.tip = StripEscapes(tip) end
+	if isa(c, "ListControl") then
+		o.kind, o.sel, o.rows = "list", c.selIndex, {}
+		local ncol = type(c.colList) == "table" and #c.colList or 1
+		if ncol > 1 then o.cells = {} end
+		for i, v in ipairs(c.list or {}) do
+			local okr, t = pcall(c.GetRowValue, c, 1, i, v)
+			o.rows[i] = runs(okr and t or entryLabel(v))
+			if ncol > 1 then -- extra columns (power report, item lists...) like PoB's table rows
+				local cells = {}
+				for col = 2, ncol do
+					local okc, ct = pcall(c.GetRowValue, c, col, i, v)
+					cells[#cells + 1] = runs(okc and ct or "")
+				end
+				o.cells[i] = cells
+			end
+		end
+	elseif isa(c, "DropDownControl") then
+		o.kind, o.sel, o.options = "drop", c.selIndex, {}
+		for i, v in ipairs(c.list or {}) do
+			o.options[i] = runs(entryLabel(v))
+			-- right-hand detail column (e.g. character list: class in its colour + level)
+			if type(v) == "table" and v.detail then o.details = o.details or {}; o.details[i] = runs(tostring(v.detail)) end
+		end
+	elseif isa(c, "SliderControl") then
+		o.kind, o.val, o.div = "slider", c.val, c.divCount
+		if c.tooltipFunc then
+			local tt = new("Tooltip"):Tooltip()
+			if pcall(c.tooltipFunc, tt, c.val) then o.lines = tooltipLines(tt) end
+		end
+	elseif isa(c, "EditControl") then
+		o.kind, o.text, o.placeholder = "edit", c.buf, c.placeholder or c.prompt
+	elseif isa(c, "CheckBoxControl") then
+		o.kind, o.state, o.label = "check", c.state and true or false, runs(prop(c, "label") or "")
+	elseif isa(c, "ButtonControl") then
+		o.kind, o.label = "button", runs(prop(c, "label") or "")
+	elseif isa(c, "LabelControl") then
+		local label = prop(c, "label")
+		if not label or StripEscapes(tostring(label)):match("^%s*$") then return nil end
+		o.kind, o.label = "label", runs(label)
+	else
+		return nil
+	end
+	return o
+end
+
+local function serializeControls(controls, filter, ox, oy)
+	local out = {}
+	for name, c in pairs(controls) do
+		if not filter or filter(name) then
+			out[#out + 1] = serializeControl(name, c, ox, oy)
+			-- lists carry their own buttons/search boxes (e.g. Spectre Library Add/Remove/Search): name them "list/child"
+			if type(c) == "table" and type(c.controls) == "table" and c.IsShown then -- lists and other control hosts
+				for childName, child in pairs(c.controls) do
+					out[#out + 1] = serializeControl(tostring(name) .. "/" .. tostring(childName), child, ox, oy)
+				end
+			end
+		end
+	end
+	table.sort(out, function(p, q) if p.y ~= q.y then return p.y < q.y end return p.x < q.x end)
+	return out
+end
+
+local function isEditorControl(k)
+	return type(k) == "string" and not editorSkip[k] and not k:match("^displayItemSection")
+		and (k:match("^displayItem") or k:match("^crafting") or k == "addDisplayItem" or k == "editDisplayItem" or k == "removeDisplayItem")
+end
+
+-- Run fn with measured text widths (headless.lua only measures while a capture table is set); popups wrap
+-- labels and place right-anchored labels from text widths, both when built and when positioned.
+local function withWidths(fn, ...)
+	if __draw then return fn(...) end
+	__draw = { items = {}, vx = 0, vy = 0, width = 1920, color = "#ffffffff" }
+	local res = { pcall(fn, ...) }
+	__draw = nil
+	if not res[1] then error(res[2], 0) end
+	return unpack(res, 2)
+end
+
+-- Standard controls are rendered live by the UI; anything else in a popup (e.g. the Similar Builds list) draws itself,
+-- so its Draw is captured (text/rectangles) the same way the Compare tab is.
+local liveKinds = { "ButtonControl", "LabelControl", "DropDownControl", "EditControl", "CheckBoxControl", "SliderControl", "ScrollBarControl" }
+local function isLive(c)
+	if isa(c, "ListControl") then return true end
+	for _, k in ipairs(liveKinds) do if isa(c, k) then return true end end
+end
+
+local function popupState()
+	local popup = main.popups[1]
+	if not popup then return nil end
+	local prev = __draw
+	local d = { items = {}, vx = 0, vy = 0, width = 1920, color = "#ffffffff" }
+	__draw = d
+	local saved = {}
+	for _, k in ipairs(liveKinds) do
+		local cls = common.classes[k]
+		if cls then saved[k] = cls.Draw; cls.Draw = function() end end
+	end
+	local ok, res = pcall(function()
+		local ox, oy = popup:GetPos()
+		local w, h = popup:GetSize()
+		local scroll = {}
+		for name, c in pairs(popup.controls) do
+			if type(c) == "table" and c.Draw and not isLive(c) and c:IsShown() then
+				local okd, errd = pcall(c.Draw, c, { x = 0, y = 0, width = main.screenW or 1920, height = main.screenH or 1080 })
+				if not okd then ConPrintf("popup control draw failed: %s", tostring(errd)) end
+				if type(c.controls) == "table" and c.controls.scrollBarV then scroll[#scroll + 1] = tostring(name) end
+			end
+		end
+		local items = {}
+		for _, it in ipairs(d.items) do
+			if it.t == "s" then
+				items[#items + 1] = { t = "s", x = it.x - ox, y = it.y - oy, m = it.m, h = it.h, f = it.f, r = runs(it.s, it.c:sub(1, 7)) }
+			elseif it.c:sub(8, 9) ~= "00" then
+				items[#items + 1] = { t = "r", x = it.x - ox, y = it.y - oy, w = it.w, h = it.h, c = it.c }
+			end
+		end
+		return { title = popup.title, w = w, h = h, controls = serializeControls(popup.controls, nil, ox, oy),
+			draw = items, scroll = scroll }
+	end)
+	for k, f in pairs(saved) do common.classes[k].Draw = f end
+	__draw = prev
+	if not ok then error(res, 0) end
+	return res
+end
+
+function api.editor_state()
+	local tab = build().itemsTab
+	local state = { open = tab.displayItem ~= nil }
+	if tab.displayItem then
+		tab:UpdateDisplayItemTooltip()
+		state.tooltip = tooltipLines(tab.displayItemTooltip)
+		state.inBuild = tab.items[tab.displayItem.id] ~= nil
+		local ox, oy = tab.anchorDisplayItem:GetPos()
+		state.controls = serializeControls(tab.controls, isEditorControl, ox, oy)
+	end
+	state.popup = popupState()
+	return state
+end
+
+local function calcsSkillSection()
+	for _, sec in ipairs(build().calcsTab.sectionList) do
+		if sec.id == "SkillSelect" then return sec end
+	end
+end
+
+-- PoB tabs drawn as a "surface": captured draw calls + positioned controls (Compare, Party).
+local surfaceTabs = { compare = "compareTab", party = "partyTab", import = "importTab" }
+
+local function editorControl(a)
+	local parent, child = tostring(a.name):match("^(.-)/(.+)$")
+	if parent then
+		local list = editorControl({ name = parent, popup = a.popup, scope = a.scope })
+		return assert(list.controls and (list.controls[child] or list.controls[tonumber(child)]), "controle inexistente")
+	end
+	if a.popup then
+		local popup = assert(main.popups[1], "nenhum popup aberto")
+		return assert(popup.controls[a.name] or popup.controls[tonumber(a.name)], "controle inexistente")
+	end
+	if a.scope == "build" then return assert(build().controls[a.name], "controle inexistente") end
+	if a.scope == "calcs" then return assert(calcsSkillSection().controls[a.name], "controle inexistente") end
+	if surfaceTabs[a.scope] then return assert(build()[surfaceTabs[a.scope]].controls[a.name], "controle inexistente") end
+	return assert(build().itemsTab.controls[a.name], "controle inexistente")
+end
+
+-- PoB entry points: open an item from the build, craft from a base, paste/edit text, close.
+function api.editor_open(a)
+	local tab = build().itemsTab
+	local item = assert(tab.items[a.id], "item inexistente")
+	local copy = new("Item"):Item(item:BuildRaw())
+	copy.id = item.id
+	tab:SetDisplayItem(copy)
+	return api.editor_state()
+end
+function api.editor_craft() build().itemsTab:CraftItem(); pob.frame(); return api.editor_state() end
+function api.editor_text() build().itemsTab:EditDisplayItemText(); pob.frame(); return api.editor_state() end
+function api.editor_close()
+	while main.popups[1] do main:ClosePopup() end
+	build().itemsTab:SetDisplayItem()
+	return api.editor_state()
+end
+function api.editor_popup_close() main:ClosePopup(); return api.editor_state() end
+
+-- One user action on a control: click / index / val / text / state.
+local function applyControl(a, c)
+	if a.scroll then -- wheel over a self-drawn list (e.g. Similar Builds)
+		local sb = c.controls and c.controls.scrollBarV
+		if sb then sb:Scroll(a.scroll) end
+	elseif a.click then
+		c:Click()
+	elseif isa(c, "ListControl") then
+		c:SelectIndex(a.index)
+		if a.activate and c.OnSelClick then c:OnSelClick(a.index, c.list[a.index], true) end
+	elseif isa(c, "DropDownControl") then
+		c:SetSel(a.index)
+	elseif isa(c, "SliderControl") then
+		c:SetVal(math.max(0, math.min(1, a.val)))
+	elseif isa(c, "EditControl") then
+		c:SetText(a.text or "", true)
+	elseif isa(c, "CheckBoxControl") then
+		c.state = a.state and true or false
+		if c.changeFunc then c.changeFunc(c.state) end
+	end
+end
+
+function api.editor_set(a)
+	-- a late click on a popup PoB already closed (double click, slow import): just report the current state
+	if a.popup and not main.popups[1] then a = { scope = a.scope } else
+	local c = editorControl(a)
+	-- popups lay text out while handling input (wrapping, labels), so give them measured widths
+	if a.popup then withWidths(applyControl, a, c) else applyControl(a, c) end
+	end
+	pob.frame() -- lets popup lists rebuild and PoB recalculate if the build changed
+	local state
+	if surfaceTabs[a.scope] then state = api.surface({ scope = a.scope })
+	elseif a.scope then state = api.skill_select({ scope = a.scope })
+	else state = api.editor_state() end
+	-- PoB's Copy()/OpenURL() (e.g. timeless "Open Trade URL") are handed to the UI
+	state.clipboard, state.openUrl, __clipboard, __open_url = __clipboard, __open_url, nil, nil
+	return state
+end
+
+-- Tree tab's "Find Timeless Jewel" popup (PoB's own search, seeds and trade query)
+function api.timeless_open()
+	withWidths(build().treeTab.FindTimelessJewel, build().treeTab)
+	-- PoB downloads the trade league list; the engine is offline, so offer the permanent leagues
+	-- (the trade site can switch league after opening the URL)
+	local league = main.popups[1] and main.popups[1].controls.searchTradeLeagueSelect
+	if league and #(league.list or {}) == 0 then league:SetList({ "Standard", "Hardcore" }); league.selIndex = 1 end
+	return api.skill_select({ scope = "build" })
+end
+
+-- Skill selectors: the sidebar's (build scope: main skill) and the Calcs tab's own (calcs scope), as rows of
+-- { label, control }. Part, stages, mines, minion and minion skill appear only when PoB shows them for that skill.
+local buildSkillRows = {
+	{ "Socket Group", "mainSocketGroup" }, { "Active Skill", "mainSkill" }, { "Skill Part", "mainSkillPart" },
+	{ "Skill Stages", "mainSkillStageCount" }, { "Active Mines", "mainSkillMineCount" },
+	{ "Minion", "mainSkillMinion" }, { "Spectres", "mainSkillMinionLibrary" }, { "Minion Skill", "mainSkillMinionSkill" },
+}
+function api.skill_select(a)
+	local b = build()
+	local rows = {}
+	if a.scope == "calcs" then
+		local tab, sec = b.calcsTab, calcsSkillSection()
+		sec.updateFunc(sec)
+		for _, row in ipairs(sec.subSection[1].data) do
+			local okf, visible = pcall(tab.CheckFlag, tab, row)
+			for _, col in ipairs(row) do
+				local c = col.control
+				-- the section's own shown() also needs its draw-time layout, so use PoB's row flags plus the explicit hides
+				if c and okf and visible and c.shown ~= false then
+					rows[#rows + 1] = { label = row.label, control = serializeControl(col.controlName, c, 0, 0, true) }
+				end
+			end
+		end
+	else
+		b:RefreshSkillSelectControls(b.controls, b.mainSocketGroup, "")
+		for _, r in ipairs(buildSkillRows) do
+			local o = serializeControl(r[2], b.controls[r[2]], 0, 0)
+			if o then rows[#rows + 1] = { label = r[1], control = o } end
+		end
+	end
+	return { scope = a.scope, rows = rows, popup = popupState() }
+end
+
+-- Hover tooltip of a control or of one option in a dropdown/list (affix tiers, "Adding this mod will give").
+function api.editor_tip(a)
+	local c = editorControl(a)
+	local tt = new("Tooltip"):Tooltip()
+	if isa(c, "ListControl") then
+		if c.AddValueTooltip and c.list[a.index] then c:AddValueTooltip(tt, a.index, c.list[a.index]) end
+	elseif c.tooltipFunc then
+		if isa(c, "DropDownControl") then c.tooltipFunc(tt, "HOVER", a.index, c.list[a.index])
+		elseif isa(c, "SliderControl") then c.tooltipFunc(tt, c.val)
+		else c.tooltipFunc(tt) end
+	end
+	return tooltipLines(tt)
+end
+
+-- ------------------------------------------------------------------ surfaces: Compare and Party tabs
+-- Runs the tab's own Draw into a capture (headless.lua __draw) with its controls suppressed, then returns the
+-- drawn strings/rectangles plus the controls PoB positioned during that Draw. The UI lays both out at PoB's pixels.
+local surfaceSize = { compare = { 1200, 4000 }, party = { 1200, 860 }, import = { 1200, 900 } }
+function api.surface(a)
+	local tab = assert(build()[surfaceTabs[a.scope]], "aba inexistente")
+	if a.scope == "compare" then tab.treeOverlayMode = true end -- the UI draws one overlaid tree (no side-by-side)
+	-- (the OAuth section is live: PoB's login server runs as a host sub-script)
+	if a.width then surfaceSize[a.scope] = { a.width, a.height or surfaceSize[a.scope][2] } end
+	local w, h = surfaceSize[a.scope][1], surfaceSize[a.scope][2]
+	local d = { items = {}, vx = 0, vy = 0, width = w, color = "#ffffffff" }
+	local drawControls = tab.DrawControls
+	tab.DrawControls = function() end
+	__draw = d
+	-- checkbox label widths are measured at construction (when widths were stubbed); measure them now
+	for _, c in pairs(tab.controls) do
+		if type(c) == "table" and isa(c, "CheckBoxControl") and type(c.label) == "string" and type(c.width) == "number" then
+			c.labelWidth = DrawStringWidth(c.width - 4, "VAR", c.label) + 5
+		end
+	end
+	local ok, err = pcall(tab.Draw, tab, { x = 0, y = 0, width = w, height = h }, {})
+	-- positions are resolved lazily (GetPos), so read them while text widths are still measured
+	local okc, controls = pcall(serializeControls, tab.controls, nil, 0, 0)
+	__draw = nil
+	tab.DrawControls = drawControls
+	if not ok then error(err) end
+	if not okc then error(controls) end
+	local items, bottom = {}, 0
+	for _, it in ipairs(d.items) do
+		if it.t == "s" then
+			items[#items + 1] = { t = "s", x = it.x, y = it.y, m = it.m, h = it.h, f = it.f, r = runs(it.s, it.c:sub(1, 7)) }
+			bottom = math.max(bottom, it.y + it.h)
+		elseif it.c:sub(8, 9) ~= "00" then
+			items[#items + 1] = it
+			bottom = math.max(bottom, it.y + it.h)
+		end
+	end
+	for _, c in ipairs(controls) do bottom = math.max(bottom, c.y + c.h) end
+	local out = { scope = a.scope, width = w, height = bottom + 8, draw = items, controls = controls, popup = popupState(),
+		busy = pob.busy() } -- a PoB sub-script (OAuth login) is running: the UI keeps refreshing
+	local entry = a.scope == "compare" and tab.compareViewMode == "TREE" and tab.treeLayout and tab:GetActiveCompare()
+	if entry then
+		-- the tree itself is drawn by the UI's renderer between PoB's header and footer
+		local layout, LAYOUT = tab.treeLayout, nil
+		for i = 1, 200 do
+			local n, v = debug.getupvalue(tab.Draw, i)
+			if not n then break end
+			if n == "LAYOUT" then LAYOUT = v end
+		end
+		local top = (LAYOUT and LAYOUT.controlBarHeight or 0) + layout.headerHeight
+		local function specInfo(spec)
+			local alloc = {}
+			for id in pairs(spec.allocNodes) do alloc[#alloc + 1] = tostring(id) end
+			return { alloc = alloc, classId = spec.curClassId, ascendClassId = spec.curAscendClassId, title = spec.title or "Default" }
+		end
+		out.tree = { x = 0, y = top, w = w, h = layout.footerY - top,
+			primary = specInfo(build().spec), compare = specInfo(entry.spec), compareLabel = entry.label }
+		out.height = math.max(out.height, layout.footerY + layout.footerHeight)
+	end
+	return out
+end
+
+-- Compare: add a build to compare from a code or from a saved build (PoB's folder import needs a file browser).
+function api.compare_import(a)
+	local tab = build().compareTab
+	local xml, label = nil, a.label
+	if a.name then
+		local f = assert(io.open(buildsDir() .. a.name .. ".xml", "rb"))
+		xml = f:read("*a"); f:close()
+		label = label or a.name
+	else
+		local code = assert(a.code, "cole um código"):gsub("%s", ""):gsub("-", "+"):gsub("_", "/")
+		xml = Inflate(common.base64.decode(code))
+	end
+	if not xml or #xml == 0 or not tab:ImportBuild(xml, label or "Build importada") then error("Não consegui importar essa build.") end
+	return api.surface({ scope = "compare" })
+end
+
+-- Breakdown of one Calcs cell, exactly as PoB's CalcBreakdownControl draws it (captured text/rectangles):
+-- mod sources (tree, items, gems, config) with values, and the step-by-step formulas.
+function api.calc_breakdown(a)
+	local tab = build().calcsTab
+	local sec = assert(tab.sectionList[a.ref[1]], "seção inexistente")
+	local colData = assert(sec.subSection[a.ref[2]].data[a.ref[3]][a.ref[4]], "célula inexistente")
+	local bd = tab.controls.breakdown
+	colData.x, colData.y, colData.width = colData.x or 0, colData.y or 0, colData.width or 0
+	local d = { items = {}, vx = 0, vy = 0, width = 3000, color = "#ffffffff" }
+	local saved = { colData.x, colData.y, colData.width }
+	colData.x, colData.y, colData.width = -5, 0, 0 -- PoB places the box at x + width + 5
+	__draw = d
+	local ok, err = pcall(function()
+		bd:SetBreakdownData(nil)
+		bd:SetBreakdownData(colData, true)
+		if bd.shown then bd:Draw({ x = 0, y = 0, width = 3000, height = 20000 }) end
+	end)
+	__draw = nil
+	colData.x, colData.y, colData.width = saved[1], saved[2], saved[3]
+	bd:SetBreakdownData(nil)
+	if not ok then error(err) end
+	if not bd.contentHeight or #d.items == 0 then return { empty = true } end
+	local items = {}
+	for _, it in ipairs(d.items) do
+		if it.t == "s" then
+			items[#items + 1] = { t = "s", x = it.x, y = it.y, m = it.m, h = it.h, f = it.f, r = runs(it.s, it.c:sub(1, 7)) }
+		elseif it.c:sub(8, 9) ~= "00" then
+			items[#items + 1] = it
+		end
+	end
+	return { width = bd.contentWidth, height = bd.contentHeight, draw = items }
+end
+
+-- ------------------------------------------------------------------ config: custom modifier groups
+-- PoB's "Custom Modifiers" blocks (title, enabled, free text). Each line is checked with PoB's own mod parser.
+local function customBlocks()
+	local ct = build().configTab
+	local set = ct.configSets[ct.activeConfigSetId]
+	if not set.customModsList or #set.customModsList == 0 then set.customModsList = { { title = "Default", enabled = true, text = "" } } end
+	return set.customModsList, ct
+end
+
+function api.custom_mods()
+	local list = customBlocks()
+	local out = {}
+	for i, b in ipairs(list) do
+		local lines = {}
+		for line in ((b.text or "") .. "\n"):gmatch("([^\n]*)\n") do
+			local stripped = StripEscapes(line):match("^%s*(.-)%s*$")
+			if stripped ~= "" then
+				local mods, extra = modLib.parseMod(stripped)
+				lines[#lines + 1] = { text = stripped, ok = mods ~= nil and not extra, extra = extra and tostring(extra) or nil }
+			end
+		end
+		out[i] = { title = b.title or "", enabled = b.enabled ~= false, text = b.text or "", lines = lines }
+	end
+	return { blocks = out }
+end
+
+function api.custom_mods_set(a)
+	local list, ct = customBlocks()
+	local blocks = {}
+	for _, b in ipairs(a.blocks or {}) do
+		blocks[#blocks + 1] = { title = tostring(b.title or ""), enabled = b.enabled ~= false, text = tostring(b.text or "") }
+	end
+	if #blocks == 0 then blocks[1] = { title = "Default", enabled = true, text = "" } end
+	for i = #list, 1, -1 do list[i] = nil end
+	for i, b in ipairs(blocks) do list[i] = b end
+	pcall(ct.UpdateCustomModsControls, ct)
+	ct:AddUndoState()
+	ct:BuildModList()
+	recalc()
+	return api.custom_mods()
+end
+
+-- PoB's "Add Mod" picker for one block (opens a PoB popup handled by the UI's generic popup)
+function api.custom_mods_add_popup(a)
+	local list, ct = customBlocks()
+	withWidths(ct.OpenAddModPopup, ct, assert(list[a.index], "grupo inexistente"))
+	return api.skill_select({ scope = "build" })
+end
+
+-- ------------------------------------------------------------------ undo / redo (PoB's per-tab history)
+-- Items, Skills and Config each keep PoB's own UndoHandler stack (up to 100 steps); every edit made through
+-- this API records a state (AddUndoState), so Undo/Redo here is exactly PoB's.
+local undoTabs = { items = "itemsTab", skills = "skillsTab", config = "configTab" }
+function api.undo_state()
+	local out = {}
+	for k, name in pairs(undoTabs) do
+		local tab = build()[name]
+		out[k] = { undo = tab.undo[2] ~= nil, redo = tab.redo[1] ~= nil }
+	end
+	return out
+end
+
+function api.undo(a)
+	local tab = build()[assert(undoTabs[a.tab], "aba sem histórico")]
+	if a.redo then tab:Redo() else tab:Undo() end
+	if a.tab == "config" then tab:UpdateControls(); tab:BuildModList() end
+	if a.tab == "items" then tab:PopulateSlots() end
+	recalc()
+	return api.undo_state()
+end
+
+-- ------------------------------------------------------------------ trade (PoB's Trader)
+-- "Trade for these items": PoB's Trader popup. Its searches run from main.onFrameFuncs, so the UI
+-- calls popup_tick while a popup is open to let PoB advance (and respect GGG's rate limits).
+function api.trade_open()
+	local tab = build().itemsTab
+	tab:UpdateSockets() -- PoB refreshes active jewel sockets while drawing the Items tab, which never happens headless
+	withWidths(function() tab.controls.priceDisplayItem:Click() end)
+	return api.skill_select({ scope = "build" })
+end
+
+function api.popup_tick(a)
+	-- PoB advances this work once per frame (60/s); run frames for a slice so it keeps a similar pace
+	local deadline = GetTime() + 300
+	repeat withWidths(pob.frame) until GetTime() >= deadline
+	local state = a.scope == "items" and api.editor_state() or api.skill_select({ scope = a.scope or "build" })
+	state.clipboard, state.openUrl, __clipboard, __open_url = __clipboard, __open_url, nil, nil
+	return state
+end
+
+-- PoB's version conversion popups: "Convert" / "Copy + Convert" for the active tree, or all trees of the build
+function api.tree_convert_open(a)
+	local tab = build().treeTab
+	if a and a.all then withWidths(tab.OpenVersionConvertAllPopup, tab, latestTreeVersion)
+	else withWidths(tab.OpenVersionConvertPopup, tab, latestTreeVersion) end
+	return api.skill_select({ scope = "build" })
+end
+
+-- PoB's Options window (number formatting, colours, node power theme, defaults for new gems/items, paths...)
+function api.options_open()
+	withWidths(main.OpenOptionsPopup, main)
+	return api.skill_select({ scope = "build" })
+end
+
+-- ------------------------------------------------------------------ tattoos (tree)
+-- PoB's "Modify node" popup: same eligibility as PoB's right click (attribute nodes, +30 attribute notables,
+-- keystones, already-tattooed nodes).
+function api.tattoo_open(a)
+	local b = build()
+	local node = assert(b.spec.nodes[tonumber(a.node)], "nó inexistente")
+	local sd1 = node.sd and node.sd[1] or ""
+	local ok = (node.isTattoo
+		or (node.type == "Normal" and (node.dn == "Strength" or node.dn == "Dexterity" or node.dn == "Intelligence"))
+		or (node.type == "Notable" and (sd1:match("+30 to Dexterity") or sd1:match("+30 to Strength") or sd1:match("+30 to Intelligence")))
+		or node.type == "Keystone") and not node.expansionSkill
+	if not ok then error("Esse nó não aceita tatuagem (só atributos, notáveis de +30 atributo e keystones).") end
+	withWidths(b.treeTab.ModifyNodePopup, b.treeTab, node)
+	return api.skill_select({ scope = "build" })
+end
+
+-- ------------------------------------------------------------------ jewel radius (tree)
+-- PoB's radius table plus every allocated socket holding a radius jewel, with the ring art PoB would pick.
+local ringKinds = { { "^Brutal Restraint", "Maraketh" }, { "^Elegant Hubris", "EternalEmpire" }, { "^Glorious Vanity", "Vaal" },
+	{ "^Lethal Pride", "Karui" }, { "^Militant Faith", "Templar" }, { "^Heroic Tragedy", "Kalguuran" } }
+function api.jewel_radii()
+	local b = build()
+	local tab = b.itemsTab
+	local radii = {}
+	for i, r in ipairs(data.jewelRadius) do
+		radii[i] = { inner = r.inner, outer = r.outer, col = "#" .. tostring(r.col):sub(3), label = r.label }
+	end
+	local jewels = {}
+	for nodeId in pairs(b.spec.tree.sockets or {}) do
+		local node = b.spec.nodes[nodeId]
+		if node and node.alloc and node.name ~= "Charm Socket" and (not node.expansionJewel or node.expansionJewel.size == 2) then
+			local ok, _, jewel = pcall(tab.GetSocketAndJewelForNodeID, tab, nodeId)
+			if ok and jewel and jewel.jewelRadiusIndex and not (jewel.base and jewel.base.subType == "Abyss") then
+				local title = jewel.title or jewel.name or ""
+				local e = { node = tostring(nodeId), radius = jewel.jewelRadiusIndex, title = title, kind = "Shaded" }
+				for _, k in ipairs(ringKinds) do if title:match(k[1]) then e.kind = k[2] end end
+				if title:match("Impossible Escape") and jewel.jewelData and jewel.jewelData.impossibleEscapeKeystones then
+					e.keystones = {}
+					for name in pairs(jewel.jewelData.impossibleEscapeKeystones) do
+						local ks = b.spec.tree.keystoneMap[name]
+						if ks then e.keystones[#e.keystones + 1] = tostring(ks.id) end
+					end
+				end
+				jewels[#jewels + 1] = e
+			end
+		end
+	end
+	return { radii = radii, jewels = jewels }
+end
+
+-- ------------------------------------------------------------------ node power (tree heat map)
+-- PoB's own PowerBuilder: value of every unallocated node for the chosen stat (or offence/defence).
+function api.power_stats()
+	local list = {}
+	for i, st in ipairs(data.powerStatList) do
+		if not st.ignoreForNodes then list[#list + 1] = { index = i, label = st.label } end
+	end
+	return list
+end
+
+local function finite(v) return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or 0 end
+
+-- Runs in slices (a.start begins a new run; later calls continue it) so other engine calls are not blocked
+-- for the 10-60 s a full-tree power build can take; returns { progress } until it is done.
+local powerProgress = 0
+function api.node_power(a)
+	local b = build()
+	local ct = b.calcsTab
+	local stat = data.powerStatList[a.index or 1]
+	if a.start then
+		ct.powerStat = stat
+		ct.nodePowerMaxDepth = a.maxDepth
+		ct.powerBuildFlag = true
+		powerProgress = 0
+		b.powerBuilderProgressCallback = function(pct) powerProgress = pct end
+	end
+	local deadline = GetTime() + (a.budget or 250)
+	repeat
+		ct:BuildPower()
+	until not ct.powerBuilder or GetTime() >= deadline
+	if ct.powerBuilder then return { progress = powerProgress } end
+	stat = ct.powerStat
+	local nodes = {}
+	for id, node in pairs(b.spec.nodes) do
+		local p = node.power
+		if p and not node.alloc and (p.singleStat or p.offence or p.defence) then
+			nodes[tostring(id)] = { s = finite(p.singleStat), o = finite(p.offence), d = finite(p.defence) }
+		end
+	end
+	local max = ct.powerMax or {}
+	local top = {}
+	if stat and stat.stat then
+		-- PoB's power report: node gain and gain per point of the path to it
+		for _, e in ipairs(b.treeTab:BuildPowerReportList(stat)) do
+			if not e.allocated and finite(e.power) > 0 then
+				top[#top + 1] = { id = tostring(e.id), name = e.name, power = runs(e.powerStr), perPoint = runs(e.pathPowerStr),
+					pathDist = e.pathDist, sort = finite(e.pathPower), type = e.type }
+			end
+		end
+		table.sort(top, function(x, y) return x.sort > y.sort end)
+	else
+		for id, n in pairs(nodes) do
+			local node = b.spec.nodes[tonumber(id)]
+			if node and not node.ascendancyName and (node.type == "Notable" or node.type == "Keystone" or node.type == "Normal") then
+				local score = (max.offence and max.offence > 0 and n.o / max.offence or 0) + (max.defence and max.defence > 0 and n.d / max.defence or 0)
+				if score > 0 then top[#top + 1] = { id = id, name = node.dn, sort = score, type = node.type, o = n.o, d = n.d } end
+			end
+		end
+		table.sort(top, function(x, y) return x.sort > y.sort end)
+	end
+	for i = #top, 41, -1 do top[i] = nil end
+	return { done = true, theme = main.nodePowerTheme or "RED/BLUE", combined = not (stat and stat.stat), label = stat and stat.label,
+		max = { s = finite(max.singleStat), o = finite(max.offence), d = finite(max.defence) }, nodes = nodes, top = top }
+end
+
+-- ------------------------------------------------------------------ sets and loadouts
+-- Tree specs, item sets, skill sets and config sets, mirroring PoB's *SetListControl / PassiveSpecListControl logic.
+local function treeDropdownSync(b)
+	local names = {}
+	for i, spec in ipairs(b.treeTab.specList) do names[i] = spec.title or "Default" end
+	b.itemsTab.controls.specSelect:SetList(names)
+	b.itemsTab.controls.specSelect.selIndex = b.treeTab.activeSpec
+end
+
+-- item, skill and config sets share one shape: tab[sets][id], tab[order] = {id...}, tab[active] = id
+local setKinds = {
+	items = { tab = "itemsTab", sets = "itemSets", order = "itemSetOrderList", active = "activeItemSetId",
+		activate = "SetActiveItemSet", new = "NewItemSet",
+		copy = function(set) return copyTable(set) end },
+	skills = { tab = "skillsTab", sets = "skillSets", order = "skillSetOrderList", active = "activeSkillSetId",
+		activate = "SetActiveSkillSet", new = "NewSkillSet",
+		copy = function(set)
+			local n = copyTable(set, true)
+			n.socketGroupList = {}
+			for _, g in pairs(set.socketGroupList) do
+				local ng = copyTable(g, true)
+				ng.gemList = {}
+				for i, gem in pairs(g.gemList) do ng.gemList[i] = copyTable(gem, true) end
+				table.insert(n.socketGroupList, ng)
+			end
+			return n
+		end },
+	config = { tab = "configTab", sets = "configSets", order = "configSetOrderList", active = "activeConfigSetId",
+		activate = "SetActiveConfigSet", new = "NewConfigSet",
+		copy = function(set) return copyTable(set) end },
+}
+
+function api.sets()
+	local b = build()
+	local out = { tree = { active = b.treeTab.activeSpec, list = {} } }
+	for i, spec in ipairs(b.treeTab.specList) do
+		out.tree.list[i] = { id = i, title = spec.title or "Default", points = spec:CountAllocNodes(),
+			class = spec.curAscendClassName ~= "None" and spec.curAscendClassName or spec.curClassName,
+			version = spec.treeVersion ~= latestTreeVersion and treeVersions[spec.treeVersion].display or nil }
+	end
+	for kind, k in pairs(setKinds) do
+		local tab = b[k.tab]
+		local o = { active = tab[k.active], list = {} }
+		for _, id in ipairs(tab[k.order]) do o.list[#o.list + 1] = { id = id, title = tab[k.sets][id].title or "Default" } end
+		out[kind] = o
+	end
+	b:SyncLoadouts()
+	local lo = b.controls.buildLoadouts
+	out.loadouts = { sel = lo.selIndex, list = {} }
+	for i, v in ipairs(lo.list) do out.loadouts.list[i] = { text = StripEscapes(v), special = v:sub(1, 4) == "^7^7" } end
+	return out
+end
+
+local function setsChanged(b)
+	b.modFlag = true
+	b:SyncLoadouts()
+	recalc()
+	return api.sets()
+end
+
+function api.set_activate(a)
+	local b = build()
+	if a.kind == "tree" then
+		b.treeTab:SetActiveSpec(a.id)
+	else
+		local k = assert(setKinds[a.kind], "tipo de conjunto inválido")
+		b[k.tab][k.activate](b[k.tab], a.id)
+	end
+	return setsChanged(b)
+end
+
+function api.set_new(a)
+	local b = build()
+	local title = a.title and a.title:match("%S") and a.title or nil
+	if a.kind == "tree" then
+		local cur, spec = b.spec
+		if a.copy then
+			local src = assert(b.treeTab.specList[a.id], "árvore inexistente")
+			spec = new("PassiveSpec"):PassiveSpec(b, src.treeVersion)
+			spec.jewels = copyTable(src.jewels)
+			spec:RestoreUndoState(src:CreateUndoState())
+			spec:BuildClusterJewelGraphs()
+		else
+			spec = new("PassiveSpec"):PassiveSpec(b, latestTreeVersion)
+			spec:SelectClass(cur.curClassId)
+			spec:SelectAscendClass(cur.curAscendClassId)
+			spec:SelectSecondaryAscendClass(cur.curSecondaryAscendClassId)
+		end
+		spec.title = title
+		table.insert(b.treeTab.specList, spec)
+		treeDropdownSync(b)
+		if a.activate ~= false then b.treeTab:SetActiveSpec(#b.treeTab.specList) end
+	else
+		local k = assert(setKinds[a.kind], "tipo de conjunto inválido")
+		local tab = b[k.tab]
+		local set
+		if a.copy then
+			set = k.copy(assert(tab[k.sets][a.id], "conjunto inexistente"))
+			set.id = 1
+			while tab[k.sets][set.id] do set.id = set.id + 1 end
+			tab[k.sets][set.id] = set
+		else
+			set = tab[k.new](tab)
+		end
+		set.title = title
+		table.insert(tab[k.order], set.id)
+		if tab.AddUndoState then tab:AddUndoState() end
+		if a.activate ~= false then tab[k.activate](tab, set.id) end
+	end
+	return setsChanged(b)
+end
+
+function api.set_rename(a)
+	local b = build()
+	local title = assert(a.title and a.title:match("%S") and a.title, "nome vazio")
+	if a.kind == "tree" then
+		assert(b.treeTab.specList[a.id], "árvore inexistente").title = title
+		treeDropdownSync(b)
+	else
+		local k = assert(setKinds[a.kind], "tipo de conjunto inválido")
+		assert(b[k.tab][k.sets][a.id], "conjunto inexistente").title = title
+	end
+	return setsChanged(b)
+end
+
+function api.set_delete(a)
+	local b = build()
+	if a.kind == "tree" then
+		local list = b.treeTab.specList
+		assert(#list > 1, "o build precisa de pelo menos uma árvore")
+		table.remove(list, a.id)
+		if a.id == b.treeTab.activeSpec then
+			b.treeTab:SetActiveSpec(math.max(1, a.id - 1))
+		else
+			b.treeTab.activeSpec = isValueInArray(list, b.spec)
+		end
+		treeDropdownSync(b)
+	else
+		local k = assert(setKinds[a.kind], "tipo de conjunto inválido")
+		local tab = b[k.tab]
+		local order = tab[k.order]
+		assert(#order > 1, "o build precisa de pelo menos um conjunto")
+		local index = assert(isValueInArray(order, a.id), "conjunto inexistente")
+		table.remove(order, index)
+		tab[k.sets][a.id] = nil
+		if a.id == tab[k.active] then tab[k.activate](tab, order[math.max(1, index - 1)]) end
+		if tab.AddUndoState then tab:AddUndoState() end
+	end
+	return setsChanged(b)
+end
+
+-- Loadouts: PoB's top-bar dropdown that switches tree/item/skill/config sets sharing one name.
+function api.loadout_select(a)
+	local b = build()
+	b:SyncLoadouts()
+	local lo = b.controls.buildLoadouts
+	lo.selFunc(a.index, lo.list[a.index])
+	return setsChanged(b)
+end
+
+function api.loadout_new(a)
+	local name = assert(a.title and a.title:match("%S") and a.title, "nome vazio")
+	for _, kind in ipairs({ "tree", "items", "skills", "config" }) do
+		api.set_new({ kind = kind, title = name, activate = false })
+	end
+	local b = build()
+	b:SyncLoadouts()
+	for i, v in ipairs(b.controls.buildLoadouts.list) do
+		if v == name then return api.loadout_select({ index = i }) end
+	end
+	return api.sets()
+end
+
+-- ------------------------------------------------------------------ configuration
+local varList = LoadModule("Modules/ConfigOptions")
+function api.config()
+	local tab = build().configTab
+	local input = tab.configSets[tab.activeConfigSetId].input
+	local sections, cur = {}, nil
+	for _, v in ipairs(varList) do
+		if v.section then
+			cur = { name = v.section, vars = {} }
+			sections[#sections + 1] = cur
+		elseif v.var and cur then
+			local control = tab.varControls[v.var]
+			local shown = true
+			if control and control.shown then local ok, s = pcall(control.shown, control); shown = ok and s ~= false end
+			if shown then
+				local opt = { var = v.var, type = v.type, label = StripEscapes(v.label or v.var):gsub(":$", ""), value = input[v.var],
+					tooltip = type(v.tooltip) == "string" and StripEscapes(v.tooltip) or nil }
+				if v.list then
+					opt.list = {}
+					for i, it in ipairs(v.list) do opt.list[i] = { val = it.val, label = StripEscapes(it.label) } end
+				end
+				cur.vars[#cur.vars + 1] = opt
+			end
+		end
+	end
+	return sections
+end
+
+function api.config_set(a)
+	local tab = build().configTab
+	tab.configSets[tab.activeConfigSetId].input[a.var] = a.value
+	tab:UpdateControls()
+	tab:AddUndoState()
+	tab:BuildModList()
+	recalc()
+	return api.config()
+end
+
+-- ------------------------------------------------------------------ notes
+function api.notes() return { text = build().notesTab.controls.edit.buf } end
+function api.notes_set(a)
+	build().notesTab.controls.edit:SetText(a.text)
+	return { ok = true }
+end
+
+-- ------------------------------------------------------------------ calcs (PoB's own sections)
+-- Same sections, rows and formatting as PoB's Calcs tab (Modules/CalcSections + formatCalcStr)
+function api.calcs()
+	local tab = build().calcsTab
+	-- like PoB, the Calcs skill (skill_select scope "calcs") is independent from the sidebar's main skill
+	local actor = tab.input.showMinion and tab.calcsEnv.minion or tab.calcsEnv.player
+	local function check(obj) local ok, v = pcall(tab.CheckFlag, tab, obj); return ok and v end
+	local sections = {}
+	for si, sec in ipairs(tab.sectionList) do
+		if sec.id ~= "SkillSelect" and check(sec) then
+			local subs = {}
+			for ui, sub in ipairs(sec.subSection) do
+				local rows = {}
+				for ri, rowData in ipairs(sub.data) do
+					if rowData.label and check(rowData) then
+						local vals, bd = {}, {}
+						for ci, colData in ipairs(rowData) do
+							if colData.format and check(colData) then
+								local ok, text = pcall(formatCalcStr, colData.format, actor, colData)
+								vals[#vals + 1] = ok and runs(text) or {}
+								-- the cell has a PoB breakdown (mod sources / formula) when it carries breakdown/modName entries
+								if colData[1] then bd[#vals] = { si, ui, ri, ci } end
+							else
+								vals[#vals + 1] = {}
+							end
+						end
+						rows[#rows + 1] = { label = StripEscapes(rowData.label), values = vals, bd = next(bd) and bd or nil }
+					end
+				end
+				if #rows > 0 then
+					local extra
+					if sub.data.extra then local ok, t = pcall(formatCalcStr, sub.data.extra, actor); extra = ok and StripEscapes(t) or nil end
+					subs[#subs + 1] = { label = sub.label, extra = extra, rows = rows, collapsed = sub.defaultCollapsed or false }
+				end
+			end
+			if #subs > 0 then sections[#sections + 1] = { id = sec.id, group = sec.group, subs = subs } end
+		end
+	end
+	return sections
+end
+
+function api.dispatch(method, argsJson)
+	local fn = api[method]
+	if not fn or method == "dispatch" then error("Método desconhecido: " .. tostring(method)) end
+	local args = argsJson and argsJson ~= "" and json.decode(argsJson) or {}
+	return json.encode(fn(args) or json.null)
+end
+
+-- The engine's PoB keeps its settings in the app's data folder, so its "default" build path would point there;
+-- make the default the desktop PoB's Builds folder (the one this app shares), keeping any path the user chose.
+do
+	local docs = (os.getenv("USERPROFILE") or "") .. "/Documents/Path of Building/Builds/"
+	if main.buildPath == main.defaultBuildPath then main.buildPath = docs end
+	main.defaultBuildPath = docs
+end
+
+pob.api = api
+-- Start on an empty build, like PoB's "New" button (the launcher boots into the build list).
+api.new_build()
+
+-- Imported characters can carry tattoos newer than the installed tree data; PoB would crash on them.
+-- Skip unknown replacements (the node keeps its normal stats) instead of aborting the whole import.
+do
+	local PassiveSpec = assert(common.classes.PassiveSpec, "PassiveSpec not loaded")
+	local replace = PassiveSpec.ReplaceNode
+	PassiveSpec.ReplaceNode = function(self, old, newNode)
+		if not newNode then
+			ConPrintf("Skipping unknown node replacement: %s", tostring(old and old.name))
+			return 1
+		end
+		return replace(self, old, newNode)
+	end
+
+	-- Characters from a league newer than the installed tree data (new class/ascendancy names) make PoB pick a
+	-- tree version that does not exist ("<latest>_alternate") and leave the spec without a tree. Fall back to the
+	-- newest installed tree and keep the build's class when the character's class is unknown.
+	local importNodes = PassiveSpec.ImportFromNodeList
+	PassiveSpec.ImportFromNodeList = function(self, className, classId, ascendClassId, secondary, hashes, overrides, masteries, treeVersion)
+		if treeVersion and not treeVersions[treeVersion] then
+			ConPrintf("Unknown tree version %s, using %s", treeVersion, latestTreeVersion)
+			treeVersion = latestTreeVersion
+		end
+		local tree = main:LoadTree(treeVersion or self.treeVersion)
+		if className and tree and not (tree.classNameMap[className] or tree.ascendNameMap[className] or tree.internalAscendNameMap[className]) then
+			ConPrintf("Unknown class %s, keeping the build's class", className)
+			className, classId, ascendClassId = nil, self.curClassId or 0, 0
+		end
+		return importNodes(self, className, classId, ascendClassId, secondary, hashes, overrides, masteries, treeVersion)
+	end
+
+	-- A previous failed import can leave the active spec without a tree; rebuild it before importing again.
+	local ImportTab = assert(common.classes.ImportTab, "ImportTab not loaded")
+	local importTree = ImportTab.ImportPassiveTreeAndJewels
+	ImportTab.ImportPassiveTreeAndJewels = function(self, ...)
+		if not self.build.spec.tree then self.build.spec:Init(latestTreeVersion) end
+		return importTree(self, ...)
+	end
+end
+

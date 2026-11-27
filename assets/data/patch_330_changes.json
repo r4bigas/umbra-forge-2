@@ -1,0 +1,206 @@
+{
+  "version": "3.30.0",
+  "league_title": "Path of Exile: Covens of Umbra",
+  "forum_thread_id": "4013680",
+  "forum_url": "https://www.pathofexile.com/forum/view-thread/4013680",
+  "launch_date": "13 de Novembro de 2026 (PST)",
+  "official_press_kit": "PoE1_CovensofUmbra_PressKit",
+  "hero_statement": "A expansão 3.30 Covens of Umbra redefine o endgame de Path of Exile 1. Com a abolição total dos Scarabs, a introdução dos Threads of Creation, a reformulação da Árvore do Atlas, rituais macabros com a mecânica de Fates & Wickerman e grandes correções em crafting determinístico, esta é uma das ligas mais aguardadas do ARPG.",
+  "major_pillars": [
+    {
+      "id": "coven_league",
+      "title": "A Nova Mecânica de Liga: Covens of Umbra",
+      "tag": "Nova Liga",
+      "icon": "skull",
+      "image": "assets/images/FirstCovenEncounter_Cinematic.png",
+      "description": "Bruxas macabras se reúnem em altares sombrios por todo o continente e mapas, realizando rituais de sangue para invocar a Coven Queen.",
+      "subsections": [
+        {
+          "title": "Interrupção dos Ritos & Invocação de Fates",
+          "text": "Ao encontrar um ritual de covenites, você pode expurgar as bruxas e perturbar o feitiço. Isso abre a interface dos Fates (Destinos), permitindo atribuir modificadores brutais ao Chefe da Área. Cada Fate adiciona novos ataques sobrenaturais ao boss, mas multiplica exponencialmente o tier dos itens e vísceras concedidos.",
+          "image": "assets/images/Fates_UI.png"
+        },
+        {
+          "title": "O Wickerman e a Coleta de Vísceras (Viscera)",
+          "text": "Chefes abatidos sob efeito de Fates dropam partes orgânicas amaldiçoadas: Cabeça, Braços, Tronco e Pernas (Viscera). Você instala essas partes no seu próprio Wickerman (um boneco de vime ancestral). Ao acoplar as vísceras, você herda e absorve poderes dos chefes, como auras devastadoras, bônus de dano elemental e mecânicas de defesa exclusivas.",
+          "image": "assets/images/Wickerman_UI.png"
+        },
+        {
+          "title": "Grim Fates & Batalha contra a Coven Queen",
+          "text": "No endgame de mapas vermelhos e chefes pináculo, você desbloqueia Grim Fates — contratos supremos que empoderam os maiores chefes de Wraeclast. Derrotar chefes com Grim Fates concede acesso ao Covens Sanctum para enfrentar a própria Rainha das Bruxas e obter os itens únicos mais valiosos da temporada.",
+          "image": "assets/images/BossArena.png"
+        }
+      ]
+    },
+    {
+      "id": "threads_scarabs",
+      "title": "Fim Definitivo dos Scarabs & Chegada dos 'Threads of Creation'",
+      "tag": "Revolução de Mapeamento",
+      "icon": "map",
+      "image": "assets/images/OneThreadMap_UI.png",
+      "description": "Os Scarabs foram totalmente REMOVIDOS do Path of Exile! O sistema de customização de mapas agora utiliza os inovadores 'Threads of Creation'.",
+      "subsections": [
+        {
+          "title": "Como Funcionam os Threads of Creation",
+          "text": "Threads são artefatos cósmicos inseridos diretamente no Map Device para tecer mecânicas específicas de ligas passadas em seus mapas. Existem 10 categorias fundamentais de Threads: Abyss, Blight, Legion, Breach, Incursion, Betrayal, Bestiary, Expedition, Ultimatum e Ritual.",
+          "image": "assets/images/OneThreadMap_UI.png"
+        },
+        {
+          "title": "Empilhamento de até 8 Fios (Thread Stacking)",
+          "text": "Diferente dos Scarabs que ocupavam múltiplos slots avulsos, agora você pode concentrar até 8 Threads em uma única mecânica no dispositivo de mapa. Conforme você empilha fios, a mecânica escolhida ganha modificadores cumulativos: maior quantidade de baús, presença garantida de chefes, monstros com auras raras e multiplicadores drásticos de recompensas.",
+          "image": "assets/images/AbyssandMercenaryInteraction_Cinematic.png"
+        },
+        {
+          "title": "Slots de Threads no Map Device",
+          "text": "Conforme você avança nas linhas de missões do Atlas, você desbloqueia até 3 slots de fios, permitindo garantir e customizar simultaneamente até 3 mecânicas de liga prioritárias por mapa com zero perda de tempo gerenciando dezenas de tipos de scarabs fragmentados.",
+          "image": "assets/images/UltimatumStrongbox_Gameplay.png"
+        }
+      ]
+    },
+    {
+      "id": "atlas_rework",
+      "title": "Reformulação Completa da Árvore de Habilidades do Atlas",
+      "tag": "Atlas Passives",
+      "icon": "network",
+      "image": "assets/images/NewAtlasTree_UI.png",
+      "description": "Com a retirada dos Scarabs, a Árvore do Atlas foi reestruturada de ponta a ponta para absorver as propriedades de 'juicing' que antes vinham de consumíveis.",
+      "subsections": [
+        {
+          "title": "Integração Nativa de Mecânicas de Scarabs no Atlas",
+          "text": "Os nós notáveis do Atlas agora contêm o poder de spawnar monstros extras, multiplicar drops de recompensas específicas e conceder modificadores que antes dependiam do uso constante de Winged ou Gilded Scarabs. Isso torna o 'juicing' acessível e contínuo através da sua alocação de pontos, sem a necessidade de negociar centenas de scarabs no site de trade.",
+          "image": "assets/images/NewAtlasTree_UI.png"
+        }
+      ]
+    },
+    {
+      "id": "loot_tiers",
+      "title": "Novo Sistema de Drops de Raros por Tiers (T1 a T5)",
+      "tag": "Economia & Itens",
+      "icon": "gem",
+      "image": "assets/images/330_Infographic_05.png",
+      "description": "Um novo sistema revolucionário de estratificação de itens mágicos e raros independentemente dos modificadores dos mapas.",
+      "subsections": [
+        {
+          "title": "Evolução dos Itens do Chão (Tier 1 a Tier 5)",
+          "text": "Itens raros agora dropam categorizados em Tiers visíveis. Conforme o Tier aumenta (do T1 ao T5), os itens recebem garantia de sockets mais altos, links automáticos de 5 e 6 conexões e 'smart roll' com tiers de afixos mais elevados.",
+          "image": "assets/images/330_Infographic_05.png"
+        },
+        {
+          "title": "Bases Raras Exclusivas em Raros Tier 5",
+          "text": "Raros de Tier 5 têm chance especial de dropar bases exclusivas de ligas passadas e bases experimentais, incluindo Simplex Amulets, Helical Rings e Cord Belts diretamente de monstros comuns e chefes de mapa!",
+          "image": "assets/images/CauldronGameplay.png"
+        }
+      ]
+    },
+    {
+      "id": "metacrafting_nerf",
+      "title": "Nerf Crítico no Meta-Crafting: Orbs of Annulment",
+      "tag": "Crafting",
+      "icon": "hammer",
+      "image": "assets/images/CauldronGameplay2.png",
+      "description": "A maior alteração nas regras de crafting determinístico em várias ligas.",
+      "subsections": [
+        {
+          "title": "Fim da Proteção Absoluta contra Annulment",
+          "text": "Nas notas oficiais: 'The Cannot roll Caster Modifiers meta-crafted Modifier no longer prevents some Currencies that remove Modifiers, such as Orbs of Annulment, from removing Caster Modifiers (likewise for Cannot roll Attack Modifiers)'.",
+          "image": "assets/images/CauldronGameplay2.png"
+        },
+        {
+          "title": "Impacto Prático no Mercado",
+          "text": "Anteriormente, para craftar armas com afixos perfeitos de Caster ou Attack, os jogadores utilizavam 'Cannot roll Caster/Attack' na bancada e aplicavam Annulment sem medo de perder os mods desejados. A partir do 3.30, a Orb of Annulment PODE apagar mods Caster ou Attack mesmo com essa bancada ativa. Isso encarece os crafts de espelhos (mirror-tier) e devolve relevância ao crafting com Essências, Rog e colheita do Harvest.",
+          "image": "assets/images/CovensofUmbra_AmbientBackground.png"
+        }
+      ]
+    },
+    {
+      "id": "legacy_mechanics",
+      "title": "Reformulação de Mecânicas Antigas (Harvest, Incursion, Gwennen, Mirage)",
+      "tag": "Core Reworks",
+      "icon": "refresh-cw",
+      "image": "assets/images/ExpeditionandTormentedSpiritsInteraction_Cinematic.png",
+      "description": "Atualizações estruturais nas mecânicas favoritas dos exilados para tornar o fluxo de jogo mais dinâmico.",
+      "subsections": [
+        {
+          "title": "Harvest Direto no Mapa (Sem Sacred Grove separado)",
+          "text": "Você não precisa mais entrar no portal da horta separada (Sacred Grove). As raízes de Lifeforce aparecem diretamente na topologia do mapa. Em mapas de tier alto, raízes podem ser substituídas por Sacred Specimens, que invocam chefes de Harvest diretamente no mapa sem telas de carregamento extras.",
+          "image": "assets/images/ExpeditionandTormentedSpiritsInteraction_Cinematic.png"
+        },
+        {
+          "title": "Incursion: Soul Cores & Atziri no Templo",
+          "text": "As moedas de conhecimento/poder foram transformadas em Soul Cores que caem dentro de Incursion. No Templo de Atzoatl, a rainha Atziri agora substitui o Vaal Omnitect com mecânicas e recompensas renovadas.",
+          "image": "assets/images/BossArena.png"
+        },
+        {
+          "title": "Mirage Entra no Core & Retorno dos Shrine Belts",
+          "text": "A mecânica Mirage agora faz parte do jogo base permanente, trazendo consigo a volta triunfal dos cobiçados cintos de santuário (Shrine Belts).",
+          "image": "assets/images/Wicker_Cinematic.png"
+        },
+        {
+          "title": "Gwennen (Expedition): Cara ou Coroa",
+          "text": "O sistema de apostas de Gwennen foi reformulado com uma mecânica de cara-ou-coroa para chance instantânea de transformar bases raras em itens de alto escalão.",
+          "image": "assets/images/ExpeditionandTormentedSpiritsInteraction_Cinematic.png"
+        }
+      ]
+    },
+    {
+      "id": "uniques_new",
+      "title": "Novos Itens Únicos e Rebalanceamentos de 3.30",
+      "tag": "Itens Únicos",
+      "icon": "shield",
+      "image": "assets/images/HideoftheVendigo_Unique.png",
+      "description": "Novos únicos temáticos com mecânicas nunca vistas antes em Wraeclast.",
+      "subsections": [
+        {
+          "title": "Hide of the Vendigo (Exquisite Leather)",
+          "text": "Permite atacar como se estivesse usando uma Garra enquanto a mão principal estiver vazia! Concede 194 a 301 de dano de gelo com ataques desarmados, +25% Spell Suppression, +189% Evasion Rating e velocidade de ataque aumentada após habilidades de movimento.",
+          "image": "assets/images/HideoftheVendigo_Unique.png"
+        },
+        {
+          "title": "Dreadmaiden's Sacrament (Basalt Flask)",
+          "text": "Frasco de utilidade que consome 17% da sua vida ao ativar, taunta inimigos ao redor, concede +20% more Armour, gera cargas de frasco ao levar golpes e concede chance de desbloquear habilidades de Retaliation a cada 100 de vida perdida.",
+          "image": "assets/images/CauldronGameplay.png"
+        },
+        {
+          "title": "The Sword of Ages (Exquisite Blade)",
+          "text": "Espada de duas mãos com +50% Global Crit Multiplier que dispara a habilidade exclusiva 'Temporal Mirage' de nível 20 sempre que você executa um ataque de movimento (como Leap Slam ou Flicker Strike).",
+          "image": "assets/images/Wicker_Cinematic.png"
+        },
+        {
+          "title": "Putrid Seed (Large Jewel)",
+          "text": "Joia orgânica para ser inserida na Árvore de Habilidades Passivas que adiciona ramificações fungais de passivos independentes do raio de joias normais.",
+          "image": "assets/images/CauldronGameplay2.png"
+        },
+        {
+          "title": "Ralakesh's Impatience (Nerf) & Doedre's Tongue (Buff)",
+          "text": "Ralakesh agora tem '-1 para cargas máximas'. Doedre's Tongue tornou-se exclusiva da liga de Covens, concedendo +30-35% de todas as resistências elementais e 50% de chance de congelar, chocar e queimar qualquer inimigo amaldiçoado.",
+          "image": "assets/images/330_Infographic_05.png"
+        }
+      ]
+    },
+    {
+      "id": "qol_economy",
+      "title": "Melhorias de Qualidade de Vida (QoL) & Economia",
+      "tag": "Qualidade de Vida",
+      "icon": "sparkles",
+      "image": "assets/images/CovensofUmbra_POELogo.png",
+      "description": "Mudanças práticas que tornam o início de liga e a vida diária dos jogadores muito mais fluida.",
+      "subsections": [
+        {
+          "title": "Scrolls of Wisdom por Ouro nos Mercadores",
+          "text": "Agora é possível comprar Pergaminhos de Identificação diretamente de qualquer mercador pagando 15 moedas de ouro (Gold), eliminando o sofrimento inicial de ficar sem pergaminhos na campanha.",
+          "image": "assets/images/CovensofUmbra_POELogo.png"
+        },
+        {
+          "title": "Orbs of Chance Mais Raras e Mais Poderosas",
+          "text": "Orbs of Chance dropam com menor frequência geral, porém a probabilidade matemática de transformar uma base em um item Único foi substancialmente multiplicada.",
+          "image": "assets/images/CovensofUmbra_POELogo.png"
+        },
+        {
+          "title": "Receita de Vaal Orb Facilitada",
+          "text": "A receita no NPC para criar uma Vaal Orb agora exige apenas 5 Vaal Skill Gems (antes exigia 7 Vaal Gems + 1 Fragmento de Sacrifício).",
+          "image": "assets/images/CovensofUmbra_POELogo.png"
+        }
+      ]
+    }
+  ]
+}

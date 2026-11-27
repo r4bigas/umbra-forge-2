@@ -1,0 +1,566 @@
+[
+  {
+    "rank": 1,
+    "name": "Archmage Ice Nova of Frostbolts",
+    "ascendancy": "Hierophant",
+    "primary_class": "Templar",
+    "skill": "Ice Nova of Frostbolts + Archmage Support",
+    "archetype": "Mana Stacker / Caster",
+    "leagues_presence": [
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.24 a 3.29: Dominou absolutamente desde o rework do Archmage na 3.24 Necropolis (>14% de representação contínua no poe.ninja).",
+    "status_330": "NERFED_INDIRECT",
+    "status_label": "Nerf Indireto no Endgame",
+    "status_color": "#d97706",
+    "badge": "Atenção ao Craft",
+    "summary": "O motor da build (dano de mana pura e múltiplos casts em dobro sobre Frostbolts) continua intacto, mas o teto de investimento de endgame sofreu forte impacto no crafting determinístico.",
+    "mechanics_details": [
+      "A gema em si não foi nerfada diretamente no 3.30.",
+      "CRITICAL CRAFTING NERF: O nerf de 'Cannot roll Caster Modifiers' com Orbs of Annulment torna a confecção das varinhas de mana (+1 All Spells, +1 Lightning, T1 Mana, Cast Speed) e amuletos muito mais arriscada e custosa.",
+      "A perda de Scarabs exige o uso dos novos Threads no Map Device para sustentar a densidade de monstros necessária para leech e regeneração massiva de mana.",
+      "Permanece uma das escolhas mais seguras e recomendadas de League Starter de 3.24 até o 3.30."
+    ],
+    "tier_starter": "S"
+  },
+  {
+    "rank": 2,
+    "name": "Lightning Strike / Vaal LS",
+    "ascendancy": "Slayer",
+    "primary_class": "Duelist",
+    "skill": "Lightning Strike / Vaal Lightning Strike",
+    "archetype": "Attack / Projectile / Charge Stacker",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: Top 1 Melee incontestável em 3.25 (Settlers) e nas ligas subsequentes com o ápice de Frenzy e Endurance charges do Slayer.",
+    "status_330": "NERFED_SLIGHT",
+    "status_label": "Nerf Leve (Ralakesh)",
+    "status_color": "#ef4444",
+    "badge": "Ralakesh Alterada",
+    "summary": "As botas de Ralakesh receberam -1 para cargas máximas, reduzindo ligeiramente o teto de dano e mitigação dos stackers de Frenzy/Endurance charges.",
+    "mechanics_details": [
+      "Ralakesh's Impatience agora possui '-1 to maximum Power, Endurance, or Frenzy charges'. Isso retira uma fração do poder do Masterful Arena do Slayer.",
+      "O nerf do Annulment com 'Cannot roll Attack Modifiers' encarece o craft de espadas e garras com hits elementais triplos T1.",
+      "Ainda assim, o Slayer mantém a área de ataque, leech inquebrável e clear de tela massivo.",
+      "Variantes com Ephemeral Edge (Trickster ES stacker) permanecem ultra-resilientes."
+    ],
+    "tier_starter": "S-"
+  },
+  {
+    "rank": 3,
+    "name": "Hexblast Mines",
+    "ascendancy": "Saboteur",
+    "primary_class": "Shadow",
+    "skill": "Hexblast + Mine Support",
+    "archetype": "Miner / Chaos Crit",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: Rei supremo do Sanctum e Bossing acelerado em todas as ligas desde Affliction (3.23) até 3.29.",
+    "status_330": "NEUTRAL_SOLID",
+    "status_label": "Intacta e Extremamente Forte",
+    "status_color": "#10b981",
+    "badge": "Starter Seguro",
+    "summary": "Manteve todos os seus multiplicadores de dano ao detonar em inimigos amaldiçoados. Não sofreu nenhum nerf mecânico direto no 3.30.",
+    "mechanics_details": [
+      "O dano do Hexblast ignora as resistências mais baixas e escala dano de caos com crítico absurdo.",
+      "Profane Proxy + Flammability/Frostbite continuam garantindo a detonação perfeita sem atraso.",
+      "Dano burst ideal para a nova mecânica de Fates do 3.30, permitindo explodir chefes empoderados rapidamente antes que usem mecânicas letais.",
+      "Crafting de varinhas com +1 Chaos/+1 All Gems exige atenção redobrada pelo nerf de meta-craft."
+    ],
+    "tier_starter": "S+"
+  },
+  {
+    "rank": 4,
+    "name": "Righteous Fire + Fire Trap",
+    "ascendancy": "Chieftain",
+    "primary_class": "Marauder",
+    "skill": "Righteous Fire & Fire Trap",
+    "archetype": "Fire DoT / Auto-Bomber Tank",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: A build mais consistente da história do jogo; presença garantida no Top 5 de starters em todas as ligas analisadas.",
+    "status_330": "BUFFED_INDIRECT",
+    "status_label": "Leve Buff Indireto",
+    "status_color": "#10b981",
+    "badge": "Ultra Resistente",
+    "summary": "Permanência de 90% all res no Chieftain aliada aos novos drops de bases com links de armadura garantidos torna o início ainda mais suave.",
+    "mechanics_details": [
+      "Tasario + Valako do Chieftain continuam convertendo dano e garantindo 90% em todas as resistências com apenas investimento em Fire Resistance.",
+      "O novo sistema de Loot Tiers garante armaduras com links e bases pesadas de Armour mais cedo no leveling.",
+      "Imune às mudanças de meta-crafting de alto custo no início, pois funciona perfeitamente com essências e currency básica.",
+      "Velocidade de Eater/Exarch testada nos benchmarks em ~6:53h por IcyBaron."
+    ],
+    "tier_starter": "S"
+  },
+  {
+    "rank": 5,
+    "name": "Bleed Retaliation Gladiator",
+    "ascendancy": "Gladiator",
+    "primary_class": "Duelist",
+    "skill": "Eviscerate / Lacerate of Haemorrhage",
+    "archetype": "Bleed / Max Block / Retaliation",
+    "leagues_presence": [
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.25 a 3.29: Explodiu no topo do poe.ninja após o rework do Gladiator no 3.25 Settlers e permaneceu como a fortaleza física mais popular.",
+    "status_330": "BUFFED_MASSIVE",
+    "status_label": "Massivamente Buffado!",
+    "status_color": "#10b981",
+    "badge": "Novo Unique Sinergia",
+    "summary": "O novo frasco único Dreadmaiden's Sacrament e o suporte aos 87% de Lucky Block colocam o Gladiator no topo do ranking de segurança e poder no 3.30.",
+    "mechanics_details": [
+      "NOVO UNIQUE: O frasco 'Dreadmaiden's Sacrament' (Basalt Flask) consome vida, taunta inimigos, dá +20% more Armour e concede chances contínuas de ativar habilidades de Retaliation como Eviscerate!",
+      "Eviscerate com bleed duplo detona telas inteiras e aplica o Sangramento Agravado (Aggravated Bleed) passivamente pelo Gladiator.",
+      "Perfeito para a mecânica da nova liga 3.30: chefes empoderados por Fates atacam com alta frequência, garantindo ativação instantânea das Retaliations."
+    ],
+    "tier_starter": "S+"
+  },
+  {
+    "rank": 6,
+    "name": "Sunder / Earthshatter Slams",
+    "ascendancy": "Berserker",
+    "primary_class": "Marauder",
+    "skill": "Sunder / Earthshatter",
+    "archetype": "Two-Hand Melee Slam / Warcries",
+    "leagues_presence": [
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.25 a 3.29: Dominou as ligas competitivas HC/SSF e corrida de chefes após o mega-rework de melee e remoção de totens ancestrais.",
+    "status_330": "NEUTRAL_META",
+    "status_label": "Intacto & Rei do Rushing",
+    "status_color": "#10b981",
+    "badge": "Top Starter 3.30",
+    "summary": "Confirmado pelos benchmarks de Moritz269 (mapas em 2:57:00) como a escolha definitiva para jogadores de HC/SSF que buscam Voidstones rápidas.",
+    "mechanics_details": [
+      "Warcries automáticos e scaling puro de dano de armas de duas mãos continuam no auge.",
+      "Não depende de nenhum item único obrigatório para completar o Voidstone Atlas.",
+      "A nova base de armaduras e armas tierizadas no 3.30 facilita encontrar machados com alto dano físico durante a campanha."
+    ],
+    "tier_starter": "S+"
+  },
+  {
+    "rank": 7,
+    "name": "Elemental Hit of the Spectrum / Lightning Arrow",
+    "ascendancy": "Deadeye",
+    "primary_class": "Ranger",
+    "skill": "Ele Hit of the Spectrum / LA",
+    "archetype": "Bow / Tri-Elemental Clear",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: Escolha número 1 absoluta para jogadores de arco e speed-mapping em todas as 7 ligas do intervalo.",
+    "status_330": "NEUTRAL_CHALLENGING",
+    "status_label": "Intacto (Crafting Mais Caro)",
+    "status_color": "#3b82f6",
+    "badge": "Clear Rápido",
+    "summary": "O clear de arco continua o mais rápido do jogo com projéteis adicionais e Tailwind da Deadeye, porém o arco de endgame ficou mais difícil de confeccionar.",
+    "mechanics_details": [
+      "Nenhum nerf na gema de Elemental Hit of the Spectrum.",
+      "O nerf no Annulment com 'Cannot roll Attack Modifiers' encarece muito a etapa de remover afixos indesejados em arcos de triplo dano elemental com velocidade de ataque e crítico.",
+      "Sobrevivência exige respeito às novas mecânicas de Fates dos chefes de mapa, que batem mais pesado."
+    ],
+    "tier_starter": "A"
+  },
+  {
+    "rank": 8,
+    "name": "Static Strike Auto-Striker",
+    "ascendancy": "Slayer",
+    "primary_class": "Duelist",
+    "skill": "Static Strike + Shockwave",
+    "archetype": "Melee / Auto-Target Lightning Beams",
+    "leagues_presence": [
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.26 a 3.29: Popularizada pela comunidade de speedrunning e farming de mapas com feixes de choque automáticos.",
+    "status_330": "TOP_BENCHMARK",
+    "status_label": "Menor Tempo no Benchmark (3:32h)",
+    "status_color": "#10b981",
+    "badge": "Fastest Run 3.30",
+    "summary": "Protagonista do melhor tempo absoluto do documento pré-3.30 (Moritz269 com 3h32m). Um clique ativa feixes automáticos enquanto corre.",
+    "mechanics_details": [
+      "Você acerta uma vez e o personagem emite feixes devastadores por 4-6 segundos enquanto você simplesmente caminha e usa Leap Slam.",
+      "Perfeita para a mecânica de Covens of Umbra: alta mobilidade para esquivar dos rituais enquanto os raios limpam os monstros da Coven ao redor.",
+      "Totalmente intocada por nerfs."
+    ],
+    "tier_starter": "S"
+  },
+  {
+    "rank": 9,
+    "name": "BAMA (Blink/Mirror Arrow of Clones)",
+    "ascendancy": "Necromancer",
+    "primary_class": "Witch",
+    "skill": "Blink Arrow of Bombarding Clones",
+    "archetype": "Minion / Bow Clones",
+    "leagues_presence": [
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.24 a 3.29: Revelação espetacular de dano em Necropolis e esteve entre as 3 builds mais fortes de minions em todas as ligas recentes.",
+    "status_330": "NERFED_INDIRECT",
+    "status_label": "Ajuste em Minions & Golems",
+    "status_color": "#d97706",
+    "badge": "Stacking Ajustado",
+    "summary": "Ajustes nos passivos de minion/golem stacking reduzem ligeiramente o teto extremo, mas o dano de clones continua viável para farm de bosses.",
+    "mechanics_details": [
+      "Pequenos nerfs em passivos de acúmulo de bônus de minions anunciados nas notas do 3.30.",
+      "Ainda possui scaling impressionante através de arco com quiver de dano elemental.",
+      "O novo sistema de Soul Cores introduz opções interessantes de imbuir gemas com propriedades corrompidas."
+    ],
+    "tier_starter": "A-"
+  },
+  {
+    "rank": 10,
+    "name": "Poison Holy Relic of Conviction",
+    "ascendancy": "Necromancer",
+    "primary_class": "Witch",
+    "skill": "Holy Relic of Conviction + Lancing Steel",
+    "archetype": "Minion Trigger / Chaos Poison DoT",
+    "leagues_presence": [
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.24 a 3.29: Sensação contínua de conforto, vida por acerto e DPS passivo em mapas T17 e chefes Uber.",
+    "status_330": "NEUTRAL_SOLID",
+    "status_label": "Intacta e Confortável",
+    "status_color": "#10b981",
+    "badge": "Poison Cap Fácil",
+    "summary": "Dispara ondas de dano físico e caos a cada projétil de Lancing Steel. Sobrevivência com Life on Hit continua excelente.",
+    "mechanics_details": [
+      "Não foi tocada nas gemas do 3.30.",
+      "Geoffri's Crest continua sendo um item acessível logo no início da liga.",
+      "Escala veneno até o teto de 35 milhões de DPS com Darkness Enthroned e joias de abismo."
+    ],
+    "tier_starter": "A+"
+  },
+  {
+    "rank": 11,
+    "name": "Ethereal Knives (EK) Miner / Ignite",
+    "ascendancy": "Elementalist",
+    "primary_class": "Witch",
+    "skill": "Ethereal Knives",
+    "archetype": "Spell Physical/Cold / Mines",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: O clássico de projéteis em círculo que agora recebeu o maior buff da sua história no patch 3.30.",
+    "status_330": "BUFFED_DIRECT",
+    "status_label": "BUFF DIRETO HISTÓRICO!",
+    "status_color": "#10b981",
+    "badge": "Buff Massivo",
+    "summary": "Recebeu os maiores buffs numéricos diretos da história da skill no patch 3.30.0!",
+    "mechanics_details": [
+      "Dispara 10-15 Projéteis (antes 10-13).",
+      "Chance de Crítico Base subiu para 10% (antes era apenas 6% - aumento de +66% no crit base!).",
+      "Eficácia de Dano Adicionado subiu para 250% no nível 20 (antes 220%).",
+      "Dano Físico Base no nível 20 subiu para 1104-1656 (antes 949-1423).",
+      "Qualidade agora concede 0-20% mais velocidade de projétil (anteriormente adicionava projéteis)."
+    ],
+    "tier_starter": "S+"
+  },
+  {
+    "rank": 12,
+    "name": "Lightning Tendrils Inquisitor / Elementalist",
+    "ascendancy": "Elementalist",
+    "primary_class": "Witch",
+    "skill": "Lightning Tendrils",
+    "archetype": "Channeled Lightning Spell / Crit",
+    "leagues_presence": [
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.26 a 3.29: Cresceu gradualmente no cenário de feitiços de choque e agora foi catapultada para o Tier S no 3.30.",
+    "status_330": "BUFFED_DIRECT",
+    "status_label": "SUPER BUFF DIRETO 3.30",
+    "status_color": "#10b981",
+    "badge": "Revolução Elétrica",
+    "summary": "Buff massivo em raio, velocidade de cast e mais de 45% de aumento de dano base no patch 3.30.",
+    "mechanics_details": [
+      "Raio base aumentado para 2.6 a 3.6 metros (antes 2.4 a 3.1).",
+      "Tempo de conjuração reduzido para 0.20s (antes 0.23s) - canalização hiper veloz.",
+      "Eficácia de dano adicionado disparou de 130% para 190%.",
+      "Dano elétrico base no nível 20 subiu de 75-1420 para incríveis 105-1986!",
+      "Testado por Tuadh com chegada a mapas em 3:34h e Voidstones em 5:33h."
+    ],
+    "tier_starter": "S"
+  },
+  {
+    "rank": 13,
+    "name": "Crackling Lance Elementalist",
+    "ascendancy": "Elementalist",
+    "primary_class": "Witch",
+    "skill": "Crackling Lance",
+    "archetype": "Intensify Lightning Beam Spell",
+    "leagues_presence": [
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.25 a 3.29: Feixe de alta precisão utilizado por especialistas em matar chefes em linha reta.",
+    "status_330": "BUFFED_DIRECT",
+    "status_label": "Buff Direto Significativo",
+    "status_color": "#10b981",
+    "badge": "Feixe Rápido",
+    "summary": "Tempo de cast caiu drasticamente de 0.65s para 0.50s, tornando o feixe muito mais ágil.",
+    "mechanics_details": [
+      "Cast time reduzido em 23% (de 0.65s para 0.50s).",
+      "Eficácia de dano adicionado aumentada para 190% (antes 165%).",
+      "Dano no nível 20 aumentado para 526-1578 (antes 458-1375).",
+      "Facilidade enorme de acumular Intensify para vaporizar chefes da nova liga."
+    ],
+    "tier_starter": "A+"
+  },
+  {
+    "rank": 14,
+    "name": "Power Siphon Mines",
+    "ascendancy": "Trickster",
+    "primary_class": "Shadow",
+    "skill": "Power Siphon + Locus Mine",
+    "archetype": "Wand Miner / Crit Power Stacker",
+    "leagues_presence": [
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.24 a 3.29: Meta imbatível de Trickster para jogadores que buscam CI, evasão absurda e auto-targeting de projéteis.",
+    "status_330": "NEUTRAL_VIABLE",
+    "status_label": "Intacta e Viável",
+    "status_color": "#3b82f6",
+    "badge": "Locus Mines",
+    "summary": "Estilo de jogo de jogar minas longe do personagem mantido intacto. Projéteis teleguiados continuam fortes.",
+    "mechanics_details": [
+      "Auto-targeting e ganho de Power Charges inatos da skill permanecem inalterados.",
+      "Excelente controle de distância para evitar perigos nos rituais de Coven.",
+      "Varinhas com mods de dano elétrico por Intelligence continuam no meta."
+    ],
+    "tier_starter": "A"
+  },
+  {
+    "rank": 15,
+    "name": "Kinetic Fusillade Deadeye",
+    "ascendancy": "Deadeye",
+    "primary_class": "Ranger",
+    "skill": "Kinetic Fusillade",
+    "archetype": "Wand Attack / Barrage Variant",
+    "leagues_presence": [
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.26 a 3.29: Adotada amplamente por jogadores de varinha em busca de rajadas concentradas contra chefes.",
+    "status_330": "NERFED_DIRECT",
+    "status_label": "Rebalanceada / Nerf de Velocidade",
+    "status_color": "#ef4444",
+    "badge": "Velocidade Reduzida",
+    "summary": "Velocidade de ataque cortada de 200% da base para 125% e duração encurtada para 0.5s.",
+    "mechanics_details": [
+      "Velocidade de ataque base agora é 125% (era 200%).",
+      "Duração base reduzida de 0.7s para 0.5s.",
+      "Custo de mana aumentado em todos os níveis (6-10 de mana).",
+      "Ainda viável em builds de investimento extremo com Deadeye, mas requer muito mais attack speed no gear."
+    ],
+    "tier_starter": "B"
+  },
+  {
+    "rank": 16,
+    "name": "Corrupting Fever / Exsanguinate Gladiator",
+    "ascendancy": "Gladiator",
+    "primary_class": "Duelist",
+    "skill": "Corrupting Fever + Exsanguinate / Reap",
+    "archetype": "Physical Damage over Time / Kinetic Blast Clear",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: A lenda do speed-farming de mapas com explosões de sangue em todas as 7 ligas.",
+    "status_330": "BUFFED_EARLY",
+    "status_label": "Leve Buff pela Nova Economia",
+    "status_color": "#10b981",
+    "badge": "Speed-Mapper",
+    "summary": "Testado por Stockfish com tempo de 5:18h até Eater/Exarch. Limpeza de mapas de nível 1 a 16 quase instantânea.",
+    "mechanics_details": [
+      "Transmissão de Exsanguinate garante limpar dois pacotes de monstros por cast.",
+      "Com os novos Threads of Creation, você pode focar o mapa em Expedição ou Delirium garantindo densidade máxima para Corrupting Blood acumular 10 stacks instantâneos."
+    ],
+    "tier_starter": "A+"
+  },
+  {
+    "rank": 17,
+    "name": "Bane / Soulrend Occultist",
+    "ascendancy": "Occultist",
+    "primary_class": "Witch",
+    "skill": "Bane & Soulrend",
+    "archetype": "Chaos DoT / Profane Bloom Explosions",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: Escolha perene dos adeptos do modo SSF pela facilidade de amaldiçoar e explodir telas inteiras.",
+    "status_330": "NEUTRAL_RELIABLE",
+    "status_label": "Consistente e Estável",
+    "status_color": "#3b82f6",
+    "badge": "Chaos Explosions",
+    "summary": "Excelente para quem não quer depender de nenhum item raro. Bane amaldiçoa e mata ao mesmo tempo.",
+    "mechanics_details": [
+      "Curse effect e explosões de dano de caos da Occultist aceleram os atos e mapas amarelos.",
+      "Tempo de mapas de 3:33h demonstrado nos benchmarks de pré-liga.",
+      "Ideal para jogadores casuais que querem progredir sem morrer para mecânicas de boss difíceis."
+    ],
+    "tier_starter": "A"
+  },
+  {
+    "rank": 18,
+    "name": "Flicker Strike Slayer",
+    "ascendancy": "Slayer",
+    "primary_class": "Duelist",
+    "skill": "Flicker Strike",
+    "archetype": "High Speed Frenzy Teleport Strike",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: A build mais veloz e viciante de combate corpo a corpo em toda a história do PoE.",
+    "status_330": "NEW_WEAPON_SYNERGY",
+    "status_label": "Nova Sinergia com 'The Sword of Ages'",
+    "status_color": "#8b5cf6",
+    "badge": "Novo Unique 3.30",
+    "summary": "A nova espada única 'The Sword of Ages' ativa Temporal Mirage ao usar ataques de movimento, abrindo combinações absurdas.",
+    "mechanics_details": [
+      "NOVA ARMA: 'The Sword of Ages' (Exquisite Blade) concede +50% Global Crit Multi e dispara Temporal Mirage nível 20 ao usar habilidades de ataque de movimento.",
+      "Flicker Strike conta como ataque contínuo que se beneficia do teleporte, criando sombras temporais enquanto fatia grupos inteiros.",
+      "Ralakesh perde 1 carga máxima, mas o Slayer ainda acumula 9+ Frenzy Charges naturalmente na árvore e anéis."
+    ],
+    "tier_starter": "B+"
+  },
+  {
+    "rank": 19,
+    "name": "Unarmed Claw Stalker (Novo Arquétipo)",
+    "ascendancy": "Pathfinder",
+    "primary_class": "Ranger",
+    "skill": "Frost Blades / Lightning Strike / Cobra Lash",
+    "archetype": "Unarmed / Claw Hybrid (NOVO 3.30)",
+    "leagues_presence": [
+      "3.30"
+    ],
+    "leagues_usage_detail": "Novo no 3.30: Habilitado exclusivamente pelos novos itens únicos da expansão Covens of Umbra.",
+    "status_330": "NEW_ARCHETYPE",
+    "status_label": "NOVO ARQUÉTIPO (Hide of the Vendigo)",
+    "status_color": "#ec4899",
+    "badge": "Inovação 3.30",
+    "summary": "A nova armadura única 'Hide of the Vendigo' permite atacar com garras com a mão principal vazia!",
+    "mechanics_details": [
+      "NOVA ARMADURA: 'Hide of the Vendigo' (Exquisite Leather): concede 'Can Attack as though using a Claw while main hand is empty'.",
+      "Concede 194-301 de Dano de Gelo Adicionado para Ataques Desarmados, +25% de Spell Suppression e quase 2300 de Evasion Rating!",
+      "Permite equipar um Escudo na mão secundária enquanto se beneficia de toda a roda de passivos de Garras (Life on Hit de garras, Elusive, Crítico) sem carregar uma arma!"
+    ],
+    "tier_starter": "A"
+  },
+  {
+    "rank": 20,
+    "name": "Pathfinder Concoction / Toxic Rain",
+    "ascendancy": "Pathfinder",
+    "primary_class": "Ranger",
+    "skill": "Poisonous Concoction / Toxic Rain",
+    "archetype": "Flask Poison / Chaos Bow",
+    "leagues_presence": [
+      "3.23",
+      "3.24",
+      "3.25",
+      "3.26",
+      "3.27",
+      "3.28",
+      "3.29"
+    ],
+    "leagues_usage_detail": "Ligas 3.23 a 3.29: O starter imortal de frascos que sustentou gerações de exilados em ligas de início de economia.",
+    "status_330": "NERFED_SUSTAIN",
+    "status_label": "Nerf no Master Surgeon",
+    "status_color": "#ef4444",
+    "badge": "Sustain Alterado",
+    "summary": "Master Surgeon agora possui '50% less Life Flask Recovery Rate' em vez do antigo multiplicador de recuperação total.",
+    "mechanics_details": [
+      "A recuperação contínua e instantânea de vida através de frascos agora regenera a metade da taxa por segundo.",
+      "Dano de veneno e geração de cargas de frasco permanecem inalterados.",
+      "Exige investimento maior em velocidade de recuperação de frascos no cinto e na árvore para atingir a antiga imortalidade contra dano de DoT."
+    ],
+    "tier_starter": "B+"
+  }
+]

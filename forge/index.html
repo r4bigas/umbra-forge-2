@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Umbra Forge 2 — Planejador de Builds</title>
+  <meta name="description" content="Planejador de builds de Path of Exile 1 com a árvore passiva real do Path of Building, importação de códigos PoB e o meta da liga 3.30.">
+  <meta name="theme-color" content="#0b0a09">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="forge.css">
+  <link rel="preload" href="../assets/tree/tree.json" as="fetch" crossorigin>
+</head>
+<body data-view="tree">
+  <a class="skip" href="#main">Pular para o conteúdo</a>
+
+  <header class="bar">
+    <button type="button" class="icon-btn side-toggle" data-action="toggle-side" aria-label="Painel do personagem" data-icon="panel"></button>
+    <a class="brand" href="./" aria-label="Umbra Forge — início">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8v16M9.5 12 16 16l6.5-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/></svg>
+      <span>Umbra<em>Forge</em></span>
+    </a>
+    <nav class="tabs" aria-label="Seções">
+      <button type="button" data-goto="tree" aria-current="page" data-icon="tree" data-size="16">Árvore</button>
+      <button type="button" class="web-only" data-goto="build" aria-current="false" data-icon="import" data-size="16">Build</button>
+      <button type="button" class="engine-only" data-goto="skills" aria-current="false" data-icon="gem" data-size="16">Skills</button>
+      <button type="button" class="engine-only" data-goto="items" aria-current="false" data-icon="shield" data-size="16">Itens</button>
+      <button type="button" class="engine-only" data-goto="calcs" aria-current="false" data-icon="calc" data-size="16">Cálculos</button>
+      <button type="button" class="engine-only" data-goto="config" aria-current="false" data-icon="sliders" data-size="16">Config</button>
+      <button type="button" class="engine-only" data-goto="notes" aria-current="false" data-icon="note" data-size="16">Notas</button>
+      <button type="button" class="engine-only" data-goto="import" aria-current="false" data-icon="import" data-size="16">Conta</button>
+      <button type="button" class="engine-only" data-goto="party" aria-current="false" data-icon="users" data-size="16">Party</button>
+      <button type="button" class="engine-only" data-goto="compare" aria-current="false" data-icon="compare" data-size="16">Comparar</button>
+      <button type="button" class="engine-only" data-goto="maps" aria-current="false" data-icon="fit" data-size="16">Mapas</button>
+      <button type="button" data-goto="atlas" aria-current="false" data-icon="fit" data-size="16">Atlas</button>
+      <button type="button" data-goto="meta" aria-current="false" data-icon="crown" data-size="16">Liga 3.30</button>
+    </nav>
+    <div class="bar-actions">
+      <button type="button" class="icon-btn" id="undo" data-action="undo" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-icon="undo" disabled></button>
+      <button type="button" class="icon-btn" id="redo" data-action="redo" aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)" data-icon="redo" disabled></button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="btn ghost engine-only" data-action="new-build" data-icon="plus" data-size="16">Nova</button>
+      <button type="button" class="btn ghost engine-only" data-action="open-build" data-icon="folder" data-size="16">Abrir</button>
+      <button type="button" class="btn ghost engine-only" data-action="save-build" data-icon="save" data-size="16">Salvar</button>
+      <button type="button" class="btn ghost engine-only" data-action="pob-options" data-icon="sliders" data-size="16" title="Opções do Path of Building">Opções</button>
+      <button type="button" class="btn ghost hide-sm web-only" data-action="share" data-icon="link" data-size="16">Link</button>
+      <button type="button" class="btn ghost hide-sm" data-action="export" data-icon="copy" data-size="16">Exportar</button>
+      <button type="button" class="btn primary" data-action="import" data-icon="import" data-size="16">Importar PoB</button>
+    </div>
+  </header>
+
+  <div class="stage">
+    <aside class="side" id="side" aria-label="Personagem">
+      <section class="char">
+        <div class="char-head">
+          <div>
+            <h1 id="char-title">—</h1>
+            <p id="build-name" class="build-name engine-only"></p>
+            <p id="char-sub" class="muted">—</p>
+          </div>
+          <span class="badge" id="tree-version">Árvore</span>
+        </div>
+        <h2 class="label">Classe</h2>
+        <div id="class-grid" class="class-grid"></div>
+        <h2 class="label">Ascendância</h2>
+        <div id="asc-grid" class="asc-grid"></div>
+        <label class="level"><span class="label">Nível</span>
+          <input id="level" type="range" min="1" max="100" value="90" aria-describedby="level-out">
+          <output id="level-out" class="num">90</output>
+        </label>
+      </section>
+
+      <section id="points" class="points" aria-label="Pontos"></section>
+      <section id="core" class="core web-only" aria-label="Resumo"></section>
+      <section id="pob-side" class="pob-side engine-only" aria-label="Números do Path of Building"></section>
+
+      <section class="ks">
+        <h2 class="label">Keystones</h2>
+        <div id="keystones" class="chips"></div>
+      </section>
+
+      <section class="stats">
+        <div class="stats-head">
+          <h2 class="label">Bônus da árvore</h2>
+          <input id="stat-filter" type="search" placeholder="Filtrar" aria-label="Filtrar bônus" autocomplete="off">
+        </div>
+        <div id="stat-list" class="stat-list"></div>
+        <button type="button" class="btn danger-ghost sm" data-action="reset" data-icon="reset" data-size="14">Limpar árvore</button>
+      </section>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <section class="view" id="view-tree" aria-label="Árvore passiva">
+        <canvas id="tree" aria-label="Árvore passiva interativa. Use a busca para encontrar nós; clique para alocar o caminho." role="img"></canvas>
+        <div id="boot" class="boot" role="status"><span class="spinner" aria-hidden="true"></span>Forjando a árvore…</div>
+
+        <div class="search" role="search">
+          <span data-icon="search" data-size="16" aria-hidden="true"></span>
+          <input id="search" type="search" placeholder="Buscar nós e stats  ( / )" aria-label="Buscar nós da árvore" autocomplete="off" spellcheck="false">
+          <output id="search-count" class="num" aria-live="polite"></output>
+          <span id="search-nav" class="search-nav" hidden>
+            <button type="button" class="icon-btn sm" data-action="search-prev" aria-label="Resultado anterior" data-icon="up" data-size="16"></button>
+            <button type="button" class="icon-btn sm" data-action="search-next" aria-label="Próximo resultado" data-icon="down" data-size="16"></button>
+          </span>
+        </div>
+
+        <div class="dock" role="toolbar" aria-label="Navegação da árvore">
+          <button type="button" class="icon-btn" data-action="zoom-in" aria-label="Aproximar (+)" title="Aproximar (+)" data-icon="plus"></button>
+          <button type="button" class="icon-btn" data-action="zoom-out" aria-label="Afastar (−)" title="Afastar (−)" data-icon="minus"></button>
+          <button type="button" class="icon-btn" data-action="fit" aria-label="Ver árvore inteira (0)" title="Ver árvore inteira (0)" data-icon="fit"></button>
+          <span class="sep" aria-hidden="true"></span>
+          <button type="button" class="icon-btn" data-action="go-class" aria-label="Ir para a classe (C)" title="Ir para a classe (C)" data-icon="home"></button>
+          <button type="button" class="icon-btn" id="go-asc" data-action="go-asc" aria-label="Ir para a ascendância (A)" title="Ir para a ascendância (A)" data-icon="crown"></button>
+          <span class="sep engine-only" aria-hidden="true"></span>
+          <button type="button" class="icon-btn engine-only" data-action="timeless" aria-label="Buscar Timeless Jewel" title="Buscar Timeless Jewel (busca do PoB)" data-icon="gem"></button>
+          <button type="button" class="icon-btn engine-only" id="power-toggle" aria-pressed="false" aria-controls="power-panel" aria-label="Poder dos nós" title="Poder dos nós (heat map do PoB)" data-icon="calc"></button>
+        </div>
+
+        <aside id="power-panel" class="power-panel engine-only" aria-label="Poder dos nós" hidden></aside>
+        <div id="tree-convert" class="tree-convert engine-only" role="status" hidden></div>
+        <canvas id="minimap" class="minimap" aria-label="Minimapa: clique para navegar"></canvas>
+        <div id="tip" class="tip" role="tooltip" hidden></div>
+        <div id="mastery" class="mastery-pop" hidden></div>
+      </section>
+      <section class="view" id="view-build" aria-label="Build importado" hidden></section>
+      <section class="view ev" id="view-skills" aria-label="Skills" hidden></section>
+      <section class="view ev" id="view-items" aria-label="Itens" hidden></section>
+      <section class="view ev" id="view-calcs" aria-label="Cálculos" hidden></section>
+      <section class="view ev" id="view-config" aria-label="Configuração" hidden></section>
+      <section class="view ev" id="view-notes" aria-label="Notas" hidden></section>
+      <section class="view ev" id="view-import" aria-label="Importar personagem" hidden></section>
+      <section class="view ev" id="view-party" aria-label="Party" hidden></section>
+      <section class="view ev" id="view-compare" aria-label="Comparar builds" hidden></section>
+      <section class="view" id="view-meta" aria-label="Liga 3.30" hidden></section>
+      <section class="view ev" id="view-maps" aria-label="Mapas" hidden></section>
+      <section class="view" id="view-atlas" aria-label="Árvore do Atlas" hidden></section>
+    </main>
+  </div>
+
+  <dialog id="import-dialog" class="dialog" aria-labelledby="import-title">
+    <form id="import-form" method="dialog">
+      <h2 id="import-title">Importar build do Path of Building</h2>
+      <p class="muted">No PoB: <b>Import/Export Build → Generate → Copy</b>. Cole o código abaixo. A árvore, as gemas, os itens e os números calculados pelo PoB vêm junto.</p>
+      <label for="import-code" class="label">Código do build</label>
+      <textarea id="import-code" rows="6" spellcheck="false" placeholder="eNrtfWl34ji26..." aria-describedby="import-error"></textarea>
+      <p id="import-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="import-cancel">Cancelar</button>
+        <button type="submit" class="btn primary" id="import-go">Importar build</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="builds-dialog" class="dialog" aria-labelledby="builds-title">
+    <h2 id="builds-title">Abrir build</h2>
+    <p class="muted">Pasta compartilhada com o Path of Building: <code class="builds-dir"></code></p>
+    <div class="bl-bar"></div>
+    <ul class="builds-list"></ul>
+    <div class="dialog-actions"><button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Fechar</button></div>
+  </dialog>
+
+  <dialog id="save-dialog" class="dialog" aria-labelledby="save-title">
+    <form method="dialog" id="save-form">
+      <h2 id="save-title">Salvar build</h2>
+      <label for="save-name" class="label">Nome</label>
+      <input id="save-name" required maxlength="80" autocomplete="off">
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancelar</button>
+        <button type="submit" class="btn primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="name-dialog" class="dialog" aria-labelledby="name-title">
+    <form method="dialog" id="name-form">
+      <h2 id="name-title">Nome</h2>
+      <label for="name-input" class="label">Nome</label>
+      <input id="name-input" required maxlength="100" autocomplete="off">
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancelar</button>
+        <button type="submit" class="btn primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
