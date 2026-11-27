@@ -16,7 +16,8 @@ const STORE = 'umbra-forge:v1';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const CLASS_PT = { Scion: 'Scion', Marauder: 'Marauder', Ranger: 'Ranger', Witch: 'Witch', Duelist: 'Duelist', Templar: 'Templar', Shadow: 'Shadow' };
-const CLASS_ATTR = ['all', 'str', 'dex', 'int', 'str dex', 'str int', 'dex int'];
+// a class's attributes: the ones its base exceeds the lowest base in ('all' when equal)
+const classAttr = (c) => { const b = { str: c.base_str, dex: c.base_dex, int: c.base_int }, lo = Math.min(...Object.values(b)); return Object.keys(b).filter((k) => b[k] > lo).join(' ') || 'all'; };
 const TYPE_LABEL = { normal: 'Passiva', notable: 'Notável', keystone: 'Keystone', mastery: 'Maestria', socket: 'Encaixe de Joia', ascStart: 'Ascendância', classStart: 'Início de classe' };
 
 let tree, renderer, gamedata = { gems: {}, displayStats: [] };
@@ -92,7 +93,7 @@ function syncTree() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
     try {
-      await engine.call('set_tree', { classId: state.classIndex, ascendClassId: state.ascIndex, nodes: [...state.alloc, ...(ui.extra || [])], mastery: Object.fromEntries(state.mastery) }, 'tree');
+      await engine.call('set_tree', { classId: tree.classId(state.classIndex), ascendClassId: state.ascIndex, nodes: [...state.alloc, ...(ui.extra || [])], mastery: Object.fromEntries(state.mastery) }, 'tree');
       refreshEngine('tree');
     } catch (e) { toast('PoB: ' + e, false, true); }
   }, 60);
@@ -102,8 +103,8 @@ function syncTree() {
 async function pullTree() {
   const t = await engine.call('tree_state');
   ui.pulling = true;
-  state.classIndex = t.classId; state.ascIndex = t.ascendClassId;
-  state.ascId = tree.ascendancyId(t.classId, t.ascendClassId);
+  state.classIndex = tree.classIndexOf(t.classId); state.ascIndex = t.ascendClassId;
+  state.ascId = tree.ascendancyId(state.classIndex, t.ascendClassId);
   state.alloc = new Set(t.alloc.filter((id) => tree.nodes.has(id) && tree.nodes.get(id).type !== 'classStart'));
   ui.extra = [...t.extra, ...t.alloc.filter((id) => !tree.nodes.has(id))]; // cluster-jewel nodes live only in PoB
   state.mastery = new Map(Object.entries(t.mastery));
@@ -522,8 +523,8 @@ function stepSearch(dir) {
 function renderCharacter() {
   const cls = tree.classes[state.classIndex];
   $('#class-grid').innerHTML = tree.classes.map((c, i) => `
-    <button type="button" class="class-btn a-${CLASS_ATTR[i].replace(' ', '-')}" aria-pressed="${i === state.classIndex}" data-class="${i}">
-      <span class="attr-dots" aria-hidden="true">${CLASS_ATTR[i].split(' ').map((a) => `<i class="d-${a}"></i>`).join('')}</span>${esc(CLASS_PT[c.name] || c.name)}
+    <button type="button" class="class-btn a-${classAttr(c).replace(' ', '-')}" aria-pressed="${i === state.classIndex}" data-class="${i}">
+      <span class="attr-dots" aria-hidden="true">${classAttr(c).split(' ').map((a) => `<i class="d-${a}"></i>`).join('')}</span>${esc(CLASS_PT[c.name] || c.name)}
     </button>`).join('');
   const asc = tree.ascendancyList(state.classIndex);
   $('#asc-grid').innerHTML = asc.map((a, i) => `
@@ -539,8 +540,7 @@ function renderCharacter() {
 }
 
 function ascArtStyle(id, size) {
-  const sh = tree.sprites.ascendancy;
-  const c = sh.coords['Classes' + id];
+  const { sheet: sh, c } = tree.poe2 ? tree.asset('Classes' + id) || {} : { sheet: tree.sprites.ascendancy, c: tree.sprites.ascendancy.coords['Classes' + id] };
   if (!c) return '';
   const k = size / c[2];
   return `background-image:url(../assets/tree/${sh.file});background-size:${sh.w * k}px ${sh.h * k}px;background-position:${-c[0] * k}px ${-c[1] * k}px`;
@@ -607,6 +607,7 @@ async function doImport(ev) {
   try {
     const xml = await decodeCode(code);
     const b = parseBuild(xml);
+    b.classIndex = tree.classIndexOf(b.classIndex); // the build stores PoB2's classId
     if (b.classIndex < 0 || b.classIndex >= tree.classes.length) throw new Error('Classe desconhecida no build.');
     ui.imported = b;
     commit(() => {
@@ -868,6 +869,7 @@ async function boot() {
   const hash = location.hash.match(/#b=([\w-]+)/);
   try { if (hash) { restore(unpackShare(hash[1])); restored = true; } } catch { /* bad link, fall back */ }
   if (!restored) { try { const s = localStorage.getItem(STORE); if (s) restore(s); } catch { /* ignore */ } }
+  if (!tree.classes[state.classIndex]) { state.classIndex = 0; state.ascIndex = 0; } // saved state from another tree
   state.ascId = tree.ascendancyId(state.classIndex, state.ascIndex);
   renderer.resize();
   const start = tree.classStart.get(state.classIndex);

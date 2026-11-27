@@ -139,7 +139,7 @@ export function serializeBuild(base, state, tree) {
   const specs = treeEl.querySelectorAll('Spec');
   const spec = specs[Number(treeEl.getAttribute('activeSpec') || 1) - 1] || specs[0];
   spec.setAttribute('treeVersion', tree.version.replace('.', '_'));
-  spec.setAttribute('classId', String(state.classIndex));
+  spec.setAttribute('classId', String(tree.classId(state.classIndex)));
   spec.setAttribute('ascendClassId', String(state.ascIndex));
   // Cluster-jewel nodes (ids >= 65536) live outside the base tree; keep them so the export round-trips.
   const extra = base && base.classIndex === state.classIndex ? base.nodes.filter((id) => !tree.nodes.has(id)) : [];

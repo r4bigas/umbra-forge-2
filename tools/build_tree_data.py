@@ -1,78 +1,58 @@
 # -*- coding: utf-8 -*-
-"""Convert Path of Building's TreeData (tree.lua + sprites.lua) into a compact
-JSON bundle for the Umbra Forge web planner, and copy the sprite sheets.
+"""Convert Path of Building 2's TreeData (tree.lua + *.dds.zst sprite arrays) into the JSON + WebP bundle
+the Umbra Forge 2 web planner reads (assets/tree/).
 
-Usage: python tools/build_tree_data.py [version]   (default 3_29)
-       python tools/build_tree_data.py 3_30 --ggg path/to/data.json
-The --ggg form takes GGG's official export (github.com/grindinggear/skilltree-export) for a tree PoB
-does not ship yet: it writes PoB-format tree.lua/sprites.lua into app/engine/treedata/<version>/ (the
-headless engine serves them as TreeData/<version>/) and downloads the sprite sheets from that repo.
-       python tools/build_tree_data.py 3_30 --atlas path/to/data.json
-The --atlas form converts GGG's Atlas tree export (github.com/grindinggear/atlastree-export) into
-assets/atlas/atlas.json + sprite sheets for the web-only Atlas planner (PoB has no Atlas tree).
+Usage: python -I tools/build_tree_data.py --poe2 0_5
+
+Source: %APPDATA%/Path of Building Community (PoE2)/TreeData/<ver>/ (POB_DIR overrides the PoB2 folder).
+A file under app/engine/overrides/TreeData/<ver>/ wins over the install's (patch day: drop PoB2's dev-branch
+TreeData there; the engine itself only reads overrides while overrides/VERSION is newer than the install).
+Only files are read from the PoB2 folder; no code from it is run.
+
+Sprites: every .dds.zst is a DX10 texture array (BC1, BC7 or RGBA8). Each array becomes one WebP sheet with its
+layers on a grid, or one WebP per layer when the grid would be too large. tree.json "sprites" maps sheet ->
+{file, w, h, zoom, coords: {assetName: [x, y, w, h]}}; zoom is output pixels per tree unit (PoB2 draws an asset
+at 2 tree units per source pixel unless the node type gives a size), so downscaled arrays carry a smaller zoom.
+Needs: python -m pip install zstandard pillow texture2ddecoder
 """
 import json
+import math
 import os
 import re
 import shutil
+import struct
 import sys
 
-POB = os.path.join(os.environ.get("APPDATA", ""), "Path of Building Community", "TreeData")
-VERSION = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else "3_29"
-ATLAS = sys.argv[sys.argv.index('--atlas') + 1] if '--atlas' in sys.argv else None
-GGG = ATLAS or (sys.argv[sys.argv.index('--ggg') + 1] if '--ggg' in sys.argv else None)
-GGG_ASSETS = "https://raw.githubusercontent.com/grindinggear/%s/master/assets/" % ('atlastree-export' if ATLAS else 'skilltree-export')
-SRC = os.path.join(POB, VERSION)
-OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "atlas" if ATLAS else "tree")
-ENGINE_TREE = os.path.join(os.path.dirname(__file__), "..", "app", "engine", "treedata", VERSION)
+import texture2ddecoder
+import zstandard
+from PIL import Image
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+POB = os.environ.get('POB_DIR') or os.path.join(os.environ.get('APPDATA', ''), 'Path of Building Community (PoE2)')
+if '--poe2' not in sys.argv or sys.argv.index('--poe2') + 1 >= len(sys.argv):
+    sys.exit('usage: python -I tools/build_tree_data.py --poe2 <tree version, e.g. 0_5>')
+VERSION = sys.argv[sys.argv.index('--poe2') + 1]
+SRC_DIRS = [os.path.join(ROOT, 'app', 'engine', 'overrides', 'TreeData', VERSION), os.path.join(POB, 'TreeData', VERSION)]
+OUT = os.path.join(ROOT, 'assets', 'tree')
+
+# Output scale per array (1 = source pixels). PoB2 draws these large art layers far below their source size
+# at its default zoom, so they are downscaled to keep the bundle small. Arrays not listed are skipped:
+# oils (anoint tooltips), legion icons/abyss circle (timeless jewel art, not drawn by the planner).
+SCALE = {
+    'skills': 1, 'skills-disabled': 1, 'group-background': 1, 'jewel-sockets': 1, 'background': 1,
+    'ascendancy-background_1500_1500': 0.5, 'ascendancy-background_4000_4000': 0.25,
+    'mastery-active-effect': 0.5,
+}
+MAX_SHEET = 4096  # larger grids are written one file per layer
 
 
-def to_lua(v, ind=0):
-    """Lua table literal in PoB's TreeData style: object keys made of digits become numeric keys."""
-    pad = '    ' * (ind + 1)
-    if isinstance(v, dict):
-        if not v:
-            return '{}'
-        items = []
-        for k, x in v.items():
-            key = '[%s]' % k if re.fullmatch(r'-?\d+', k) else '[%s]' % json.dumps(k, ensure_ascii=False)
-            items.append('%s%s= %s' % (pad, key, to_lua(x, ind + 1)))
-        return '{\n' + ',\n'.join(items) + '\n' + '    ' * ind + '}'
-    if isinstance(v, list):
-        if not v:
-            return '{}'
-        return '{\n' + ',\n'.join(pad + to_lua(x, ind + 1) for x in v) + '\n' + '    ' * ind + '}'
-    if isinstance(v, bool):
-        return 'true' if v else 'false'
-    if v is None:
-        return 'nil'
-    if isinstance(v, str):
-        return json.dumps(v, ensure_ascii=False)
-    return repr(v)
+def src(name):
+    for d in SRC_DIRS:
+        p = os.path.join(d, name)
+        if os.path.exists(p):
+            return p
+    return None
 
-
-def from_ggg(path):
-    """Split GGG's export the way PoB ships it: tree.lua without sprite data, sprites.lua at zoom 0.3835."""
-    with open(path, encoding='utf-8') as f:
-        data = json.load(f)
-    sprites = {'extraImages': data.pop('extraImages', {}),
-               'sprites': {k: z.get('0.3835') or z['1'] for k, z in data.pop('sprites').items()}}
-    data.pop('imageZoomLevels', None)
-    # 3.30 added rich-text links to stat lines ("[SummonSpectralTiger::20|Summon Spectral Tiger]", "[Onslaught]");
-    # PoB's mod parser and tooltips expect plain text, so keep only the displayed part
-    link = re.compile(r'\[(?:[^\]|]*\|)?([^\]|]+)\]')
-    for node in data['nodes'].values():
-        for key in ('stats', 'reminderText', 'flavourText'):
-            if isinstance(node.get(key), list):
-                node[key] = [link.sub(r'\1', s) for s in node[key]]
-        for eff in node.get('masteryEffects', []) + node.get('variantEffects', []):
-            eff['stats'] = [link.sub(r'\1', s) for s in eff.get('stats', [])]
-    for name, obj in () if ATLAS else (('tree.lua', data), ('sprites.lua', sprites)):
-        os.makedirs(ENGINE_TREE, exist_ok=True)
-        with open(os.path.join(ENGINE_TREE, name), 'w', encoding='utf-8', newline='\n') as f:
-            f.write('return ' + to_lua(obj) + '\n')
-    # the Lua round trip is what the engine reads, so the web bundle is built from the same tables
-    return json.loads(json.dumps(data)), sprites
 
 TOKEN = re.compile(r'\s*(?:(\{)|(\})|(,)|(=)|\[\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)\s*\]|("(?:[^"\\]|\\.)*")|(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)|(true|false|nil)|([A-Za-z_]\w*))', re.S)
 
@@ -96,7 +76,7 @@ def parse_lua(text):
     lua_esc = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'f': '\f', 'v': '\v', '\\': '\\', '"': '"', "'": "'", '\n': '\n'}
 
     def lua_str(s):
-        # Lua escapes, not JSON's: \' and decimal \ddd also appear in PoB's tree.lua (2.68+)
+        # Lua escapes, not JSON's: \' and decimal \ddd also appear in PoB's tree.lua
         return re.sub(r'\\(\d{1,3}|.)', lambda m: chr(int(m.group(1))) if m.group(1).isdigit() else lua_esc.get(m.group(1), m.group(1)), s[1:-1], flags=re.S)
 
     def value(m):
@@ -142,79 +122,206 @@ def parse_lua(text):
     return value(tok())
 
 
-def load(name):
-    with open(os.path.join(SRC, name), encoding='utf-8') as f:
-        return parse_lua(f.read())
+def as_list(v):
+    """Lua arrays written with explicit [n]= keys parse as dicts; return them in index order."""
+    if isinstance(v, dict):
+        return [v[k] for k in sorted(v, key=int)]
+    return v or []
+
+
+# ---------------------------------------------------------------- DDS
+DXGI = {71: ('bc1', 8), 72: ('bc1', 8), 98: ('bc7', 16), 99: ('bc7', 16), 28: ('rgba', 4), 29: ('rgba', 4), 87: ('bgra', 4)}
+
+
+def dds_layers(path):
+    """Mip 0 of every array layer of a zstd-compressed DX10 DDS, as RGBA PIL images."""
+    with open(path, 'rb') as f:
+        raw = zstandard.ZstdDecompressor().stream_reader(f).read()
+    magic, _, _, h, w, _, _, mips = struct.unpack_from('<4sIIIIIII', raw, 0)
+    if magic != b'DDS ' or raw[84:88] != b'DX10':
+        raise ValueError('%s: not a DX10 DDS' % path)
+    fmt, _, _, count, _ = struct.unpack_from('<IIIII', raw, 128)
+    if fmt not in DXGI:
+        raise ValueError('%s: unsupported DXGI format %d' % (path, fmt))
+    kind, unit = DXGI[fmt]
+    mips = max(mips, 1)
+
+    def level_size(lw, lh):
+        if kind in ('bc1', 'bc7'):
+            return ((lw + 3) // 4) * ((lh + 3) // 4) * unit
+        return lw * lh * unit
+
+    slice_size = sum(level_size(max(1, w >> i), max(1, h >> i)) for i in range(mips))
+    out = []
+    for i in range(count):
+        off = 148 + i * slice_size
+        data = raw[off:off + level_size(w, h)]
+        if kind == 'bc1':
+            img = Image.frombytes('RGBA', (w, h), texture2ddecoder.decode_bc1(data, w, h), 'raw', 'BGRA')
+        elif kind == 'bc7':
+            img = Image.frombytes('RGBA', (w, h), texture2ddecoder.decode_bc7(data, w, h), 'raw', 'BGRA')
+        else:
+            img = Image.frombytes('RGBA', (w, h), data, 'raw', 'BGRA' if kind == 'bgra' else 'RGBA')
+        out.append(img)
+    return out
+
+
+def dim(img):
+    # PoB2 draws unallocated node icons with LessLuminance(): colour (0.5, 0.5, 0.5); baked here so the
+    # canvas draws them without a per-draw filter. PoB2's skills-disabled arrays are byte copies of skills.
+    r, g, b, a = img.split()
+    half = lambda c: c.point(lambda v: v // 2)
+    return Image.merge('RGBA', (half(r), half(g), half(b), a))
+
+
+def save_webp(img, path, lossless=False):
+    img.save(path, 'WEBP', lossless=lossless, quality=92, alpha_quality=100, method=6)
+
+
+def build_sheets(dds_coords):
+    sprites = {}
+    for fname, names in sorted(dds_coords.items()):
+        stem = fname[:-len('.dds.zst')]
+        scale = next((v for k, v in SCALE.items() if stem == k or stem.startswith(k + '_')), None)
+        if scale is None:
+            continue
+        path = src(fname)
+        if not path:
+            print('missing sheet', fname)
+            continue
+        layers = dds_layers(path)
+        if stem.startswith('skills-disabled'):
+            layers = [dim(l) for l in layers]
+        lw, lh = layers[0].size
+        ow, oh = max(1, round(lw * scale)), max(1, round(lh * scale))
+        if scale != 1:
+            layers = [l.resize((ow, oh), Image.LANCZOS) for l in layers]
+        cols = math.ceil(math.sqrt(len(layers)))
+        rows = math.ceil(len(layers) / cols)
+        zoom = scale / 2  # output px per tree unit (PoB2: 2 tree units per source px)
+        by_layer = {}
+        for name, idx in names.items():
+            by_layer.setdefault(int(idx) - 1, []).append(name)
+        if cols * ow <= MAX_SHEET and rows * oh <= MAX_SHEET:
+            sheet = Image.new('RGBA', (cols * ow, rows * oh))
+            for i, l in enumerate(layers):
+                sheet.paste(l, ((i % cols) * ow, (i // cols) * oh))
+            save_webp(sheet, os.path.join(OUT, stem + '.webp'))
+            sprites[stem] = {'file': stem + '.webp', 'w': sheet.width, 'h': sheet.height, 'zoom': zoom,
+                             'coords': {n: [(i % cols) * ow, (i // cols) * oh, ow, oh] for i, ns in by_layer.items() for n in ns}}
+        else:
+            for i, ns in by_layer.items():
+                key = '%s-%d' % (stem, i + 1)
+                save_webp(layers[i], os.path.join(OUT, key + '.webp'))
+                sprites[key] = {'file': key + '.webp', 'w': ow, 'h': oh, 'zoom': zoom, 'coords': {n: [0, 0, ow, oh] for n in ns}}
+        print('sheet', stem, len(layers), 'layers', '%dx%d' % (ow, oh))
+    return sprites
+
+
+def write_rings(dds_coords):
+    """Jewel radius ring art: PoB2's Assets/Shaded*Ring PNGs plus the timeless jewel circles (legion_564 array)."""
+    rings = os.path.join(OUT, 'rings')
+    os.makedirs(rings, exist_ok=True)
+    for name in ('ShadedInnerRing', 'ShadedInnerRingFlipped', 'ShadedOuterRing', 'ShadedOuterRingFlipped'):
+        p = os.path.join(POB, 'Assets', name + '.png')
+        if os.path.exists(p):
+            save_webp(Image.open(p).convert('RGBA'), os.path.join(rings, name.lower() + '.webp'))
+    for fname, names in dds_coords.items():
+        if fname.startswith('legion_564_564') and src(fname):
+            layers = dds_layers(src(fname))
+            for name, idx in names.items():
+                base = name.rsplit('/', 1)[-1].replace('.dds', '').lower()
+                save_webp(layers[int(idx) - 1], os.path.join(rings, base + '.webp'))
+
+
+# ---------------------------------------------------------------- tree
+KEEP = ('name', 'icon', 'stats', 'reminderText', 'flavourText', 'group', 'orbit', 'orbitIndex', 'isNotable', 'isKeystone',
+        'isJewelSocket', 'ascendancyName', 'isAscendancyStart', 'isMultipleChoice', 'isMultipleChoiceOption', 'isAttribute',
+        'options', 'isSwitchable', 'isFreeAllocate', 'containJewelSocket', 'noRadius', 'connectionArt')
+
+
+def quest_points():
+    """Weapon-set quest points PoB2 adds to the 99 level points (Build.lua: usedMax = 99 + maxWeaponSets)."""
+    p = os.path.join(POB, 'Data', 'QuestRewards.lua')
+    with open(p, encoding='utf-8') as f:
+        return sum(int(n) for n in re.findall(r'\["questPoints"\]\s*=\s*(\d+)', f.read()))
 
 
 def main():
-    if GGG:
-        tree, sprites = from_ggg(GGG)
-    else:
-        tree = load('tree.lua')
-        sprites = load('sprites.lua')
-    os.makedirs(OUT, exist_ok=True)
+    path = src('tree.lua')
+    if not path:
+        sys.exit('no tree.lua for %s in %s' % (VERSION, SRC_DIRS))
+    with open(path, encoding='utf-8') as f:
+        tree = parse_lua(f.read())
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(OUT)
 
-    keep = ('skill', 'name', 'icon', 'stats', 'reminderText', 'group', 'orbit', 'orbitIndex', 'out', 'in',
-            'isNotable', 'isKeystone', 'isMastery', 'isJewelSocket', 'ascendancyName', 'isAscendancyStart',
-            'classStartIndex', 'isBloodline', 'isMultipleChoice', 'isMultipleChoiceOption', 'flavourText',
-            'grantedStrength', 'grantedDexterity', 'grantedIntelligence', 'grantedPassivePoints',
-            'masteryEffects', 'inactiveIcon', 'activeIcon', 'expansionJewel', 'isProxy', 'isBlighted',
-            'isWormhole', 'isMultipleChoiceVariant', 'variantEffects', 'connections')
+    # PoB2 keys classes by integerId (the build's classId); the bundle keeps them dense, in that order
+    classes = sorted(as_list(tree['classes']), key=lambda c: c['integerId'])
+    for c in classes:
+        c['ascendancies'] = as_list(c.get('ascendancies'))
+    class_index = {c['name']: i for i, c in enumerate(classes)}
+
     nodes = {}
     for nid, node in tree['nodes'].items():
         if nid == 'root':
             continue
-        nodes[nid] = {k: node[k] for k in keep if k in node and node[k] not in ([], {}, None)}
-    for nid in tree['nodes'].get('root', {}).get('out', []) if ATLAS else []:
-        nodes[nid]['isAtlasStart'] = True  # the Atlas has one start node, linked from "root"
+        n = {k: node[k] for k in KEEP if k in node and node[k] not in ([], {}, None)}
+        for k in ('stats', 'reminderText', 'flavourText'):
+            if k in n:
+                n[k] = as_list(n[k])
+        conns = as_list(node.get('connections'))
+        if conns:
+            n['out'] = [c['id'] for c in conns]
+            arcs = {str(c['id']): c['orbit'] for c in conns if c.get('orbit')}
+            if arcs:
+                n['arcs'] = arcs  # connection drawn as an arc of orbitRadii[|orbit|]; the sign picks the side
+        if node.get('classesStart'):
+            # start nodes list PoE1 and PoE2 class names (e.g. "Shadow", "Monk"); keep the ones this tree has
+            n['classStarts'] = [class_index[c] for c in as_list(node['classesStart']) if c in class_index]
+        if node.get('nodeOverlay'):
+            n['overlay'] = node['nodeOverlay']
+        if node.get('activeEffectImage'):
+            n['effect'] = node['activeEffectImage']
+        if node.get('isOnlyImage'):
+            n['deco'] = True  # group emblem: art only, never linked or allocated
+        if node.get('unlockConstraint'):
+            n['unlock'] = as_list(node['unlockConstraint'].get('nodes'))  # shown and usable once these are allocated
+        nodes[nid] = n
 
-    groups = {k: {'x': round(g['x'], 2), 'y': round(g['y'], 2), 'orbits': g.get('orbits', []),
-                  'bg': g.get('background'), 'proxy': g.get('isProxy', False), 'nodes': g.get('nodes', [])}
-              for k, g in tree['groups'].items()}
+    groups = {}
+    for gid, g in (tree['groups'].items() if isinstance(tree['groups'], dict) else enumerate(tree['groups'], 1)):
+        if not g:
+            continue
+        groups[str(gid)] = {'x': round(g['x'], 2), 'y': round(g['y'], 2), 'orbits': as_list(g.get('orbits')),
+                            'bg': g.get('background'), 'proxy': g.get('isProxy', False), 'nodes': as_list(g.get('nodes'))}
 
-    sheets = {}
-    sprite_out = {}
-    for kind, data in sprites['sprites'].items():
-        fname = re.sub(r'\?.*$', '', data['filename']).rsplit('/', 1)[-1]
-        sheets[fname] = True
-        sprite_out[kind] = {'file': fname, 'w': data['w'], 'h': data['h'],
-                            'coords': {k: [c['x'], c['y'], c['w'], c['h']] for k, c in data['coords'].items()}}
-
+    c = tree['constants']
     bundle = {
+        'game': 'poe2',
         'version': VERSION.replace('_', '.'),
-        'classes': tree.get('classes', []),
-        'alternateAscendancies': tree.get('alternate_ascendancies', []),
+        'classes': classes,
         'groups': groups,
         'nodes': nodes,
         'bounds': [tree['min_x'], tree['min_y'], tree['max_x'], tree['max_y']],
-        'constants': tree['constants'],
-        'points': tree['points'],
-        'jewelSlots': tree.get('jewelSlots', []),
-        'sprites': sprite_out,
-        'extraImages': sprites.get('extraImages', {}),
+        'constants': {'orbitRadii': as_list(c['orbitRadii']), 'skillsPerOrbit': as_list(c['skillsPerOrbit']),
+                      'orbitAnglesByOrbit': [as_list(a) for a in as_list(c['orbitAnglesByOrbit'])]},
+        'points': {'totalPoints': 99 + quest_points(), 'ascendancyPoints': 8},
+        'jewelSlots': as_list(tree.get('jewelSlots')),
+        'nodeOverlay': tree['nodeOverlay'],
+        'sprites': build_sheets(tree['ddsCoords']),
     }
-    with open(os.path.join(OUT, 'atlas.json' if ATLAS else 'tree.json'), 'w', encoding='utf-8') as f:
+    write_rings(tree['ddsCoords'])
+    with open(os.path.join(OUT, 'tree.json'), 'w', encoding='utf-8') as f:
         json.dump(bundle, f, ensure_ascii=False, separators=(',', ':'))
-
-    for fname in sheets:
-        src = os.path.join(SRC, fname)
-        if GGG:
-            from urllib.request import urlretrieve
-            urlretrieve(GGG_ASSETS + fname, os.path.join(OUT, fname))
-        elif os.path.exists(src):
-            shutil.copy2(src, os.path.join(OUT, fname))
-        else:
-            print('missing sheet', fname)
-    print('nodes', len(nodes), 'groups', len(groups), 'sheets', len(sheets))
-    if not ATLAS:
-        build_gems_and_stats()
+    print('nodes', len(nodes), 'groups', len(groups), 'sheets', len(bundle['sprites']), 'points', bundle['points'])
+    build_gems_and_stats()
 
 
 def build_gems_and_stats():
     """Gem colours (by attribute requirement) and PoB's sidebar stat labels."""
-    root = os.path.dirname(POB)
-    with open(os.path.join(root, 'Data', 'Gems.lua'), encoding='utf-8') as f:
+    with open(os.path.join(POB, 'Data', 'Gems.lua'), encoding='utf-8') as f:
         text = f.read()
     gems = {}
     for m in re.finditer(r'name = "([^"]+)",.*?tagString = "([^"]*)",\s*reqStr = (\d+),\s*reqDex = (\d+),\s*reqInt = (\d+)', text, re.S):
@@ -222,7 +329,7 @@ def build_gems_and_stats():
         top = max(s, d, i)
         color = 'w' if top == 0 else ('r' if s == top else 'g' if d == top else 'b')
         gems[name] = [color, tags]
-    with open(os.path.join(root, 'Modules', 'BuildDisplayStats.lua'), encoding='utf-8') as f:
+    with open(os.path.join(POB, 'Modules', 'BuildDisplayStats.lua'), encoding='utf-8') as f:
         text = f.read()
     text = text[:text.index('local minionDisplayStats')]
     stats = []

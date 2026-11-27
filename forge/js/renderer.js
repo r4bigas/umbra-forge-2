@@ -5,6 +5,8 @@ import { SPRITE_ZOOM } from './tree.js';
 const ASSET_ROOT = '../assets/tree/';
 const START_ART = ['centerscion', 'centermarauder', 'centerranger', 'centerwitch', 'centerduelist', 'centertemplar', 'centershadow'];
 const HIT_R = { normal: 52, notable: 72, keystone: 100, mastery: 70, socket: 70, wormhole: 80, ascStart: 0, classStart: 0 };
+const OVERLAY_TYPE = { normal: 'Normal', notable: 'Notable', keystone: 'Keystone', socket: 'Socket' };
+const hitR = (n) => n.frameR || HIT_R[n.type] || 0; // PoE2: PoB2's frame half-extent (its hit circle)
 
 const C = {
   edge: 'rgba(150,132,98,0.30)',
@@ -35,15 +37,23 @@ export class Renderer {
   }
 
   loadImages() {
+    if (this.tree.poe2) return; // PoE2 sheets load on first use (35 ascendancy layers are one file each)
     const files = new Set(Object.values(this.tree.sprites).map((s) => s.file));
     for (const f of files) {
       if (/mastery-active-effect|tattoo|jewel-radius|line-3/.test(f)) continue;
-      const img = new Image();
+      this.image(f);
+    }
+  }
+
+  image(f) {
+    let img = this.images[f];
+    if (!img) {
+      img = this.images[f] = new Image();
       img.decoding = 'async';
       img.onload = () => { this.imgVer = (this.imgVer || 0) + 1; this.onNeedsDraw(); };
       img.src = this.root + f;
-      this.images[f] = img;
     }
+    return img;
   }
 
   buildGrid() {
@@ -73,12 +83,13 @@ export class Renderer {
 
   visible(n, v) {
     if (n.hidden || n.isBloodline || n.x === undefined) return false;
+    if (n.unlock && !this.tree.unlocked(n, v.alloc)) return false;
     if (n.ascendancyName) return n.ascendancyName === v.ascId;
     return true;
   }
 
   isAlloc(n, v) {
-    return v.alloc.has(n.id) || (n.type === 'classStart' && n.classStartIndex === v.classIndex) || (n.type === 'ascStart' && n.ascendancyName === v.ascId);
+    return v.alloc.has(n.id) || (n.type === 'classStart' && n.classStarts.includes(v.classIndex)) || (n.type === 'ascStart' && n.ascendancyName === v.ascId);
   }
 
   hit(sx, sy) {
@@ -90,9 +101,9 @@ export class Renderer {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       for (const n of this.grid.get(cx + i + ',' + (cy + j)) || []) {
         if (!this.visible(n, v) || n.deco) continue;
-        let r = HIT_R[n.type] ?? 52;
+        let r = hitR(n);
         if (!r) continue;
-        if (n.ascendancyName) r *= 1.15;
+        if (n.ascendancyName && !n.frameR) r *= 1.15;
         r = Math.max(r, minR);
         const d = (n.x - wx) ** 2 + (n.y - wy) ** 2;
         if (d < r * r && d < bestD) { best = n; bestD = d; }
@@ -101,13 +112,15 @@ export class Renderer {
     return best;
   }
 
+  // PoE1 sheets are looked up by kind; PoE2 assets by PoB2's asset name (kind 'dim' = unallocated icon art)
   sprite(kind, key) {
-    const sheet = this.tree.sprites[kind];
-    const c = sheet?.coords[key];
+    let sheet, c;
+    if (this.tree.poe2) ({ sheet, c } = this.tree.asset(key, kind === 'dim') || {});
+    else { sheet = this.tree.sprites[kind]; c = sheet?.coords[key]; }
     if (!c) return null;
-    const img = this.images[sheet.file];
+    const img = this.tree.poe2 ? this.image(sheet.file) : this.images[sheet.file];
     if (!img?.complete || !img.naturalWidth) return null;
-    return { img, c };
+    return { img, c, zoom: sheet.zoom || SPRITE_ZOOM };
   }
 
   // Red-shifted copy of a sprite sheet for the removal preview. ctx.filter per draw costs ~15 ms per node
@@ -137,8 +150,8 @@ export class Renderer {
     let s = this.sprite(kind, key);
     if (!s) return false;
     const [sx, sy, sw, sh] = s.c;
-    if (this.tint) s = { img: this.tinted(s.img), c: s.c };
-    const w = (sw / SPRITE_ZOOM) * scale * this.cam.s, h = (sh / SPRITE_ZOOM) * scale * this.cam.s;
+    if (this.tint) s = { ...s, img: this.tinted(s.img) };
+    const w = (sw / s.zoom) * scale * this.cam.s, h = (sh / s.zoom) * scale * this.cam.s;
     const [px, py] = this.toScreen(x, y);
     const ctx = this.ctx;
     if (flipY) {
@@ -151,6 +164,20 @@ export class Renderer {
     return true;
   }
 
+  // PoE2 asset drawn with PoB2's half-extent in tree units (null = its natural size), optionally rotated
+  drawAsset(name, x, y, half, dim = false, angle = 0) {
+    const s = this.sprite(dim ? 'dim' : '', name);
+    if (!s) return false;
+    const scale = half ? (half * 2 * s.zoom) / s.c[2] : 1;
+    if (!angle) return this.drawSprite(dim ? 'dim' : '', name, x, y, scale);
+    const w = (s.c[2] / s.zoom) * scale * this.cam.s, h = (s.c[3] / s.zoom) * scale * this.cam.s;
+    const [px, py] = this.toScreen(x, y), ctx = this.ctx;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(angle);
+    ctx.drawImage(s.img, s.c[0], s.c[1], s.c[2], s.c[3], -w / 2, -h / 2, w, h);
+    ctx.restore();
+    return true;
+  }
+
   // Two layers. The static one (backdrop, group art, base connections, unallocated nodes) is rendered into an
   // offscreen canvas a margin larger than the view and only re-rendered when the build state, the zoom level or the
   // covered area changes; panning just moves it, and during a zoom animation it is scaled until the zoom settles.
@@ -160,6 +187,7 @@ export class Renderer {
     this.view = view;
     const ctx = this.ctx;
     const { w, h } = this;
+    if (!w || !h) return; // not laid out yet: a 0-size layer canvas can't be blitted
     const s = this.cam.s;
     const lod = s < 0.055 ? 0 : s < 0.11 ? 1 : 2;
     const key = this.staticKey(view, lod);
@@ -237,14 +265,16 @@ export class Renderer {
     const ctx = this.ctx, s = this.cam.s;
     const inView = this.viewBox(1200);
     // Group art
+    if (this.tree.poe2) this.drawClassArt(view);
     if (lod > 0) {
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = this.tree.poe2 ? 1 : 0.55; // PoB2 draws group art at full strength
       for (const g of this.tree.groups.values()) {
         if (!g.bg || g.proxy || !inView(g.x, g.y, 800) || this.ascGroup(g)) continue;
+        const gx = g.x + (g.bg.offsetX || 0), gy = g.y + (g.bg.offsetY || 0); // PoB2 offsets, in tree units
         if (g.bg.isHalfImage) {
-          this.drawSprite('groupBackground', g.bg.image, g.x, g.y, 1, false, 'bottom');
-          this.drawSprite('groupBackground', g.bg.image, g.x, g.y, 1, true, 'bottom');
-        } else this.drawSprite('groupBackground', g.bg.image, g.x, g.y);
+          this.drawSprite('groupBackground', g.bg.image, gx, gy, 1, false, 'bottom');
+          this.drawSprite('groupBackground', g.bg.image, gx, gy, 1, true, 'bottom');
+        } else this.drawSprite('groupBackground', g.bg.image, gx, gy);
       }
       // cluster-jewel subgraphs (PoB's "Alt" backgrounds; the large one is a half image mirrored)
       for (const g of this.tree.extraGroups || []) {
@@ -258,7 +288,7 @@ export class Renderer {
     }
 
     // Ascendancy backdrop
-    const ascStart = view.ascId && this.tree.ascStart.get(view.ascId);
+    const ascStart = !this.tree.poe2 && view.ascId && this.tree.ascStart.get(view.ascId);
     if (ascStart) {
       const g = ascStart.groupRef;
       ctx.globalAlpha = 0.9;
@@ -266,8 +296,8 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    // Class start art
-    for (const n of this.tree.classStart.values()) {
+    // Class start art (PoE2: drawClassArt)
+    for (const n of this.tree.poe2 ? [] : this.tree.classStart.values()) {
       if (!inView(n.x, n.y, 700)) continue;
       const active = n.classStartIndex === view.classIndex;
       ctx.globalAlpha = active ? 1 : 0.65;
@@ -287,6 +317,16 @@ export class Renderer {
       base.push(e);
     }
     this.edgeStroke(base, C.edge, 7, null, 0, lod);
+
+    // PoE2 notable/keystone effect art and group emblems: PoB2 draws them at 15% until allocated
+    if (this.tree.poe2 && lod > 0) {
+      ctx.globalAlpha = 0.15;
+      for (const n of this.tree.nodes.values()) {
+        if (!n.effect || !(n.effectR || n.deco) || !this.visible(n, view) || !inView(n.x, n.y, 400)) continue;
+        this.drawAsset(n.effect, n.x, n.y, n.effectR || n.iconR);
+      }
+      ctx.globalAlpha = 1;
+    }
 
     // Node power heat map (PoB's colours: red = offence, blue = defence, sqrt(power / max * 1.5))
     if (view.heat) {
@@ -327,6 +367,26 @@ export class Renderer {
     const ctx = this.ctx, s = this.cam.s;
     const inView = this.viewBox(300);
     const rem = view.preview.remove, add = view.preview.add;
+    if (this.tree.poe2 && lod > 0) {
+      // allocated nodes light their effect art at full strength, beneath the static layer like PoB2's draw order
+      ctx.globalCompositeOperation = 'destination-over';
+      for (const id of view.alloc) {
+        const n = this.tree.nodes.get(id);
+        if (n?.effect && n.effectR && this.visible(n, view) && inView(n.x, n.y, 400)) this.drawAsset(n.effect, n.x, n.y, n.effectR);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      // nodes behind an unlock constraint are not in the static layer: draw the unlocked ones and their links here
+      const base = [];
+      for (const n of this.tree.locked) {
+        if (!this.visible(n, view) || !inView(n.x, n.y, 400)) continue;
+        if (n.deco) { ctx.globalAlpha = 0.15; this.drawAsset(n.effect, n.x, n.y, n.iconR); ctx.globalAlpha = 1; continue; }
+        if (!this.isAlloc(n, view) && !add.has(n.id)) this.drawNode(n, 'none', view, lod);
+      }
+      for (const e of this.tree.lockedEdges) {
+        if (this.visible(e.a, view) && this.visible(e.b, view) && (inView(e.a.x, e.a.y) || inView(e.b.x, e.b.y)) && !(this.isAlloc(e.a, view) && this.isAlloc(e.b, view))) base.push(e);
+      }
+      this.edgeStroke(base, C.edge, 7, null, 0, lod);
+    }
     const groups = { alloc: [], add: [], remove: [] };
     for (const e of this.tree.edges) {
       const { a, b } = e;
@@ -405,7 +465,43 @@ export class Renderer {
     ctx.beginPath(); ctx.arc(x, y, big, 0, Math.PI * 2); ctx.fill();
   }
 
+  // PoB2 class art at the tree centre: the class (or chosen ascendancy) picture, the active ring turned towards the
+  // class start, the frame on top; then the chosen ascendancy's own backdrop where its nodes sit.
+  drawClassArt(view) {
+    const cls = this.tree.classes[view.classIndex], bg = cls?.background;
+    if (!bg) return;
+    const asc = view.ascId && cls.ascendancies.find((a) => a.id === view.ascId);
+    this.drawAsset(asc?.background?.image || bg.image, bg.x, bg.y, bg.width);
+    const start = this.tree.classStart.get(view.classIndex);
+    if (start) this.drawAsset('BGTreeActive', bg.x, bg.y, bg.active.width, false, Math.PI / 2 + Math.atan2(start.y - bg.y, start.x - bg.x));
+    this.drawAsset('BGTree', bg.x, bg.y, bg.bg.width);
+    const ab = asc?.background;
+    if (ab) this.drawAsset(ab.image, ab.x, ab.y, ab.width);
+  }
+
+  // PoE2 node: icon (dimmed unless allocated, PoB2's LessLuminance) and the frame for its type and state
+  drawNode2(n, state, lod) {
+    const t = n.type;
+    if (n.deco || t === 'classStart') return; // emblems: static effect pass; class starts: the class art
+    if (t === 'ascStart') { this.drawAsset('AscendancyMiddle', n.x, n.y, n.frameR); return; }
+    const ostate = state === 'alloc' || state === 'remove' ? 'alloc' : state === 'path' ? 'path' : 'unalloc';
+    const overlay = (n.overlay || this.tree.raw.nodeOverlay[OVERLAY_TYPE[t]])?.[ostate];
+    this.tint = state === 'remove';
+    if (t === 'socket' || n.containJewelSocket) {
+      // the socket frame is the node's base art; a socketed jewel is drawn over it, as PoB2 does
+      this.drawAsset(overlay, n.x, n.y, n.iconR);
+      const sock = this.tree.sockets?.[n.id];
+      if (sock?.overlay && state === 'alloc') this.drawAsset(sock.overlay, n.x, n.y, n.frameR);
+    } else {
+      if (lod === 2) this.drawAsset(n.icon, n.x, n.y, n.iconR, state === 'none' || state === 'path');
+      else this.drawDot(n, state);
+      if (lod === 2 || t !== 'normal') this.drawAsset(overlay, n.x, n.y, n.frameR);
+    }
+    this.tint = false;
+  }
+
   drawNode(n, state, view, lod) {
+    if (this.tree.poe2) return this.drawNode2(n, state, lod);
     const t = n.type;
     const asc = !!n.ascendancyName;
     const lit = state !== 'none';
@@ -464,7 +560,7 @@ export class Renderer {
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => this.onNeedsDraw();
-      img.src = this.root + 'rings/' + name + '.png';
+      img.src = this.root + 'rings/' + (this.tree.poe2 ? name.toLowerCase() + '.webp' : name + '.png');
       this.rings[name] = img;
     }
     const img = this.rings[name];
@@ -540,7 +636,7 @@ export class Renderer {
   drawHoverRing(n) {
     const ctx = this.ctx;
     const [x, y] = this.toScreen(n.x, n.y);
-    const r = (HIT_R[n.type] || 52) * this.cam.s * 1.15;
+    const r = (hitR(n) || 52) * this.cam.s * 1.15;
     const g = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 1.8);
     g.addColorStop(0, 'rgba(255,226,160,0.32)');
     g.addColorStop(1, 'rgba(255,226,160,0)');
@@ -551,7 +647,7 @@ export class Renderer {
   drawMatchRing(n, focused) {
     const ctx = this.ctx;
     const [x, y] = this.toScreen(n.x, n.y);
-    const base = Math.max((HIT_R[n.type] || 52) * this.cam.s * 1.2, 7);
+    const base = Math.max((hitR(n) || 52) * this.cam.s * 1.2, 7);
     const pulse = this.reducedMotion ? 0 : (Math.sin(this.time / 380) + 1) / 2;
     ctx.strokeStyle = focused ? '#ffffff' : C.match;
     ctx.globalAlpha = focused ? 1 : 0.55 + 0.45 * pulse;
@@ -573,7 +669,9 @@ export class Renderer {
       img = this.bgUrl(art, false); size = `${d}px ${d}px`; pos = `${x - d / 2}px ${y - d / 2}px`; repeat = 'no-repeat';
     } else {
       const bg = this.sprite('background', 'Background2');
-      if (bg) {
+      if (bg && this.tree.poe2) { // PoB2 tiles it every 100 screen pixels, independent of zoom and pan
+        img = this.bgUrl(bg, false); size = '100px 100px'; pos = '0px 0px'; repeat = 'repeat';
+      } else if (bg) {
         const k = this.cam.s / SPRITE_ZOOM, [ox, oy] = this.toScreen(0, 0);
         img = this.bgUrl(bg, true); size = `${bg.c[2] * k}px ${bg.c[3] * k}px`; pos = `${ox}px ${oy}px`; repeat = 'repeat';
       }

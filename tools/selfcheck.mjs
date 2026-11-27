@@ -5,7 +5,22 @@ import { PassiveTree } from '../forge/js/tree.js';
 import { aggregate, summarize } from '../forge/js/stats.js';
 import { parseItem } from '../forge/js/pob.js';
 
-const tree = new PassiveTree(JSON.parse(readFileSync(new URL('../assets/tree/tree.json', import.meta.url), 'utf8')));
+const raw = JSON.parse(readFileSync(new URL('../assets/tree/tree.json', import.meta.url), 'utf8'));
+const tree = new PassiveTree(raw);
+assert.equal(raw.game, 'poe2', 'assets/tree is not the PoE2 bundle');
+assert.ok(tree.classes.length >= 8 && tree.classes.every((c, i) => tree.classStart.get(i)), 'every PoE2 class has a start node');
+
+// every drawn node finds its PoB2 art: icon (normal and dimmed), frame, effect
+for (const n of tree.nodes.values()) {
+  if (n.hidden || n.type === 'classStart') continue;
+  const frames = n.overlay || raw.nodeOverlay[{ normal: 'Normal', notable: 'Notable', keystone: 'Keystone', socket: 'Socket' }[n.type]];
+  if (n.deco) { assert.ok(tree.asset(n.effect), `emblem art ${n.effect}`); continue; }
+  if (n.type === 'ascStart') { assert.ok(tree.asset('AscendancyMiddle')); continue; }
+  for (const st of ['unalloc', 'path', 'alloc']) assert.ok(tree.asset(frames[st]), `node ${n.id} frame ${frames[st]}`);
+  if (n.type !== 'socket' && !n.containJewelSocket) assert.ok(tree.asset(n.icon) && tree.asset(n.icon, true), `node ${n.id} icon ${n.icon}`);
+  if (n.effect && n.effectR) assert.ok(tree.asset(n.effect), `node ${n.id} effect ${n.effect}`);
+}
+for (const c of tree.classes) for (const img of [c.background.image, ...c.ascendancies.map((a) => a.background?.image).filter(Boolean)]) assert.ok(tree.asset(img), `class art ${img}`);
 
 // aggregate sums identical lines
 const agg = aggregate(['+10 to Strength', '+10 to Strength', '8% increased maximum Life']);
@@ -15,7 +30,7 @@ assert.equal(agg.find((e) => e.key === '+# to Strength').text, '+20 to Strength'
 for (let ci = 0; ci < tree.classes.length; ci++) {
   const state = { classIndex: ci, ascIndex: 0, ascId: null, level: 90, alloc: new Set(), mastery: new Map() };
   const start = tree.classStart.get(ci);
-  const target = [...tree.nodes.values()].filter((n) => n.type === 'notable' && !n.ascendancyName && !n.hidden)
+  const target = [...tree.nodes.values()].filter((n) => n.type === 'notable' && !n.ascendancyName && !n.hidden && !n.unlock)
     .sort((a, b) => Math.hypot(a.x - start.x, a.y - start.y) - Math.hypot(b.x - start.x, b.y - start.y))[0];
   const path = tree.pathTo(target, state);
   assert.ok(path && path.at(-1) === target, `class ${ci}: no path to ${target.name}`);
