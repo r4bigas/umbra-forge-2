@@ -789,7 +789,7 @@ function mountCompareTree(canvas, legend, t) {
   const onlyP = new Set([...p].filter((id) => !c.has(id)));
   const onlyC = new Set([...c].filter((id) => !p.has(id)));
   const view = {
-    alloc: p, mastery: new Map(), classIndex: tree.classIndexOf(t.primary.classId), ascId: tree.ascendancyId(tree.classIndexOf(t.primary.classId), t.primary.ascendClassId),
+    alloc: p, mastery: new Map(), classIndex: Math.max(0, tree.classIndexOf(t.primary.classId)), ascId: tree.ascendancyId(tree.classIndexOf(t.primary.classId), t.primary.ascendClassId),
     hover: null, preview: { add: onlyC, remove: onlyP }, matches: new Set(), focus: null,
   };
   if (!cmpCam) {

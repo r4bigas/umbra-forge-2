@@ -36,13 +36,19 @@ export class Renderer {
     this.buildGrid();
   }
 
+  // PoE2: every sheet the static layer draws is loaded and decoded at boot (a first drawImage of an undecoded
+  // sheet decoded synchronously: a 273 ms pan frame); only the 35 ascendancy art layers, one per file and one
+  // drawn at a time, stay lazy. `ready` resolves once the eager sheets are decoded.
   loadImages() {
-    if (this.tree.poe2) return; // PoE2 sheets load on first use (35 ascendancy layers are one file each)
     const files = new Set(Object.values(this.tree.sprites).map((s) => s.file));
+    const eager = [];
     for (const f of files) {
-      if (/mastery-active-effect|tattoo|jewel-radius|line-3/.test(f)) continue;
-      this.image(f);
+      if (this.tree.poe2 ? /^ascendancy-background_1500/.test(f) : /mastery-active-effect|tattoo|jewel-radius|line-3/.test(f)) continue;
+      eager.push(this.image(f).loaded.then(() => this.images[f]));
     }
+    // a decoded sheet still uploads to the GPU on its first draw (~250 ms for the first zoomed-in frame):
+    // draw each one once, 1 px, into the visible canvas at boot; the next frame clears it
+    this.ready = Promise.all(eager).then((imgs) => { for (const img of imgs) if (img.naturalWidth) this.ctx.drawImage(img, 0, 0, 1, 1); });
   }
 
   image(f) {
@@ -50,8 +56,9 @@ export class Renderer {
     if (!img) {
       img = this.images[f] = new Image();
       img.decoding = 'async';
-      img.onload = () => { this.imgVer = (this.imgVer || 0) + 1; this.onNeedsDraw(); };
       img.src = this.root + f;
+      // usable only once decoded, so drawing never waits on a decode; one static re-render per sheet
+      img.loaded = img.decode().catch(() => {}).then(() => { img.ready = true; this.imgVer = (this.imgVer || 0) + 1; this.onNeedsDraw(); });
     }
     return img;
   }
@@ -119,7 +126,7 @@ export class Renderer {
     else { sheet = this.tree.sprites[kind]; c = sheet?.coords[key]; }
     if (!c) return null;
     const img = this.tree.poe2 ? this.image(sheet.file) : this.images[sheet.file];
-    if (!img?.complete || !img.naturalWidth) return null;
+    if (!img?.ready || !img.naturalWidth) return null;
     return { img, c, zoom: sheet.zoom || SPRITE_ZOOM };
   }
 

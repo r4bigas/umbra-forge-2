@@ -103,8 +103,9 @@ function syncTree() {
 async function pullTree() {
   const t = await engine.call('tree_state');
   ui.pulling = true;
-  state.classIndex = tree.classIndexOf(t.classId); state.ascIndex = t.ascendClassId;
-  state.ascId = tree.ascendancyId(state.classIndex, t.ascendClassId);
+  const ci = tree.classIndexOf(t.classId); // unknown classId (not in this tree): keep the current class
+  if (ci >= 0) { state.classIndex = ci; state.ascIndex = t.ascendClassId; }
+  state.ascId = tree.ascendancyId(state.classIndex, state.ascIndex);
   state.alloc = new Set(t.alloc.filter((id) => tree.nodes.has(id) && tree.nodes.get(id).type !== 'classStart'));
   ui.extra = [...t.extra, ...t.alloc.filter((id) => !tree.nodes.has(id))]; // cluster-jewel nodes live only in PoB
   state.mastery = new Map(Object.entries(t.mastery));

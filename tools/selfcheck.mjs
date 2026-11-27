@@ -20,6 +20,10 @@ for (const n of tree.nodes.values()) {
   if (n.type !== 'socket' && !n.containJewelSocket) assert.ok(tree.asset(n.icon) && tree.asset(n.icon, true), `node ${n.id} icon ${n.icon}`);
   if (n.effect && n.effectR) assert.ok(tree.asset(n.effect), `node ${n.id} effect ${n.effect}`);
 }
+// dense class index <-> PoB2 classId (integerId)
+assert.ok(tree.classes.every((c, i) => tree.classIndexOf(tree.classId(i)) === i), 'classId round trip');
+assert.equal(tree.classes[tree.classIndexOf(6)].name, 'Warrior');
+assert.equal(tree.classIndexOf(99), -1);
 for (const c of tree.classes) for (const img of [c.background.image, ...c.ascendancies.map((a) => a.background?.image).filter(Boolean)]) assert.ok(tree.asset(img), `class art ${img}`);
 
 // aggregate sums identical lines

@@ -202,7 +202,7 @@ export class PassiveTree {
 
   // PoB2's build classId (class integerId) <-> the planner's dense class index
   classId(ci) { return this.classes[ci]?.integerId ?? ci; }
-  classIndexOf(id) { const i = this.classes.findIndex((c) => c.integerId === id); return i < 0 ? id : i; }
+  classIndexOf(id) { return this.classes.findIndex((c) => c.integerId === Number(id)); } // -1: unknown class
 
   roots(state) {
     const r = [this.classStart.get(state.classIndex)];
