@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { PassiveTree } from '../forge/js/tree.js';
 import { aggregate, summarize, nodeStats } from '../forge/js/stats.js';
 import { parseItem, packShare, unpackShare } from '../forge/js/pob.js';
+import { plain, buildTokens, regexFor } from '../forge/js/mapregex.js';
 
 const raw = JSON.parse(readFileSync(new URL('../assets/tree/tree.json', import.meta.url), 'utf8'));
 const tree = new PassiveTree(raw);
@@ -94,4 +95,29 @@ console.log('selfcheck ok:', tree.nodes.size, 'nodes,', tree.edges.length, 'edge
   const v1 = btoa(String.fromCharCode(1, 0, 0, 90, 0, 1, 0xaf, 0x47)).replace(/=+$/, '');
   const old = JSON.parse(unpackShare(v1));
   assert.deepEqual([old.n, old.w, old.t], [['44871'], [], []]);
+}
+
+// waystone stash regexes: every token names only its own affix among PoB2's Data/ModMap.lua mods, regexes fit 250 chars
+{
+  const pob = process.env.POB_DIR || `${process.env.APPDATA}/Path of Building Community (PoE2)`;
+  const lua = readFileSync(`${pob}/Data/ModMap.lua`, 'utf8');
+  const mods = [...lua.matchAll(/\["([^"]+)"\] = \{\s*\n(?:[^\n]*\n)*?\s*tooltipLines = \{ ([^}]*) \}/g)]
+    .map(([, name, l]) => ({ name, lines: [...l.matchAll(/"([^"]*)"/g)].map((x) => x[1]) }));
+  assert.ok(mods.length > 30, `ModMap.lua affixes read: ${mods.length}`);
+  buildTokens(mods);
+  const text = mods.map((m) => m.lines.map((l) => plain(l).join(' ')).join(' | '));
+  for (const [i, m] of mods.entries()) {
+    assert.ok(text[i].includes(m.token), `${m.name}: token "${m.token}" not in its own text`);
+    // an affix whose whole text sits inside another's (Fecund in Unwavering) cannot have a unique token
+    if (text.some((t, j) => j !== i && t.includes(text[i]))) continue;
+    assert.ok(text.every((t, j) => j === i || !t.includes(m.token)), `${m.name}: token "${m.token}" also matches another affix`);
+  }
+  for (let n = 1; n <= mods.length; n++) {
+    const r = regexFor(mods.slice(0, n));
+    assert.ok(r.text.length <= 250, `regex ${r.text.length} chars`);
+    assert.match(r.text, /^"!(?:[a-z' ]+\|)*[a-z' ]+"(?: "!(?:[a-z' ]+\|)*[a-z' ]+")*$/, `broken regex ${r.text}`);
+    const kept = r.text.match(/"[^"]*"/g).join('').split(/[|"!]+/).filter(Boolean).length;
+    assert.equal(r.over, kept < n, `over flag with ${kept}/${n} tokens`);
+  }
+  console.log('selfcheck ok: waystone regex,', mods.length, 'affixes');
 }

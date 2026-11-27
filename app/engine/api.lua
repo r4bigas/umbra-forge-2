@@ -242,14 +242,15 @@ function api.sidebar()
 	return { rows = rows, warnings = warnings, mainSkills = skills, main = b.mainSocketGroup }
 end
 
--- Numbers for the Calcs charts, grouped by what each chart shows (all from PoB's mainOutput)
+-- Numbers for the Calcs charts, grouped by what each chart shows (all from PoB2's mainOutput: CalcDefence/CalcOffence keys)
+local function num(v) return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or 0 end
+local dmgTypes = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+
 function api.charts()
 	local o = build().calcsTab.mainOutput
-	local function num(v) return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or 0 end
-	local types = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
 	local src = o.MainHand or o -- attacks keep per-hand numbers, spells keep them at the top
 	local maxHit, res, dmg = {}, {}, {}
-	for _, t in ipairs(types) do
+	for _, t in ipairs(dmgTypes) do
 		maxHit[#maxHit + 1] = { type = t, value = num(o[t .. "MaximumHitTaken"]) }
 		if t ~= "Physical" then
 			-- PoB keeps no "max" key: the cap is the capped value plus what is still missing to reach it
@@ -260,68 +261,74 @@ function api.charts()
 	end
 	return {
 		tiles = { dps = num(o.FullDPS) > 0 and num(o.FullDPS) or num(o.CombinedDPS) > 0 and num(o.CombinedDPS) or num(o.TotalDPS),
-			ehp = num(o.TotalEHP), life = num(o.Life), es = num(o.EnergyShield), mana = num(o.Mana), ward = num(o.Ward) },
+			ehp = num(o.TotalEHP), life = num(o.Life), es = num(o.EnergyShield), mana = num(o.Mana), spirit = num(o.Spirit) },
 		maxHit = maxHit, res = res, dmg = dmg,
+		-- PoE2 mitigation: no spell suppression; deflection is new
 		mitigation = {
 			{ key = "PhysicalDamageReduction", value = num(o.PhysicalDamageReduction) },
 			{ key = "BlockChance", value = num(o.BlockChance) },
 			{ key = "SpellBlockChance", value = num(o.SpellBlockChance) },
-			{ key = "SpellSuppressionChance", value = num(o.SpellSuppressionChance) },
 			{ key = "MeleeEvadeChance", value = num(o.MeleeEvadeChance) },
 			{ key = "ProjectileEvadeChance", value = num(o.ProjectileEvadeChance) },
+			{ key = "DeflectChance", value = num(o.DeflectChance) },
 		},
 	}
 end
 
--- ------------------------------------------------------------------ map mods (Mapas tab)
--- PoB's own map affixes (Data/ModMap.lua: the "Map Modifiers" section of Config) plus the player curses maps apply.
--- map_eval runs PoB's quick calculator with the chosen affixes added, so every number is PoB's.
-local mapCurses = {
-	["of Elemental Weakness"] = { skill = "ElementalWeakness", line = "Players are Cursed with Elemental Weakness" },
-	["of Vulnerability"] = { skill = "Vulnerability", line = "Players are Cursed with Vulnerability" },
-	["of Enfeeblement"] = { skill = "Enfeeble", line = "Players are Cursed with Enfeeble" },
-	["of Temporal Chains"] = { skill = "TemporalChains", line = "Players are Cursed with Temporal Chains" },
-}
+-- ------------------------------------------------------------------ waystone mods (Mapas tab)
+-- PoB2's own map affixes (Data/ModMap.lua, data.mapMods.AffixData). PoB2 models no map curses, so none are added.
+-- map_eval parses a pasted waystone, runs PoB's quick calculator with the matched affixes added and rates each
+-- one, so every number is PoB's.
 local tierIndex = { LOW = 1, MED = 2, HIGH = 3 }
+local mapModList -- sorted { name, kind, lines, calc, pats }
+
+-- PoB tooltip template -> case-insensitive Lua pattern for the real item line ("minus (%d to %d)%%" = "-12%")
+local function mapPattern(tpl)
+	local t = tpl:gsub("^%^%d", ""):gsub("minus ", "-"):lower()
+	t = t:gsub("%+?%(%%d to %%d%)%%%%", "\1"):gsub("%+?%%d%%%%", "\1"):gsub("%%d", "\2")
+	t = t:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", function(c) return "%" .. c end)
+	return (t:gsub("\1", function() return "[%+%-]?%d+%.?%d*%%" end):gsub("\2", function() return "%d+" end))
+end
 
 function api.map_mods()
-	local list = {}
-	-- every affix PoB describes (the Config dropdowns list only some of them)
-	for name, a in pairs(data.mapMods.AffixData) do
-		if a.tooltipLines and #a.tooltipLines > 0 then
-			list[#list + 1] = { name = name, kind = name:match("^of ") and "suffix" or "prefix", lines = a.tooltipLines, calc = a.apply ~= nil }
+	if not mapModList then
+		mapModList = {}
+		-- every affix PoB2 describes; the bare ones ({ }) have no tooltip and no effect
+		for name, a in pairs(data.mapMods.AffixData) do
+			if a.tooltipLines and #a.tooltipLines > 0 then
+				local pats = {}
+				for i, l in ipairs(a.tooltipLines) do pats[i] = mapPattern(l) end
+				mapModList[#mapModList + 1] = { name = name, kind = name:match("^of ") and "suffix" or "prefix", lines = a.tooltipLines, calc = a.apply ~= nil, pats = pats }
+			end
 		end
+		table.sort(mapModList, function(x, y) return x.name < y.name end)
 	end
-	for name, c in pairs(mapCurses) do list[#list + 1] = { name = name, kind = "suffix", lines = { c.line }, calc = true } end
-	table.sort(list, function(x, y) return x.name < y.name end)
+	local list = {}
+	for i, m in ipairs(mapModList) do list[i] = { name = m.name, kind = m.kind, lines = m.lines, calc = m.calc } end
 	return list
 end
 
-local function mapRun(names, tier, effect)
+local function mapRun(names, tier)
 	local b = build()
 	local calcs = b.calcsTab.calcs
 	-- the CALCULATOR pass caches skills by id: drop it so each run sees its own map mods
 	if GlobalCache and GlobalCache.cachedData then GlobalCache.cachedData["CALCULATOR"] = {} end
 	local env = calcs.initEnv(b, "CALCULATOR")
-	local mult, val = 1 + (effect or 0) / 100, tierIndex[tier or "HIGH"] or 3
+	local val = tierIndex[tier or "HIGH"] or 3
 	for _, name in ipairs(names or {}) do
-		local a, c = data.mapMods.AffixData[name], mapCurses[name]
-		if c then
-			-- PoB's Config note: map curses are level 10 in mid tier and 15 in high tier maps
-			env.modDB:NewMod("ExtraCurse", "LIST", { skillId = c.skill, level = val == 3 and 15 or val == 2 and 10 or 5, applyToPlayer = true })
-		elseif a and a.apply then
-			if a.type == "check" then a.apply(val, mult, env.modDB, env.enemyDB)
-			elseif a.type == "list" then a.apply(val, mult, a.values, env.modDB, env.enemyDB)
-			elseif a.type == "count" then a.apply(val, 100, mult, a.values, env.modDB, env.enemyDB) end
+		local a = data.mapMods.AffixData[name]
+		if a and a.apply then
+			if a.type == "check" then a.apply(val, 1, env.modDB, env.enemyDB)
+			elseif a.type == "list" then a.apply(val, 1, a.values, env.modDB, env.enemyDB)
+			elseif a.type == "count" then a.apply(val, 100, 1, a.values, env.modDB, env.enemyDB) end
 		end
 	end
 	calcs.perform(env)
 	local o = env.player.output
-	local function num(v) return (type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge) and v or 0 end
 	local src = o.MainHand or o
 	local res = { ehp = num(o.TotalEHP), dps = num(o.CombinedDPS) > 0 and num(o.CombinedDPS) or num(o.TotalDPS),
 		life = num(o.Life), regen = num(o.LifeRegenRecovery), leech = num(o.LifeLeechGainRate), maxHit = {}, hit = {} }
-	for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+	for _, t in ipairs(dmgTypes) do
 		res.maxHit[t] = num(o[t .. "MaximumHitTaken"])
 		res.hit[t] = num(src[t .. "HitAverage"])
 	end
@@ -329,23 +336,93 @@ local function mapRun(names, tier, effect)
 	return res
 end
 
--- { mods = {names}, tier = "HIGH"|"MED"|"LOW", effect = n } -> base, combined and per-mod results
-function api.map_eval(a)
-	local out = { base = mapRun({}, a.tier, a.effect), all = mapRun(a.mods, a.tier, a.effect), each = {} }
-	for _, name in ipairs(a.mods or {}) do out.each[name] = mapRun({ name }, a.tier, a.effect) end
-	return out
+-- Severity of one affix (or the whole waystone, name nil): 0 Tranquilo, 1 Atenção, 2 Perigoso, 3 Impossível.
+-- PoB's numbers first (loss of Effective Hit Pool / max hit, and of DPS), then rules for what PoB doesn't model.
+local function pctText(v) return string.format("%s%d%%", v > 0 and "−" or "+", math.floor(math.abs(v * 100) + 0.5)) end
+local function mapSeverity(name, base, r)
+	local function loss(a, b) return b > 0 and math.max(0, 1 - a / b) or 0 end
+	local hit = 0
+	for _, t in ipairs(dmgTypes) do hit = math.max(hit, loss(r.maxHit[t], base.maxHit[t])) end
+	local def, dps = math.max(loss(r.ehp, base.ehp), hit), loss(r.dps, base.dps)
+	local sev = math.max(def < 0.1 and 0 or def < 0.25 and 1 or def < 0.45 and 2 or 3, dps < 0.15 and 0 or dps < 0.35 and 1 or dps < 0.6 and 2 or 3)
+	local why = {}
+	if def >= 0.1 then why[#why + 1] = "defesa " .. pctText(def) end
+	if dps >= 0.15 then why[#why + 1] = "DPS " .. pctText(dps) end
+	local function rule(lvl, text) sev = math.max(sev, lvl); why[#why + 1] = text end
+	local hits = 0
+	for _, t in ipairs(dmgTypes) do hits = hits + base.hit[t] end
+	local function share(types) local s = 0; for _, t in ipairs(types) do s = s + base.hit[t] end; return s / (hits > 0 and hits or 1) end
+	local function p(s) return math.floor(s * 100 + 0.5) .. "%" end
+	-- reflect is still in PoB2's ModMap (copied from PoE1), so the rule stays for when it matches
+	if name == "Punishing" and not base.minion then local s = share({ "Physical" }); if s > 0 then rule(s >= 0.5 and 3 or s >= 0.15 and 2 or 1, "reflete dano físico (" .. p(s) .. " do seu hit)") end end
+	if name == "Mirrored" and not base.minion then local s = share({ "Fire", "Cold", "Lightning" }); if s > 0 then rule(s >= 0.5 and 3 or s >= 0.15 and 2 or 1, "reflete dano elemental (" .. p(s) .. " do seu hit)") end end
+	local rec = base.regen + base.leech
+	rec = rec > 0 and rec or 1
+	if name == "of Stasis" and base.regen > 0 then local s = base.regen / rec; rule(s >= 0.6 and 3 or s >= 0.3 and 2 or 1, "sem regeneração (" .. p(s) .. " da sua recuperação)") end
+	if name == "of Congealment" and base.leech > 0 then local s = base.leech / rec; rule(s >= 0.6 and 2 or 1, "sem leech (" .. p(s) .. " da sua recuperação)") end
+	if name == "of Smothering" then rule(1, "menos recuperação de vida e ES") end
+	if name == "of Drought" or name == "of Venom" or name == "of Blinding" or name == "of Transience" or name == "of Fatigue" then rule(1, "incomoda; o PoB não mede o efeito") end
+	return { sev = sev, why = why }
 end
 
--- every affix alone, in slices so other engine calls are not held up ({ from, count, tier })
+-- PoE2 waystone copy-paste: "Waystone Tier: 15", "Revives Available", then the modifier lines.
+local notModLine = { "item class", "rarity", "map tier", "waystone tier", "revives available", "item quantity", "item rarity",
+	"monster pack size", "magic monsters", "rare monsters", "waystone drop chance", "quality", "item level", "corrupted",
+	"unidentified", "travel to", "can be used", "area level", "%-%-%-" }
+local function parseWaystone(text)
+	api.map_mods()
+	local n = tonumber(text:match("[Ww]aystone [Tt]ier:%s*(%d+)") or text:match("[Mm]ap [Tt]ier:%s*(%d+)") or text:match("%([Tt]ier (%d+)%)") or 0)
+	local tier = n >= 11 and "HIGH" or n >= 6 and "MED" or n > 0 and "LOW" or nil
+	local found, seen, unknown = {}, {}, {}
+	for raw in (text .. "\n"):gmatch("([^\n]*)\n") do
+		local line = raw:gsub("\r", ""):gsub("%s*%((%a+)%)%s*$", ""):match("^%s*(.-)%s*$")
+		local low = line:lower()
+		local skip = line == "" or (low:match("^[^:]+:%s") and not low:find("%", 1, true))
+		for _, p in ipairs(notModLine) do if low:find("^" .. p) then skip = true end end
+		if not skip then
+			local hit
+			for _, m in ipairs(mapModList) do
+				for _, pat in ipairs(m.pats) do if low:find(pat) then hit = m; break end end
+				if hit then break end
+			end
+			if hit then
+				if not seen[hit.name] then seen[hit.name] = true; found[#found + 1] = { name = hit.name, line = line } end
+			elseif low:find("monster") or low:find("player") or low:find("unique boss") or low:find("area") or low:find("cursed") or low:find("%", 1, true) then
+				unknown[#unknown + 1] = line
+			end
+		end
+	end
+	return tier, found, unknown
+end
+
+-- { text = waystone copy-paste, tier = "HIGH"|"MED"|"LOW" (a tier read from the text wins) }
+-- -> { tier, rows = [{ name, line, sev, why }], unknown = [lines], base, all, overall }
+function api.map_eval(a)
+	local tier, found, unknown = parseWaystone(a.text or "")
+	tier = tier or a.tier or "HIGH"
+	local names = {}
+	for i, f in ipairs(found) do names[i] = f.name end
+	local base = mapRun({}, tier)
+	local all = #names > 0 and mapRun(names, tier) or base
+	local overall = mapSeverity(nil, base, all).sev
+	local rows = {}
+	for i, f in ipairs(found) do
+		local s = mapSeverity(f.name, base, #names == 1 and all or mapRun({ f.name }, tier))
+		rows[i] = { name = f.name, line = f.line, sev = s.sev, why = s.why }
+		overall = math.max(overall, s.sev)
+	end
+	return { tier = tier, rows = rows, unknown = unknown, base = base, all = all, overall = overall }
+end
+
+-- every affix alone with its severity, in slices so other engine calls are not held up ({ from, count, tier })
 function api.map_rank(a)
 	local names = {}
-	for _, m in ipairs(api.map_mods()) do names[#names + 1] = m.name end
-	local out, from = {}, a.from or 1
-	if from == 1 then out.base = mapRun({}, a.tier, a.effect) end
-	out.each = {}
-	for i = from, math.min(#names, from + (a.count or 12) - 1) do out.each[names[i]] = mapRun({ names[i] }, a.tier, a.effect) end
-	out.next = from + (a.count or 12) <= #names and from + (a.count or 12) or nil
-	out.total = #names
+	for i, m in ipairs(api.map_mods()) do names[i] = m.name end
+	local from, count = a.from or 1, a.count or 12
+	local base = mapRun({}, a.tier)
+	local out = { each = {}, total = #names }
+	for i = from, math.min(#names, from + count - 1) do out.each[names[i]] = mapSeverity(names[i], base, mapRun({ names[i] }, a.tier)) end
+	out.next = from + count <= #names and from + count or nil
 	return out
 end
 

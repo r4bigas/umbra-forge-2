@@ -33,8 +33,8 @@
       <button type="button" class="engine-only" data-goto="party" aria-current="false" data-icon="users" data-size="16">Party</button>
       <button type="button" class="engine-only" data-goto="compare" aria-current="false" data-icon="compare" data-size="16">Comparar</button>
       <button type="button" class="engine-only" data-goto="maps" aria-current="false" data-icon="fit" data-size="16">Mapas</button>
-      <button type="button" data-goto="atlas" aria-current="false" data-icon="fit" data-size="16">Atlas</button>
-      <button type="button" data-goto="meta" aria-current="false" data-icon="crown" data-size="16">Liga 3.30</button>
+      <!-- no Atlas tab: the atlas tree is deferred in Umbra Forge 2 -->
+      <button type="button" data-goto="meta" id="game-version" aria-current="false" data-icon="crown" data-size="16">PoE2</button>
     </nav>
     <div class="bar-actions">
       <button type="button" class="icon-btn" id="undo" data-action="undo" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-icon="undo" disabled></button>
@@ -137,7 +137,7 @@
       <section class="view ev" id="view-import" aria-label="Importar personagem" hidden></section>
       <section class="view ev" id="view-party" aria-label="Party" hidden></section>
       <section class="view ev" id="view-compare" aria-label="Comparar builds" hidden></section>
-      <section class="view" id="view-meta" aria-label="Liga 3.30" hidden></section>
+      <section class="view" id="view-meta" aria-label="Versão do jogo" hidden></section>
       <section class="view ev" id="view-maps" aria-label="Mapas" hidden></section>
       <section class="view" id="view-atlas" aria-label="Árvore do Atlas" hidden></section>
     </main>

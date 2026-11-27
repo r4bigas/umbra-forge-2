@@ -113,6 +113,32 @@ fn sweep_build(s: &mut Sweep, tag: &str, xml: &str) {
     s.call(tag, "loadout_select", json!({ "index": 1 }));
     s.call(tag, "options_open", Value::Null);
     s.call(tag, "editor_popup_close", Value::Null);
+    extras_sweep(s, tag);
+}
+
+// Calcs charts and the Mapas tab (PoB2's Data/ModMap.lua applied to the build).
+const WAYSTONE: &str = "Item Class: Waystones\nRarity: Rare\nGrim Ground\nWaystone (Tier 15)\n--------\nWaystone Tier: 15\n\
+Revives Available: 0\nMonster Pack Size: +12%\nMagic Monsters: +30%\nItem Rarity: +40%\n--------\nItem Level: 79\n--------\n\
++30% Monster Elemental Resistances\n+20% Monster Chaos Resistance\nPlayers have 40% less Recovery Rate of Life and Energy Shield\n\
+Monsters have 30% increased Critical Hit Chance\n--------\nCorrupted\n";
+
+fn extras_sweep(s: &mut Sweep, tag: &str) {
+    let ch = s.call(tag, "charts", Value::Null);
+    let types: Vec<&str> = ch["maxHit"].as_array().map(|l| l.iter().filter_map(|x| x["type"].as_str()).collect()).unwrap_or_default();
+    s.check(tag, types == ["Physical", "Fire", "Cold", "Lightning", "Chaos"], &format!("charts.maxHit types {types:?}"));
+    s.check(tag, ch["maxHit"][0]["value"].as_f64().unwrap_or(0.0) > 0.0, "charts.maxHit Physical is 0");
+    s.check(tag, ch["tiles"]["spirit"].is_number(), "charts.tiles.spirit missing");
+    s.check(tag, !ch["mitigation"].to_string().contains("SpellSuppression"), "charts.mitigation lists PoE1 spell suppression");
+    let mods = s.call(tag, "map_mods", Value::Null);
+    s.check(tag, mods.as_array().map_or(0, |l| l.len()) > 0, "map_mods empty");
+    let ev = s.call(tag, "map_eval", json!({ "text": WAYSTONE }));
+    let names: Vec<&str> = ev["rows"].as_array().map(|l| l.iter().filter_map(|x| x["name"].as_str()).collect()).unwrap_or_default();
+    s.check(tag, names.contains(&"Resistant") && names.contains(&"of Smothering"), &format!("map_eval rows {names:?}"));
+    s.check(tag, ev["tier"] == "HIGH", &format!("map_eval tier {}", ev["tier"]));
+    s.check(tag, ev["overall"].as_u64().map_or(false, |v| v <= 3), &format!("map_eval overall severity {}", ev["overall"]));
+    s.check(tag, ev["unknown"].to_string().contains("Critical Hit Chance"), "map_eval: unmatched line not listed as unknown");
+    let rk = s.call(tag, "map_rank", json!({ "from": 1, "count": 3 }));
+    s.check(tag, rk["each"].as_object().map_or(false, |m| m.len() == 3 && m.values().all(|x| x["sev"].is_u64())), "map_rank: no severities");
 }
 
 // PoE2 tree mechanics: class/ascendancy round trip, weapon set allocation, attribute choice.

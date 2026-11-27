@@ -8,7 +8,7 @@ export const fmt = (v) => (Math.abs(v) >= 1e6 ? N1.format(v / 1e6) + ' mi' : NF.
 
 const TYPE_PT = { Physical: 'Físico', Fire: 'Fogo', Cold: 'Gelo', Lightning: 'Raio', Chaos: 'Caos' };
 const MIT_PT = { PhysicalDamageReduction: 'Redução de dano físico', BlockChance: 'Block de ataques', SpellBlockChance: 'Block de feitiços',
-  SpellSuppressionChance: 'Spell Suppression', MeleeEvadeChance: 'Evasão (corpo a corpo)', ProjectileEvadeChance: 'Evasão (projéteis)' };
+  MeleeEvadeChance: 'Evasão (corpo a corpo)', ProjectileEvadeChance: 'Evasão (projéteis)', DeflectChance: 'Deflexão' };
 
 // rows: [{ label, value, display, tip, status?, mark? }] on a 0..max scale
 function hbars(rows, { max, title, sub, unit = '' }) {
@@ -27,7 +27,7 @@ function hbars(rows, { max, title, sub, unit = '' }) {
 
 export function chartsHTML(d) {
   const t = d.tiles;
-  const tiles = [['DPS', fmt(t.dps)], ['Effective Hit Pool', fmt(t.ehp)], ['Vida', fmt(t.life)], ['Energy Shield', fmt(t.es)]]
+  const tiles = [['DPS', fmt(t.dps)], ['Effective Hit Pool', fmt(t.ehp)], ['Vida', fmt(t.life)], ['Energy Shield', fmt(t.es)], ['Spirit', fmt(t.spirit)]]
     .map(([k, v]) => `<div class="ctile"><span>${k}</span><b>${v}</b></div>`).join('');
   const dmgTotal = d.dmg.reduce((s, x) => s + x.value, 0) || 1;
   const dmg = d.dmg.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)
