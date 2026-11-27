@@ -390,7 +390,9 @@ function api.tree_state()
 		ascendClassName = spec.curAscendClassName, treeVersion = spec.treeVersion }
 end
 
--- The UI computes paths itself and sends the full allocation; PoB rebuilds and validates it.
+-- Restores a whole allocation (undo/redo, class or ascendancy change, a web-only edit) the way PoB2 restores its
+-- own undo states and saved builds: ImportFromNodeList with the weapon sets and attribute overrides as stored.
+-- Interactive allocation goes through alloc_node / dealloc_node (PoB2's AllocNode / DeallocNode).
 -- nodes: ids, or { id, ws = 1|2 (weapon set; omitted = both), attr = "Str"|"Dex"|"Int" (attribute nodes) }.
 function api.set_tree(a)
 	local spec = build().spec
@@ -401,11 +403,6 @@ function api.set_tree(a)
 		if type(n) == "table" then weaponSets[id] = tonumber(n.ws); attrs[id] = ATTR_INDEX[n.attr] end
 	end
 	for node, effect in pairs(a.mastery or {}) do masteries[tonumber(node)] = tonumber(effect) end
-	for id in pairs(weaponSets) do
-		-- PoB2's AllocNode never puts ascendancy, keystone or jewel socket nodes in a weapon set
-		local node = spec.nodes[id]
-		if node and (node.ascendancyName or node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket) then weaponSets[id] = nil end
-	end
 	-- attribute choices: rebuild them with PoB2's SwitchAttributeNode (tattoo overrides stay); an attribute node
 	-- without a choice keeps its current one, else Strength like PoB2's AllocNode
 	local prev, overrides = {}, {}
@@ -417,11 +414,83 @@ function api.set_tree(a)
 		local node = spec.tree.nodes[id]
 		if node and node.isAttribute then spec:SwitchAttributeNode(id, attrs[id] or prev[id] or spec.attributeIndex or 1) end
 	end
-	if a.allocMode then spec.allocMode = tonumber(a.allocMode) end -- PoB2's tooltips path in the UI's weapon set mode
+	if a.allocMode then spec.allocMode = tonumber(a.allocMode) end
 	spec:ImportFromNodeList(nil, a.classId, a.ascendClassId, spec.curSecondaryAscendClassId or 0, hashes, weaponSets, spec.hashOverrides, masteries)
 	spec:AddUndoState()
 	recalc()
 	return api.tree_state()
+end
+
+-- PoB2's tree click: AllocNode / DeallocNode in the allocation mode (0 normal, 1/2 weapon set) with the guards
+-- PassiveTreeView applies first. Those guards are local functions inside PassiveTreeView:Draw, so their conditions
+-- are restated here; IsConnectedToWeaponSetNodes is PoB2's own.
+local function treeNode(a)
+	local spec = build().spec
+	spec.allocMode = tonumber(a.mode) or 0
+	return spec, assert(spec.nodes[tonumber(a.id)], "nó inexistente")
+end
+local function globalNode(node) return node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket end
+local function allocBlock(spec, node)
+	if node.alloc then return "Nó já alocado" end
+	if not node.path then return "Sem caminho até este nó" end
+	if globalNode(node) and (spec.allocMode > 0 or build().treeTab.viewer:IsConnectedToWeaponSetNodes(node)) then
+		return "Keystones e encaixes de joia só entram pela árvore principal, sem ligação a nós de conjunto de armas"
+	end
+	if not spec:GetEffectiveAllocationPath(node) then return "Sem caminho até este nó neste modo de alocação" end
+end
+local function treeChanged(spec)
+	spec:AddUndoState()
+	recalc()
+	return api.tree_state()
+end
+
+-- a.id, a.mode, a.attr ("Str"|"Dex"|"Int": PoB2's attribute popup choice for an attribute node)
+function api.alloc_node(a)
+	local spec, node = treeNode(a)
+	local block = allocBlock(spec, node)
+	if block then error(block, 0) end
+	if node.isAttribute and ATTR_INDEX[a.attr] then
+		spec:SwitchAttributeNode(node.id, ATTR_INDEX[a.attr])
+		spec.attributeIndex = ATTR_INDEX[a.attr]
+	end
+	spec:AllocNode(node)
+	return treeChanged(spec)
+end
+
+function api.dealloc_node(a)
+	local spec, node = treeNode(a)
+	if not node.alloc then error("Nó não alocado", 0) end
+	if globalNode(node) and node.allocMode == 0 and spec.allocMode > 0 then
+		error("Keystones e encaixes da árvore principal só saem pela alocação normal", 0)
+	end
+	if node.isAttribute then spec.hashOverrides[node.id] = nil end
+	spec:DeallocNode(node)
+	return treeChanged(spec)
+end
+
+-- PoB2's right click on an allocated attribute node (hotkey path): switch it in place
+function api.set_attribute(a)
+	local spec, node = treeNode(a)
+	assert(node.isAttribute and node.alloc, "não é um nó de atributo alocado")
+	spec:SwitchAttributeNode(node.id, assert(ATTR_INDEX[a.attr], "atributo inválido"))
+	spec.attributeIndex = ATTR_INDEX[a.attr]
+	spec:BuildAllDependsAndPaths()
+	return treeChanged(spec)
+end
+
+-- Hover preview: the nodes PoB2 would allocate (GetEffectiveAllocationPath) or remove (depends), or why it refuses
+function api.alloc_path(a)
+	local spec, node = treeNode(a)
+	local ids = {}
+	if node.alloc then
+		for _, n in ipairs(node.depends or {}) do ids[#ids + 1] = tostring(n.id) end
+		local blocked = globalNode(node) and node.allocMode == 0 and spec.allocMode > 0
+		return { remove = ids, blocked = blocked and "Keystones e encaixes da árvore principal só saem pela alocação normal" or nil }
+	end
+	local block = allocBlock(spec, node)
+	if block then return { add = ids, blocked = block } end
+	for _, n in ipairs(spec:GetEffectiveAllocationPath(node) or {}) do ids[#ids + 1] = tostring(n.id) end
+	return { add = ids }
 end
 
 function api.node_tooltip(a)

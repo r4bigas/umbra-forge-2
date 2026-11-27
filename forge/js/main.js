@@ -1,7 +1,7 @@
 import { loadTree } from './tree.js';
 import { Renderer } from './renderer.js';
 import { summarize, nodeStats, aggregate, CAT_LABEL, ATTRS, attrStats } from './stats.js';
-import { decodeCode, encodeCode, parseBuild, serializeBuild } from './pob.js';
+import { decodeCode, encodeCode, parseBuild, serializeBuild, packShare, unpackShare } from './pob.js';
 import { renderMeta } from './meta.js';
 import { engine } from './engine.js';
 import { mountAtlas, atlasUndo, atlasCanUndo } from './atlas.js';
@@ -23,7 +23,7 @@ const TYPE_LABEL = { normal: 'Passiva', notable: 'Notável', keystone: 'Keystone
 let tree, renderer, gamedata = { gems: {}, displayStats: [] };
 // ws: PoE2 weapon set (1|2) of allocated nodes; attr: chosen attribute ('Str'|'Dex'|'Int') of attribute nodes
 const state = { classIndex: 0, ascIndex: 0, ascId: null, level: 90, alloc: new Set(), mastery: new Map(), ws: new Map(), attr: new Map() };
-const ui = { allocMode: 0, lastAttr: 'Str', hover: null, preview: { add: new Set(), remove: new Set() }, matches: new Set(), matchList: [], focus: null, view: 'tree', imported: null, touchArmed: null };
+const ui = { allocMode: 0, hover: null, preview: { add: new Set(), remove: new Set() }, matches: new Set(), matchList: [], focus: null, view: 'tree', imported: null, touchArmed: null };
 const undoStack = { past: [], future: [] };
 
 // ---------------------------------------------------------------- state
@@ -98,7 +98,7 @@ function syncTree() {
     try {
       const node = (id) => state.ws.has(id) || state.attr.has(id) ? { id, ws: state.ws.get(id), attr: state.attr.get(id) } : id;
       await engine.call('set_tree', { classId: tree.classId(state.classIndex), ascendClassId: state.ascIndex, nodes: [...[...state.alloc].map(node), ...(ui.extra || [])],
-        mastery: Object.fromEntries(state.mastery), allocMode: ui.allocMode }, 'tree');
+        mastery: Object.fromEntries(state.mastery) }, 'tree');
       refreshEngine('tree');
     } catch (e) { toast('PoB: ' + e, false, true); }
   }, 60);
@@ -192,30 +192,7 @@ async function engineAction(act) {
 
 function save() {
   try { localStorage.setItem(STORE, snapshot()); } catch { /* storage unavailable */ }
-  history.replaceState(null, '', '#b=' + packShare());
-}
-
-// Compact share link: class, ascendancy, level, node ids and mastery picks as uint16s.
-function packShare() {
-  const nodes = [...state.alloc].map(Number).filter((n) => n < 65536); // cluster-jewel nodes don't fit (and need PoB)
-  const mast = [...state.mastery].filter(([id]) => state.alloc.has(id));
-  const buf = new DataView(new ArrayBuffer(6 + nodes.length * 2 + mast.length * 4));
-  buf.setUint8(0, 1); buf.setUint8(1, state.classIndex); buf.setUint8(2, state.ascIndex); buf.setUint8(3, state.level);
-  buf.setUint16(4, nodes.length);
-  nodes.forEach((n, i) => buf.setUint16(6 + i * 2, n));
-  mast.forEach(([n, e], i) => { buf.setUint16(6 + nodes.length * 2 + i * 4, Number(n)); buf.setUint16(8 + nodes.length * 2 + i * 4, Number(e)); });
-  let bin = ''; new Uint8Array(buf.buffer).forEach((b) => (bin += String.fromCharCode(b)));
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function unpackShare(s) {
-  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
-  const buf = new DataView(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer);
-  if (buf.getUint8(0) !== 1) throw new Error('versão de link desconhecida');
-  const count = buf.getUint16(4);
-  const n = [], m = [];
-  for (let i = 0; i < count; i++) n.push(String(buf.getUint16(6 + i * 2)));
-  for (let o = 6 + count * 2; o + 4 <= buf.byteLength; o += 4) m.push([String(buf.getUint16(o)), String(buf.getUint16(o + 2))]);
-  return JSON.stringify({ c: buf.getUint8(1), a: buf.getUint8(2), l: buf.getUint8(3), n, m });
+  history.replaceState(null, '', '#b=' + packShare(state));
 }
 
 // ---------------------------------------------------------------- camera
@@ -298,6 +275,11 @@ function previewFor(node) {
 
 function activate(node) {
   if (!node) return;
+  if (engine && node.type !== 'classStart') {
+    if (node.isAttribute && !state.alloc.has(node.id)) openAttr(node);
+    else engineTree(state.alloc.has(node.id) ? 'dealloc_node' : 'alloc_node', { id: node.id });
+    return;
+  }
   if (state.alloc.has(node.id)) {
     const orphans = tree.orphansOf(node, state);
     commit(() => orphans.forEach((n) => state.alloc.delete(n.id)));
@@ -318,14 +300,33 @@ function activate(node) {
   if (pts.main > pts.mainMax || pts.asc > pts.ascMax) toast('Acima do limite de pontos', true);
 }
 
-// PoB2's AllocNode: the path goes to the weapon set being allocated (never ascendancy, keystone or socket nodes)
-// and its attribute nodes take the last chosen attribute
-function allocPath(path) {
-  for (const n of path) {
-    state.alloc.add(n.id);
-    if (ui.allocMode && !n.ascendancyName && n.type !== 'keystone' && n.type !== 'socket' && !n.containJewelSocket) state.ws.set(n.id, ui.allocMode);
-    if (n.isAttribute && !state.attr.has(n.id)) state.attr.set(n.id, ui.lastAttr);
-  }
+function allocPath(path) { for (const n of path) state.alloc.add(n.id); }
+
+// With the engine, tree clicks are PoB2's own: AllocNode / DeallocNode in the weapon set mode, its tree view guards,
+// SwitchAttributeNode. The planner adopts PoB2's resulting tree (one undo step) without sending it back.
+async function engineTree(method, args) {
+  try { adoptTree(await engine.call(method, { ...args, mode: ui.allocMode })); }
+  catch (e) { toast(String(e).replace(/^(?:[\w ]*error: )+/i, '').replace(/\nstack traceback[\s\S]*/, ''), false, true); }
+}
+function adoptTree(t) {
+  ui.pulling = true;
+  commit(() => {
+    state.alloc = new Set(t.alloc.filter((id) => tree.nodes.has(id) && tree.nodes.get(id).type !== 'classStart'));
+    state.ws = new Map(Object.entries(t.ws || {})); state.attr = new Map(Object.entries(t.attr || {}));
+  });
+  ui.pulling = false;
+  refreshEngine('tree');
+}
+// Hover preview from PoB2 (GetEffectiveAllocationPath / depends), replacing the planner's guess when it arrives
+function enginePreview(node) {
+  engine.call('alloc_path', { id: node.id, mode: ui.allocMode }, 'path').then((p) => {
+    if (!p || ui.hover !== node) return;
+    ui.preview = { add: new Set(p.add || []), remove: new Set(p.remove || []) };
+    const foot = $('#tip footer'), n = (p.add || p.remove).length;
+    if (foot && p.blocked) foot.innerHTML = `<span class="tip-blocked">${esc(p.blocked)}</span>`;
+    else if (foot?.querySelector('.tip-cost')) foot.querySelector('.tip-cost').textContent = `${p.remove ? '−' : '+'}${n} ${n === 1 ? 'ponto' : 'pontos'}`;
+    requestDraw();
+  }).catch(() => {});
 }
 
 // PoE2 attribute node: choose Strength, Dexterity or Intelligence (on allocation, or right click to change)
@@ -341,13 +342,14 @@ function openAttr(node, path) {
   const [sx, sy] = renderer.toScreen(node.x, node.y);
   placeFloating(pop, sx, sy);
   pop.hidden = false;
-  pop.querySelector(`[data-attr="${cur || ui.lastAttr}"]`)?.focus();
+  pop.querySelector(`[data-attr="${cur || 'Str'}"]`)?.focus();
   pop.onclick = (ev) => {
     const b = ev.target.closest('button[data-attr]');
     if (!b) return;
-    ui.lastAttr = b.dataset.attr;
-    commit(() => { if (path) allocPath(path); state.attr.set(node.id, b.dataset.attr); });
+    const attr = b.dataset.attr;
     closeMastery();
+    if (engine) { engineTree(state.alloc.has(node.id) ? 'set_attribute' : 'alloc_node', { id: node.id, attr }); return; }
+    commit(() => { if (path) allocPath(path); state.attr.set(node.id, attr); });
   };
 }
 
@@ -356,7 +358,6 @@ function setAllocMode(m) {
   ui.allocMode = ui.allocMode === m ? 0 : m;
   for (const b of $$('[data-action^="ws-"]')) b.setAttribute('aria-pressed', String(b.dataset.action === 'ws-' + ui.allocMode));
   toast(ui.allocMode ? `Alocando no conjunto de armas ${ui.allocMode === 1 ? 'I' : 'II'}` : 'Alocação normal');
-  if (engine) syncTree();
 }
 
 function openMastery(node, path) {
@@ -542,6 +543,7 @@ function hoverAt(x, y) {
     const info = previewFor(n && renderer.visible(n, viewState()) ? n : null);
     $('#tree').style.cursor = n ? 'pointer' : '';
     showTip(n, x, y, info);
+    if (engine && info) enginePreview(n);
     requestDraw();
   } else if (n) placeFloating($('#tip'), x, y);
 }

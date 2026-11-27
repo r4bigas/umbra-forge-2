@@ -160,6 +160,54 @@ fn tree_mechanics(s: &mut Sweep, root: &std::path::Path) {
     s.check(t, st["attr"].get("56216").is_none(), "deallocated attribute node kept its override");
     let st = s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": ["44871", "56216"] }));
     s.check(t, st["attr"]["56216"] == "Str", &format!("default attribute {} (want Str)", st["attr"]["56216"]));
+    // interactive allocation goes through PoB2's own AllocNode / DeallocNode in the chosen weapon set mode
+    let ids = |v: &Value| -> Vec<String> { let mut l: Vec<String> = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(); l.sort(); l };
+    s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": [] }));
+    let st = s.call(t, "alloc_node", json!({ "id": "44871", "mode": 1 }));
+    s.check(t, st["ws"]["44871"] == 1, &format!("alloc_node mode 1: ws {}", st["ws"]));
+    // a set II node whose nearest route runs through set I: PoB2 re-routes from set II compatible roots or refuses
+    let before = ids(&st["alloc"]);
+    let p = s.call(t, "alloc_path", json!({ "id": "56216", "mode": 2 }));
+    s.check(t, !ids(&p["add"]).contains(&"44871".to_string()), &format!("set II path runs through set I node 44871: {}", p["add"]));
+    match s.engine.call("alloc_node", &json!({ "id": "56216", "mode": 2, "attr": "Str" }).to_string()) {
+        Ok(r) => {
+            let st: Value = serde_json::from_str(&r).unwrap();
+            let added: Vec<String> = ids(&st["alloc"]).into_iter().filter(|x| !before.contains(x)).collect();
+            println!("[{t}] set II via set I: re-routed through {added:?}");
+            s.check(t, p["blocked"].is_null() && added == ids(&p["add"]), &format!("alloc_node added {added:?}, alloc_path said {}", p));
+            s.check(t, added.iter().all(|x| st["ws"][x.as_str()] == 2) && st["ws"]["44871"] == 1, &format!("re-routed set II path ws {}", st["ws"]));
+        }
+        Err(e) => {
+            println!("[{t}] set II via set I: refused ({e})");
+            s.check(t, p["blocked"].is_string(), &format!("alloc_node refused ({e}) but alloc_path offered {}", p["add"]));
+            let st = s.call(t, "tree_state", Value::Null);
+            s.check(t, ids(&st["alloc"]) == before, "refused alloc_node changed the tree");
+        }
+    }
+    // keystones never go into a weapon set (PassiveTreeView guard), and main-tree keystones only leave in normal mode
+    let keystone = tree["nodes"].as_object().unwrap().iter()
+        .find(|(_, n)| n["isKeystone"] == true && n["ascendancyName"].is_null()).map(|(k, _)| k.clone()).unwrap();
+    s.check(t, s.engine.call("alloc_node", &json!({ "id": keystone, "mode": 2 }).to_string()).is_err(), "keystone allocated in weapon set mode");
+    let st = s.call(t, "alloc_node", json!({ "id": keystone, "mode": 0 }));
+    s.check(t, st["alloc"].as_array().map_or(false, |a| a.iter().any(|x| x.as_str() == Some(keystone.as_str()))), "keystone not allocated in normal mode");
+    s.check(t, s.engine.call("dealloc_node", &json!({ "id": keystone, "mode": 1 }).to_string()).is_err(), "main-tree keystone deallocated in weapon set mode");
+    s.call(t, "dealloc_node", json!({ "id": keystone, "mode": 0 }));
+    // a set I node counts only while set I is active
+    s.call(t, "set_tree", json!({ "classId": witch, "ascendClassId": 0, "nodes": [] }));
+    s.call(t, "alloc_node", json!({ "id": "44871", "mode": 0 }));
+    let st = s.call(t, "alloc_node", json!({ "id": "56216", "mode": 1, "attr": "Str" }));
+    s.check(t, st["ws"]["56216"] == 1 && st["attr"]["56216"] == "Str", &format!("alloc_node mode 1 attr Str: ws {} attr {}", st["ws"], st["attr"]));
+    s.call(t, "weapon_swap", json!({ "second": false }));
+    let s1 = s.call(t, "output", Value::Null)["Str"].as_f64().unwrap_or(0.0);
+    s.call(t, "weapon_swap", json!({ "second": true }));
+    let s2 = s.call(t, "output", Value::Null)["Str"].as_f64().unwrap_or(0.0);
+    s.check(t, s1 == s2 + 5.0, &format!("set I node with set II active: Str {s1} -> {s2} (want -5)"));
+    s.call(t, "weapon_swap", json!({ "second": false }));
+    let st = s.call(t, "set_attribute", json!({ "id": "56216", "attr": "Int", "mode": 0 }));
+    s.check(t, st["attr"]["56216"] == "Int", &format!("set_attribute: {}", st["attr"]));
+    let st = s.call(t, "dealloc_node", json!({ "id": "56216", "mode": 0 }));
+    s.check(t, st["attr"].get("56216").is_none() && st["ws"].get("56216").is_none(), "dealloc_node left ws/attr behind");
+
     // the other tree methods inherited from Umbra 1 must work on PoB2
     let tip = s.call(t, "node_tooltip", json!({ "node": "56216" }));
     s.check(t, tip.as_array().map_or(false, |l| !l.is_empty()), "node_tooltip empty");

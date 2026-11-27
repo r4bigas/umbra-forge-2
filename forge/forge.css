@@ -903,3 +903,4 @@ body.engine .web-only { display: none !important; }
 .pt-ws .ws-1 { color: #ff5a6e; }
 .pt-ws .ws-2 { color: #33ff77; }
 .pt-ws { flex-basis: 100%; margin: 0; }
+.tip-blocked { color: var(--text-3); font-size: 12px; }

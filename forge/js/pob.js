@@ -149,3 +149,41 @@ export function serializeBuild(base, state, tree) {
   spec.querySelector('URL')?.remove(); // stale GGG URL would override our node list
   return new XMLSerializer().serializeToString(doc);
 }
+
+// Compact share link: class, ascendancy, level, node ids and mastery picks as uint16s.
+// v2 adds one byte per node: weapon set (bits 0-1) and attribute choice (bits 2-3: 1 Str, 2 Dex, 3 Int).
+const SHARE_ATTRS = ['', 'Str', 'Dex', 'Int'];
+export function packShare(state) {
+  const nodes = [...state.alloc].filter((id) => Number(id) < 65536); // cluster-jewel nodes don't fit (and need PoB)
+  const mast = [...state.mastery].filter(([id]) => state.alloc.has(id));
+  const n = nodes.length, buf = new DataView(new ArrayBuffer(6 + n * 3 + mast.length * 4));
+  buf.setUint8(0, 2); buf.setUint8(1, state.classIndex); buf.setUint8(2, state.ascIndex); buf.setUint8(3, state.level);
+  buf.setUint16(4, n);
+  nodes.forEach((id, i) => {
+    buf.setUint16(6 + i * 2, Number(id));
+    buf.setUint8(6 + n * 2 + i, (state.ws?.get(id) || 0) | (Math.max(0, SHARE_ATTRS.indexOf(state.attr?.get(id) || '')) << 2));
+  });
+  mast.forEach(([id, e], i) => { buf.setUint16(6 + n * 3 + i * 4, Number(id)); buf.setUint16(8 + n * 3 + i * 4, Number(e)); });
+  let bin = ''; new Uint8Array(buf.buffer).forEach((b) => (bin += String.fromCharCode(b)));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+// Returns the planner's snapshot JSON; reads v1 (no weapon sets or attributes) and v2 links.
+export function unpackShare(s) {
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+  const buf = new DataView(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer);
+  const ver = buf.getUint8(0);
+  if (ver !== 1 && ver !== 2) throw new Error('versão de link desconhecida');
+  const count = buf.getUint16(4);
+  const n = [], m = [], w = [], t = [];
+  for (let i = 0; i < count; i++) {
+    const id = String(buf.getUint16(6 + i * 2));
+    n.push(id);
+    if (ver === 2) {
+      const f = buf.getUint8(6 + count * 2 + i);
+      if (f & 3) w.push([id, f & 3]);
+      if (f >> 2) t.push([id, SHARE_ATTRS[f >> 2]]);
+    }
+  }
+  for (let o = 6 + count * (ver === 2 ? 3 : 2); o + 4 <= buf.byteLength; o += 4) m.push([String(buf.getUint16(o)), String(buf.getUint16(o + 2))]);
+  return JSON.stringify({ c: buf.getUint8(1), a: buf.getUint8(2), l: buf.getUint8(3), n, m, w, t });
+}

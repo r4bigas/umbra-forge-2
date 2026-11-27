@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { PassiveTree } from '../forge/js/tree.js';
 import { aggregate, summarize, nodeStats } from '../forge/js/stats.js';
-import { parseItem } from '../forge/js/pob.js';
+import { parseItem, packShare, unpackShare } from '../forge/js/pob.js';
 
 const raw = JSON.parse(readFileSync(new URL('../assets/tree/tree.json', import.meta.url), 'utf8'));
 const tree = new PassiveTree(raw);
@@ -43,7 +43,7 @@ for (let ci = 0; ci < tree.classes.length; ci++) {
   assert.equal(tree.orphansOf(path[0], state).length, path.length);
   // attributes: base + tree text only (no double counting of grantedX)
   const s = summarize(tree, state);
-  const strLines = path.flatMap((n) => nodeStats(n, state)) // unchosen attribute nodes count as Strength, like PoB2.filter((l) => /Strength|all Attributes/.test(l));
+  const strLines = path.flatMap((n) => nodeStats(n, state)).filter((l) => /Strength|all Attributes/.test(l)); // unchosen attribute nodes count as Strength, like PoB2
   assert.ok(s.str >= tree.classes[ci].base_str && s.str <= tree.classes[ci].base_str + 30 * strLines.length, `class ${ci}: str ${s.str} from ${strLines}`);
 }
 
@@ -82,3 +82,16 @@ assert.deepEqual(it.mods, ['+15% to Fire and Chaos Resistances', '+105 to maximu
 assert.deepEqual(it.flags, ['Fractured Item', 'Corrupted']);
 
 console.log('selfcheck ok:', tree.nodes.size, 'nodes,', tree.edges.length, 'edges');
+
+// share link v2 keeps weapon sets and attribute choices; v1 links still read
+{
+  const st = { classIndex: 3, ascIndex: 2, level: 77, alloc: new Set(['44871', '56216', '10364']), mastery: new Map(),
+    ws: new Map([['44871', 1], ['56216', 2]]), attr: new Map([['56216', 'Dex']]) };
+  const back = JSON.parse(unpackShare(packShare(st)));
+  assert.deepEqual([back.c, back.a, back.l, back.n], [3, 2, 77, ['44871', '56216', '10364']]);
+  assert.deepEqual(back.w, [['44871', 1], ['56216', 2]]);
+  assert.deepEqual(back.t, [['56216', 'Dex']]);
+  const v1 = btoa(String.fromCharCode(1, 0, 0, 90, 0, 1, 0xaf, 0x47)).replace(/=+$/, '');
+  const old = JSON.parse(unpackShare(v1));
+  assert.deepEqual([old.n, old.w, old.t], [['44871'], [], []]);
+}
