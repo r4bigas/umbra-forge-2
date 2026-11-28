@@ -373,30 +373,58 @@ local function parseWaystone(text)
 	api.map_mods()
 	local n = tonumber(text:match("[Ww]aystone [Tt]ier:%s*(%d+)") or text:match("[Mm]ap [Tt]ier:%s*(%d+)") or text:match("%([Tt]ier (%d+)%)") or 0)
 	local tier = n >= 11 and "HIGH" or n >= 6 and "MED" or n > 0 and "LOW" or nil
-	local found, seen, unknown = {}, {}, {}
+	local lines = {}
 	for raw in (text .. "\n"):gmatch("([^\n]*)\n") do
 		local line = raw:gsub("\r", ""):gsub("%s*%((%a+)%)%s*$", ""):match("^%s*(.-)%s*$")
 		local low = line:lower()
 		local skip = line == "" or (low:match("^[^:]+:%s") and not low:find("%", 1, true))
 		for _, p in ipairs(notModLine) do if low:find("^" .. p) then skip = true end end
-		if not skip then
-			local hit
-			for _, m in ipairs(mapModList) do
-				for _, pat in ipairs(m.pats) do if low:find(pat) then hit = m; break end end
-				if hit then break end
+		if not skip then lines[#lines + 1] = { text = line, low = low } end
+	end
+	-- each line counts for one affix only. Affixes whose every line is present claim their lines first, most lines
+	-- first, so "more Monster Life" + "cannot be Stunned" is Unwavering, not Fecund as well.
+	local found, seen = {}, {}
+	local byLines = {}
+	for i, m in ipairs(mapModList) do byLines[i] = m end
+	table.sort(byLines, function(x, y) if #x.pats ~= #y.pats then return #x.pats > #y.pats end return x.name < y.name end)
+	for _, m in ipairs(byLines) do
+		if #m.pats > 1 then
+			local claim, taken = {}, {}
+			for _, pat in ipairs(m.pats) do
+				for i, l in ipairs(lines) do
+					if not l.used and not taken[i] and l.low:find(pat) then taken[i] = true; claim[#claim + 1] = i; break end
+				end
 			end
-			if hit then
-				if not seen[hit.name] then seen[hit.name] = true; found[#found + 1] = { name = hit.name, line = line } end
-			elseif low:find("monster") or low:find("player") or low:find("unique boss") or low:find("area") or low:find("cursed") or low:find("%", 1, true) then
-				unknown[#unknown + 1] = line
+			if #claim == #m.pats then
+				local texts = {}
+				for _, i in ipairs(claim) do lines[i].used = true; texts[#texts + 1] = lines[i].text end
+				seen[m.name] = true
+				found[#found + 1] = { name = m.name, line = table.concat(texts, " / "), at = claim[1] }
 			end
 		end
 	end
+	local unknown = {}
+	for i, l in ipairs(lines) do
+		if not l.used then
+			local hit
+			for _, m in ipairs(mapModList) do
+				for _, pat in ipairs(m.pats) do if l.low:find(pat) then hit = m; break end end
+				if hit then break end
+			end
+			if hit then
+				if not seen[hit.name] then seen[hit.name] = true; found[#found + 1] = { name = hit.name, line = l.text, at = i } end
+			elseif l.low:find("monster") or l.low:find("player") or l.low:find("unique boss") or l.low:find("area") or l.low:find("cursed") or l.low:find("%", 1, true) then
+				unknown[#unknown + 1] = l.text
+			end
+		end
+	end
+	table.sort(found, function(x, y) return x.at < y.at end) -- text order
 	return tier, found, unknown
 end
 
 -- { text = waystone copy-paste, tier = "HIGH"|"MED"|"LOW" (a tier read from the text wins) }
--- -> { tier, rows = [{ name, line, sev, why }], unknown = [lines], base, all, overall }
+-- -> { tier, rows = [{ name, line, sev, why }], unknown = [lines], base, all, overall, partial, unknownCount }
+-- partial: some modifier lines matched no PoB2 affix, so overall only rates the lines PoB2 knows
 function api.map_eval(a)
 	local tier, found, unknown = parseWaystone(a.text or "")
 	tier = tier or a.tier or "HIGH"
@@ -411,7 +439,7 @@ function api.map_eval(a)
 		rows[i] = { name = f.name, line = f.line, sev = s.sev, why = s.why }
 		overall = math.max(overall, s.sev)
 	end
-	return { tier = tier, rows = rows, unknown = unknown, base = base, all = all, overall = overall }
+	return { tier = tier, rows = rows, unknown = unknown, base = base, all = all, overall = overall, partial = #unknown > 0, unknownCount = #unknown }
 end
 
 -- every affix alone with its severity, in slices so other engine calls are not held up ({ from, count, tier })

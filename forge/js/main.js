@@ -914,7 +914,7 @@ async function boot() {
   window.__forge = { renderer, tree, state }; // debug handle for devtools
   $('#tree-version').textContent = 'Árvore ' + tree.version;
   // game version from PoB2's tree data (latest tree), never a hardcoded league
-  $('#game-version').lastChild.textContent = 'PoE2 ' + tree.version;
+  $('#game-version').textContent = 'PoE2 ' + tree.version;
   bindShell();
   bindCanvas();
   let restored = false;

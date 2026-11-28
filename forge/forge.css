@@ -132,6 +132,8 @@ button:disabled { cursor: not-allowed; }
   transition: background var(--t-fast), color var(--t-fast);
 }
 .tabs button:hover { color: var(--text); }
+/* game version: a plain label at the end of the tabs, not a tab */
+.tabs .game-version { flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; color: var(--text-3, var(--text-2)); font: 600 12px var(--mono, inherit); white-space: nowrap; cursor: default; }
 .tabs button[aria-current='page'] { background: var(--surface-3); color: var(--brass-hi); box-shadow: 0 1px 0 rgba(255, 240, 210, 0.07) inset, 0 2px 8px rgba(0, 0, 0, 0.4); }
 .bar-actions { display: flex; align-items: center; gap: 4px; }
 .side-toggle { display: none; }

@@ -139,6 +139,29 @@ fn extras_sweep(s: &mut Sweep, tag: &str) {
     s.check(tag, ev["unknown"].to_string().contains("Critical Hit Chance"), "map_eval: unmatched line not listed as unknown");
     let rk = s.call(tag, "map_rank", json!({ "from": 1, "count": 3 }));
     s.check(tag, rk["each"].as_object().map_or(false, |m| m.len() == 3 && m.values().all(|x| x["sev"].is_u64())), "map_rank: no severities");
+
+    // a waystone with lines PoB2 can't rate is a partial verdict, never a plain "Tranquilo"
+    let ev = s.call(tag, "map_eval", json!({ "text": "Waystone Tier: 15\n+30% Monster Elemental Resistances\nMonsters deal 25% of Damage as Extra Fire\n" }));
+    s.check(tag, ev["partial"] == true && ev["unknownCount"] == 1, &format!("map_eval partial {} unknownCount {}", ev["partial"], ev["unknownCount"]));
+    let ev = s.call(tag, "map_eval", json!({ "text": "+30% Monster Elemental Resistances\n" }));
+    s.check(tag, ev["partial"] == false, "map_eval: fully known waystone marked partial");
+    // one line counts for one affix: Unwavering's two lines are not also Fecund
+    let ev = s.call(tag, "map_eval", json!({ "text": "25% more Monster Life\nMonsters cannot be Stunned\n" }));
+    let names: Vec<&str> = ev["rows"].as_array().map(|l| l.iter().filter_map(|x| x["name"].as_str()).collect()).unwrap_or_default();
+    s.check(tag, names == ["Unwavering"], &format!("overlapping lines matched {names:?}"));
+
+    // more monster elemental resistance never raises DPS, unless the build inverts enemy resistances
+    // (attack.xml: Rakiata's Flow, HitsInvertEleResChance). There it must equal PoB2's own config path:
+    // Resistant adds +40% to the Pinnacle preset's 50%, capped at 75%.
+    let ev = s.call(tag, "map_eval", json!({ "text": "+30% Monster Elemental Resistances\n" }));
+    let (base, all) = (ev["base"]["dps"].as_f64().unwrap_or(0.0), ev["all"]["dps"].as_f64().unwrap_or(0.0));
+    if tag == "attack" {
+        for k in ["enemyFireResist", "enemyColdResist", "enemyLightningResist"] { s.call(tag, "config_set", json!({ "var": k, "value": 75 })); }
+        let pob = s.call(tag, "output", Value::Null)["CombinedDPS"].as_f64().unwrap_or(0.0);
+        s.check(tag, pob > 0.0 && (all / pob - 1.0).abs() < 0.005, &format!("Resistant DPS {all} != PoB2 config enemy res 75 DPS {pob}"));
+    } else {
+        s.check(tag, all <= base * 1.000001, &format!("Resistant raised DPS {base} -> {all}"));
+    }
 }
 
 // PoE2 tree mechanics: class/ascendancy round trip, weapon set allocation, attribute choice.

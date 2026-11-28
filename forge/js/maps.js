@@ -28,18 +28,29 @@ async function loadMods() {
 }
 
 const chip = (sev) => `<span class="sev ${SEV[sev].key}">${SEV[sev].label}</span>`;
-const unknownList = (u) => (u.length ? `<details class="map-unknown"><summary>${u.length} linha(s) não reconhecida(s)</summary><ul>${u.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p class="muted">O PoB2 não modela esses mods; confira na mão.</p></details>` : '');
+// open by default: these lines are not in the verdict, so the player must see them
+const unknownList = (u) => (u.length ? `<details class="map-unknown" open><summary>${u.length} linha(s) não reconhecida(s)</summary><ul>${u.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p class="muted">O PoB2 não modela esses mods; confira na mão.</p></details>` : '');
+
+// A partial verdict (lines PoB2 can't rate) never reassures: no "Tranquilo", and the gap is said up front.
+function verdict(r, overall) {
+  const eyebrow = `<span class="eyebrow">Para esta build · ${esc(TIER_PT[r.tier])}</span>`;
+  if (!r.partial) return `<div class="map-verdict ${SEV[overall].key}">${eyebrow}<b>${SEV[overall].label}</b><p>${SEV[overall].hint}</p></div>`;
+  const gap = `Parcial: ${r.unknownCount} linha(s) não avaliada(s)`;
+  if (overall === 0) return `<div class="map-verdict warn">${eyebrow}<b>${gap}</b><p>Os mods que o PoB2 conhece não pesam para esta build, mas o resto não foi calculado. Confira as linhas abaixo na mão.</p></div>`;
+  return `<div class="map-verdict ${SEV[overall].key}">${eyebrow}<b>${SEV[overall].label}</b><p><strong>${gap}</strong>: o risco real pode ser maior. ${SEV[overall].hint}</p></div>`;
+}
 
 function renderResult(root) {
   const box = $('#map-result', root);
   const r = st.result;
   if (!r) { box.innerHTML = '<h3>Resultado</h3><p class="muted">Cole o texto de um waystone (Ctrl+C no jogo) e clique em Analisar.</p>'; return; }
-  if (!r.rows.length) { box.innerHTML = `<h3>Resultado</h3><p class="muted">Nenhum mod de waystone reconhecido.</p>${unknownList(r.unknown)}`; return; }
+  const unknown = Array.isArray(r.unknown) ? r.unknown : [];
+  if (!r.rows.length) { box.innerHTML = `<h3>Resultado</h3><p class="muted">Nenhum mod de waystone reconhecido.</p>${unknownList(unknown)}`; return; }
   const { base, all, overall } = r;
   const minEle = (o) => Math.min(o.maxHit.Fire, o.maxHit.Cold, o.maxHit.Lightning);
   const delta = (a, b) => (b > 0 && Math.abs(1 - a / b) >= 0.005 ? ` <small class="${a < b ? 'down' : 'up'}">${pct(1 - a / b)}</small>` : '');
   box.innerHTML = `
-    <div class="map-verdict ${SEV[overall].key}"><span class="eyebrow">Para esta build · ${esc(TIER_PT[r.tier])}</span><b>${SEV[overall].label}</b><p>${SEV[overall].hint}</p></div>
+    ${verdict(r, overall)}
     <div class="map-nums">
       <div><span>Effective Hit Pool</span><b>${NF.format(all.ehp)}</b>${delta(all.ehp, base.ehp)}</div>
       <div><span>Maior hit físico</span><b>${NF.format(all.maxHit.Physical)}</b>${delta(all.maxHit.Physical, base.maxHit.Physical)}</div>
@@ -48,7 +59,7 @@ function renderResult(root) {
       <div><span>DPS</span><b>${NF.format(all.dps)}</b>${delta(all.dps, base.dps)}</div>
     </div>
     <ul class="map-mods">${[...r.rows].sort((a, b) => b.sev - a.sev).map((x) => `<li>${chip(x.sev)}<span class="mm-text">${esc(x.line)}<small>${esc(x.why.join(' · ') || 'sem efeito relevante nos números do PoB')}</small></span></li>`).join('')}</ul>
-    ${unknownList(r.unknown)}`;
+    ${unknownList(unknown)}`;
 }
 
 async function analyze(root) {
@@ -74,7 +85,7 @@ function renderRank(root) {
     <div class="map-regex">${tiers.map((t, i) => {
       const r = regexFor(t.excl);
       return `<section class="rx">
-        <header><h4>${esc(t.title)}</h4><small>${esc(t.sub)} · ${t.excl.length} mod(s)</small></header>
+        <header><h4>${esc(t.title)}</h4><small>${esc(t.sub)} · ${t.excl.length} de ${mods.length} mods do PoB2</small></header>
         ${t.excl.length ? `<div class="rx-row"><code id="rx-${i}">${esc(r.text)}</code><button type="button" class="btn sm" data-copy="rx-${i}">Copiar</button></div>
         ${r.over ? '<p class="warn-note">Passou de 250 caracteres (limite da busca do jogo): os últimos mods ficaram de fora.</p>' : ''}` : '<p class="muted">Nenhum mod para excluir: qualquer waystone serve.</p>'}
       </section>`;
@@ -114,7 +125,7 @@ export async function renderMaps(root, c) {
       <section class="panel" id="map-result" aria-live="polite"></section>
     </div>
     <section class="panel map-rank-panel">
-      <div class="row spread"><div><h3>Regex por dificuldade</h3><p class="muted">Classifica todos os mods de waystone para esta build e gera buscas para o stash (Ctrl+F). Só aparecem waystones sem os mods excluídos.</p></div>
+      <div class="row spread"><div><h3>Regex por dificuldade</h3><p class="muted">Classifica para esta build os mods de waystone que o PoB2 conhece e gera buscas para o stash (Ctrl+F). Só aparecem waystones sem os mods excluídos. Mods que o PoB2 não modela não entram nas buscas.</p></div>
         <button type="button" class="btn primary sm" data-map="rank">${st.rank ? 'Recalcular' : 'Gerar regex'}</button></div>
       <div id="map-rank"></div>
     </section>`;

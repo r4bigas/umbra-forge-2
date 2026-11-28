@@ -34,7 +34,8 @@
       <button type="button" class="engine-only" data-goto="compare" aria-current="false" data-icon="compare" data-size="16">Comparar</button>
       <button type="button" class="engine-only" data-goto="maps" aria-current="false" data-icon="fit" data-size="16">Mapas</button>
       <!-- no Atlas tab: the atlas tree is deferred in Umbra Forge 2 -->
-      <button type="button" data-goto="meta" id="game-version" aria-current="false" data-icon="crown" data-size="16">PoE2</button>
+      <!-- no meta tab: Umbra 1's league view is PoE1 data. The game version is a label, not a link -->
+      <span class="game-version" id="game-version" title="Versão do jogo (árvore mais recente do PoB2)">PoE2</span>
     </nav>
     <div class="bar-actions">
       <button type="button" class="icon-btn" id="undo" data-action="undo" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-icon="undo" disabled></button>
