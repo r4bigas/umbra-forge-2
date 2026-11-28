@@ -268,6 +268,23 @@ fn tree_mechanics(s: &mut Sweep, root: &std::path::Path) {
     let tl = s.call(t, "timeless_open", Value::Null);
     s.check(t, !tl.is_null(), "timeless_open returned nothing");
     s.call(t, "editor_popup_close", Value::Null);
+
+    // official tree link: PoB2's Export Tree link, Reset, then PoB2's Import Tree restores the same nodes
+    let before = s.call(t, "tree_state", Value::Null)["alloc"].as_array().map_or(0, |a| a.len());
+    let ex = s.call(t, "tree_link_open", json!({ "export": true }));
+    let link = find_ctrl(&ex["popup"]["controls"], "edit").and_then(|c| c["text"].as_str()).unwrap_or("").to_string();
+    s.call(t, "editor_popup_close", Value::Null);
+    // PoE2 trees have no official web URL in PoB2, so Export Tree gives the bare tree code
+    s.check(t, link.len() > 8, &format!("tree export link: {link}"));
+    s.call(t, "tree_link_open", Value::Null);
+    s.call(t, "editor_set", json!({ "scope": "build", "popup": true, "name": "name", "text": "Link" }));
+    s.call(t, "editor_set", json!({ "scope": "build", "popup": true, "name": "edit", "text": link }));
+    let st = s.call(t, "editor_set", json!({ "scope": "build", "popup": true, "name": "import", "click": true }));
+    // PoB2 closes the popup only when DecodeURL succeeded (it then makes the link the new active tree)
+    s.check(t, st["popup"].is_null(), &format!("tree import kept the popup open: {}", st["popup"]["title"]));
+    if !st["popup"].is_null() { s.call(t, "editor_popup_close", Value::Null); }
+    let after = s.call(t, "tree_state", Value::Null)["alloc"].as_array().map_or(0, |a| a.len());
+    s.check(t, before > 1 && after == before, &format!("tree link round trip: {before} nodes before, {after} after"));
 }
 
 fn opt_text(o: &Value) -> String {

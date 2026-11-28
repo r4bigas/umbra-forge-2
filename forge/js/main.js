@@ -833,7 +833,8 @@ function bindShell() {
         reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast('Árvore limpa', true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),
-        timeless: () => engine && openPobPopup('timeless_open'), 'pob-options': () => engine && openPobPopup('options_open'), 'new-build': () => engineAction('new-build'), 'open-build': () => engineAction('open-build'), 'save-build': () => engineAction('save-build') })[act]?.();
+        timeless: () => engine && openPobPopup('timeless_open'),
+        'tree-import': () => engine && openPobPopup('tree_link_open'), 'tree-export': () => engine && openPobPopup('tree_link_open', { export: true }), 'pob-options': () => engine && openPobPopup('options_open'), 'new-build': () => engineAction('new-build'), 'open-build': () => engineAction('open-build'), 'save-build': () => engineAction('save-build') })[act]?.();
       return;
     }
     const c = e.target.closest('[data-class]');

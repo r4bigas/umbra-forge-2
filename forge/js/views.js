@@ -209,6 +209,9 @@ function bindSkills(root, sel) {
   $('#g-fulldps', root).onchange = (e) => update('group_set', { index: sel.index, includeInFullDPS: e.target.checked });
   root.querySelectorAll('[data-gem]').forEach((tr) => {
     const gem = Number(tr.dataset.gem);
+    const art = tr.firstElementChild; // PoB2's own gem tooltip on the gem art
+    art.onmouseenter = () => showTip(art, () => engine.call('gem_tooltip', { group: sel.index, gem }));
+    art.onmouseleave = hideTip;
     tr.querySelector('.g-name').onchange = (e) => update('gem_set', { group: sel.index, gem, ...gemPick(e.target.value) });
     tr.querySelector('.g-level').onchange = (e) => update('gem_set', { group: sel.index, gem, level: Number(e.target.value) });
     tr.querySelector('.g-quality').onchange = (e) => update('gem_set', { group: sel.index, gem, quality: Number(e.target.value) });
@@ -418,11 +421,13 @@ function renderEditor(s) {
 const ctlOf = (el) => ({ name: el.dataset.ed, popup: !!el.dataset.pop, scope: el.dataset.scope });
 let tipTimer, editTimer;
 
-function hoverTip(el, args, anchor) {
+function hoverTip(el, args, anchor) { showTip(anchor, () => engine.call('editor_tip', { ...ctlOf(el), ...args })); }
+// PoB tooltip lines from fetch(), floated beside anchor
+function showTip(anchor, fetch) {
   clearTimeout(tipTimer);
   tipTimer = setTimeout(async () => {
     let lines;
-    try { lines = await engine.call('editor_tip', { ...ctlOf(el), ...args }); } catch { return; }
+    try { lines = await fetch(); } catch { return; }
     let tip = $('#ed-hover');
     if (!lines?.length) { tip?.remove(); return; }
     if (!tip) { tip = document.createElement('div'); tip.id = 'ed-hover'; document.body.append(tip); }

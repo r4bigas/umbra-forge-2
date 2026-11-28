@@ -1449,6 +1449,13 @@ function api.tree_convert_open(a)
 	return api.skill_select({ scope = "build" })
 end
 
+-- PoB2's own Import Tree / Export Tree popups (official passive tree link; PoB2 validates the version)
+function api.tree_link_open(a)
+	local tab = build().treeTab
+	withWidths(a and a.export and tab.OpenExportPopup or tab.OpenImportPopup, tab)
+	return api.skill_select({ scope = "build" })
+end
+
 -- PoB's Options window (number formatting, colours, node power theme, defaults for new gems/items, paths...)
 function api.options_open()
 	withWidths(main.OpenOptionsPopup, main)
