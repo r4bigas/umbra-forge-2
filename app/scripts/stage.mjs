@@ -7,8 +7,11 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
-for (const p of ['forge', 'assets/tree', 'assets/atlas', 'assets/web', 'assets/icons']) cpSync(join(root, p), join(dist, p), { recursive: true });
+for (const p of ['forge', 'assets/tree', 'assets/web', 'assets/icons']) cpSync(join(root, p), join(dist, p), { recursive: true });
 console.log('staged UI into', dist);
-// Patch-day overrides ship only when active-capable (a VERSION file); Task 12 copies them next to the exe.
+// Patch-day overrides ship only when active-capable (a VERSION file). Staged to app/overrides (git-ignored);
+// the portable/release must place that folder beside umbra-forge-2.exe, where default_overrides_dir looks.
 const overrides = fileURLToPath(new URL('../engine/overrides/', import.meta.url));
-if (existsSync(join(overrides, 'VERSION'))) { cpSync(overrides, join(dist, '../overrides'), { recursive: true }); console.log('staged overrides'); }
+const staged = fileURLToPath(new URL('../overrides/', import.meta.url));
+rmSync(staged, { recursive: true, force: true });
+if (existsSync(join(overrides, 'VERSION'))) { cpSync(overrides, staged, { recursive: true }); console.log('staged overrides into', staged); }

@@ -1,90 +1,79 @@
-# Umbra Forge (desktop)
+# Umbra Forge 2 (desktop, Path of Exile 2)
 
-App desktop (Tauri 2 + Rust) que roda o **motor de cálculo original do Path of Building Community**,
-com a interface do Umbra Forge por cima. Os números são do próprio PoB, não estimativas.
+App desktop (Tauri 2 + Rust) que roda o **motor de cálculo original do Path of Building Community (PoE2)**,
+com a interface do Umbra Forge por cima. Os números são do próprio PoB2 (0.23.1), não estimativas.
+O Umbra Forge original (PoE1) continua em `E:\Path of noob\Umbra Forge\` e não é tocado por este projeto.
 
 ## Como funciona
 
-- `src-tauri/src/engine.rs`: inicia o motor Lua do PoB numa thread própria, usando o `lua51.dll` (LuaJIT)
-  do PoB instalado. Fala com a UI por um comando Tauri, `pob(method, args)`, com JSON.
+- `src-tauri/src/engine.rs`: inicia o motor Lua do PoB2 numa thread própria, usando o `lua51.dll` (LuaJIT)
+  do PoB2 instalado. Fala com a UI por um comando Tauri, `pob(method, args)`, com JSON.
 - `engine/headless.lua`: substitui a SimpleGraphic (janela, desenho, input) por stubs, para os
-  `Modules/` e `Classes/` do PoB rodarem sem modificação.
+  `Modules/` e `Classes/` do PoB2 rodarem sem modificação.
 - `engine/api.lua`: a ponte. Inclui:
-  - build nova, abrir e salvar na mesma pasta `Documents\Path of Building\Builds` do PoB, com subpastas, ordenação (recentes, nome,
-    classe, nível), filtro, renomear, copiar, mover e excluir; importar e exportar código;
-  - árvore: alocação, classe, ascendência, maestrias, nível, tooltip de nó com o ganho real, e o "poder dos nós" do PoB
-    (heat map vermelho/azul + lista dos melhores nós por ponto, calculados em fatias pelo `PowerBuilder`);
-  - tatuagens: botão direito num nó de atributo, notável de +30 atributo ou keystone abre o popup de tatuagem do PoB;
-    nós tatuados ganham um anel e o tooltip mostra a tatuagem;
-  - raio das joias na árvore com a arte de anel do PoB (Timeless com a arte de cada facção, Thread of Hope com o anel duplo,
-    Impossible Escape no keystone) e os raios coloridos ao passar o mouse num socket;
-  - skills: grupos, gemas, slot, skill principal com parte, estágios, minas, minion, skill do minion e biblioteca de spectres (sidebar e Calcs, independentes como no PoB);
-  - itens: slots (incluindo os do Wickerman da 3.30), colar texto, base de únicos, raros e Viscera do PoB, tooltip com a comparação do PoB;
-  - editor de itens do PoB: criar da base, prefixos e sufixos com tier e rolagem, influência, qualidade, catalisador,
-    soquetes, cluster jewels, encantamento, unção, corrupção, implícitos e mods do bench. Os controles e popups do
-    próprio PoB são serializados de forma genérica (`editor_state` / `editor_set` / `editor_tip`), então as regras são as dele;
-  - conjuntos de árvore, itens, skills e config (novo, copiar, renomear, excluir, trocar) e loadouts do PoB;
-  - Custom Modifiers da Config: grupos de mods em texto livre, linha a linha validados pelo parser do PoB, e o Mod Browser do PoB;
-  - Config (as mesmas opções e visibilidade do PoB), Calcs (as mesmas seções do PoB, com o detalhamento de cada valor ao passar o mouse:
-    fontes dos mods e fórmulas, desenhados pelo próprio `CalcBreakdownControl`) e notas.
-  - busca de Timeless Jewel do PoB (botão na barra da árvore): seeds, pesos, joia no build e URL do trade copiada;
-  - desfazer/refazer (Ctrl+Z / Ctrl+Y e botões) seguem a aba aberta: árvore com o histórico do planner; Itens, Skills e Config com
-    o histórico do próprio PoB (até 100 passos por aba);
-  - janela "Opções" do PoB (barra de cima): separadores de número, cores, tema do heatmap de nós, qualidade padrão de gema e
-    afixo, pasta de builds etc. O padrão da pasta é a do PoB desktop (`Documents\Path of Building\Builds`);
-  - conversão de árvore de versão antiga: aviso na árvore e os popups do PoB ("Convert", "Copy + Convert", converter todas);
-  - Trader do PoB (botão Trade nos Itens): "Find best" gera a busca ponderada no trade do PoE2 (`pathofexile.com/trade2/search/poe2/<liga>`) por slot, respeitando o limite de
-    requisições da GGG; "Comprar similar" no editor de item copia a URL do trade;
-  - login OAuth do PoB (aba Conta, "Entrar com a conta Path of Exile"): usa o cadastro do PoB na GGG (client_id=pob); o servidor de
-    retorno do PoB2 (`LaunchServer.lua`, portas 49082-49084) roda como subscript no host. O `engine.rs` só aceita o texto exato
-    desse arquivo da instalação; qualquer outro subscript (atualizador, upload do "Share") é recusado;
-    o atualizador do PoB continua desativado. O token fica nas configurações do app, separado do PoB;
-  - aba Conta (Import/Export do PoB2): importar personagem (só com login OAuth: o PoE2 não tem perfil público), importar build por
-    código ou URL (pobb.in, poe.ninja, Maxroll, poe2db.tw, Pastebin, Rentry), gerar código. O "Share" (encurtar em site) fica desativado;
-  - abas Party (buffs de colegas + "Copiar código de suporte") e Comparar (resumo, árvore sobreposta, skills, itens, cálculos, config e power report).
-    São as próprias abas do PoB: `headless.lua` captura o que o `Draw` delas desenha (texto e retângulos) e a UI reposiciona
-    isso com os controles vivos (`api.surface`);
-- Ícones de gemas e itens: arte oficial do CDN da GGG, por nome, em `assets/icons/index.json`
-  (gerado por `python tools/build_icons.py <liga>` a partir da API pública do poe.ninja). Nomes que faltam (bases de frasco)
-  ficam com moldura vazia.
-- Aba Mapas (`forge/js/maps.js`, `api.map_mods/map_eval/map_rank`): cola o texto de um mapa e o PoB aplica os mods
-  que conhece (`Data/ModMap.lua` + curses de mapa) na build; o nível de perigo vem da perda de Effective Hit Pool,
-  maior hit e DPS, mais regras para reflect, sem regeneração e sem leech. "Gerar regex" classifica todos os mods e
-  monta buscas de stash por tolerância (tokens únicos entre os mods conhecidos pelo PoB).
-- Cálculos tem a opção "Gráficos" (`api.charts`): maior hit por tipo, resistências vs. máximo, mitigação e dano por tipo.
+  - build nova, abrir e salvar na pasta de builds do próprio PoB2 (`Documents\Path of Building (PoE2)\Builds`), com subpastas,
+    ordenação (recentes, nome, classe, nível), filtro, renomear, copiar, mover e excluir; importar e exportar código;
+  - árvore: alocação, classe, ascendência, conjuntos de armas, nível, tooltip de nó com o ganho real, e o "poder dos nós" do PoB
+    (heat map + lista dos melhores nós por ponto);
+  - skills, itens (editor de itens do PoB, trader), conjuntos de árvore/itens/skills/config, Config, Calcs (com o detalhamento
+    de cada valor), notas, desfazer/refazer, janela "Opções", Timeless/Party/Comparar quando o PoB2 os tem;
+  - aba Mapas (`forge/js/maps.js`, `api.map_*`): cola o texto de uma waystone e o PoB2 aplica os mods que conhece;
+  - Cálculos tem a opção "Gráficos" (`api.charts`).
 - A UI é `../forge/`. No navegador comum ela funciona sem o motor, com estimativa só da árvore.
-- Overrides de dia de patch (dados novos antes do PoB): ver `engine/overrides/README.md`. O `engine.rs` lê a pasta, o `headless.lua` serve os arquivos no lugar dos do PoB enquanto `VERSION` for maior que a versão instalada, sem gravar nada na instalação.
-  A UI da árvore (`assets/tree`) é gerada da TreeData do PoB com `build_tree_data.py 3_30`. Os nós "Blightcore" (proxy de um jewel novo)
-  ficam ocultos até o PoB implementar a mecânica.
-- Aba Atlas (só na UI, o PoB não tem Atlas tree): `--atlas data.json` converte o export oficial
-  (github.com/grindinggear/atlastree-export) para `assets/atlas/`. O plano fica no navegador e é trocado pelo link oficial
-  `pathofexile.com/fullscreen-atlas-skill-tree/<código>`.
+- A árvore da UI (`assets/tree`) é gerada da TreeData do PoB2 com `tools/build_tree_data.py --poe2 <versão>`.
 
-Rede: os downloads do PoB (`launch:DownloadPage`) passam pelo host Rust (`__host_http`, ureq); o callback roda no frame seguinte,
-como no PoB. Com `UMBRA_OFFLINE` definido (o `api_sweep` define) nenhum download sai da máquina. Só acontecem por ação do usuário
-(importar conta ou URL, compartilhar, ligas do trade), com User-Agent genérico.
+### Rede
 
-O PoB precisa estar instalado em `%APPDATA%\Path of Building Community`; se estiver em outro lugar, defina `POB_DIR`.
-Quando o PoB se atualiza, o app passa a usar a versão nova.
+Os downloads do PoB2 (`launch:DownloadPage`) passam pelo host Rust (`__host_http`, ureq), só por ação do usuário
+(importar conta ou URL, ligas do trade), com User-Agent genérico e sem dados do usuário na URL. Com `UMBRA_OFFLINE`
+definido (o `api_sweep` define) nenhum download sai da máquina.
 
-## Rodar
+O `engine.rs` roda como subscript **apenas** o texto exato do `LaunchServer.lua` da instalação (servidor de retorno do
+login OAuth, portas 49082-49084). Todo outro subscript é recusado, então estas funções de rede do PoB2 **não funcionam**
+(e o app nunca grava na instalação do PoB2):
 
-Requer Rust (MSVC) e o Visual Studio Build Tools. Na primeira vez, gere a lib de importação do LuaJIT:
+- atualizador do PoB (checagem e aplicação de updates);
+- "Share" da aba Importar/Exportar (upload do código para um site);
+- importar árvore por link `poeurl`;
+- PoB Archives ("Similar builds").
+
+O login OAuth (aba Conta) funciona; o token fica nas configurações do app, separado do PoB. Importar personagem exige o login
+(o PoE2 não tem perfil público). Importar build por código ou URL (pobb.in, poe.ninja, Maxroll, poe2db.tw, Pastebin, Rentry) funciona.
+
+### Fora do Umbra Forge 2 (existiam no PoE1)
+
+- importar por nome de conta (o PoE2 não tem perfil público);
+- tatuagens (o PoB2 não tem);
+- itens Viscera;
+- aba Atlas (o PoB não tem Atlas tree; a árvore do Atlas está adiada);
+- aba "meta" (meta da liga 3.30 do PoE1).
+
+### Limites conhecidos
+
+- **Mapas**: o `Data/ModMap.lua` do PoB2 0.23.1 contém mods de mapa do PoE1. A maioria das linhas de waystone do PoE2
+  aparece como "Parcial" (o PoB não as conhece), e o veredito de perigo diz isso em vez de dar "tranquilo". As curses de mapa
+  não foram portadas. O "Gerar regex" usa só tokens dos mods que o PoB conhece.
+- **Ícones** (`assets/icons/index.json`, de `python tools/build_icons.py --poe2`, API do poe.ninja PoE2): só gemas lineage
+  (74), únicos (446 listados; 420 dos 433 nomes do PoB2 casam) e nenhuma base. Raros, mágicos e gemas de skill comuns ficam com moldura vazia ou o
+  marcador colorido da gema.
+- Pathing da UI não aplica a regra de caminho entre conjuntos de armas; o link de compartilhar não leva weapon sets.
+
+## Pré-requisitos
+
+- PoB2 instalado em `%APPDATA%\Path of Building Community (PoE2)` (`POB_DIR` aponta para outro lugar).
+  Quando o PoB2 se atualiza, o app usa a versão nova.
+- Rust (MSVC) e Visual Studio Build Tools. Na primeira vez, gere a lib de importação do LuaJIT:
 
 ```bash
 app\src-tauri\lua\gen-lib.cmd
 ```
 
-Desktop em modo dev (a UI é servida por `python -m http.server 8740` na raiz do projeto):
+## Rodar
+
+Desktop em modo dev (a UI é servida em http://localhost:8740 por `python -m http.server 8740` na raiz do projeto):
 
 ```bash
 cd app && npx @tauri-apps/cli@2 dev
-```
-
-Executável release (`src-tauri/target/release/umbra-forge-2.exe`; o `lua51.dll` vai junto na mesma pasta):
-
-```bash
-cd app && npx @tauri-apps/cli@2 build
 ```
 
 Modo navegador com o motor (para depurar a UI em qualquer browser), em http://localhost:8741/forge/:
@@ -94,8 +83,34 @@ cd app/src-tauri && cargo run --example serve
 ```
 
 Teste headless da API: `cargo run --example spike -- build.xml skills items calcs`.
+Testes: `cargo run --example api_sweep|refcheck|boot|override_check` (em `app/src-tauri`) e `node tools/selfcheck.mjs`.
 
-## Ainda não portado do PoB
+## Build release e portátil
 
-- "Similar builds" (PoB Archives): o próprio PoB 2.67 deixa a lista desligada e o pobarchives.com não responde.
+```bash
+cd app && npx @tauri-apps/cli@2 build
+```
 
+O `beforeBuildCommand` roda `scripts/stage.mjs`, que regenera `app/dist` (UI + `assets/{tree,web,icons}`) e, só se
+`engine/overrides/VERSION` existir, copia `engine/overrides` para `app/overrides`. O exe fica em
+`src-tauri/target/release/umbra-forge-2.exe` (o bundler NSIS é opcional; o exe sai mesmo se ele falhar).
+
+Pasta portátil `E:\Path of noob\Umbra Forge 2\`:
+
+- `umbra-forge-2.exe` (de `src-tauri/target/release/`);
+- `lua51.dll` (o do PoB2, copiado para `target/release/` pelo `build.rs`);
+- `overrides\` ao lado do exe, **só** se `app/overrides` existir (é onde o `default_overrides_dir` procura: `<pasta do exe>/overrides`).
+  O `stage.mjs` apaga `app/overrides` quando não há `VERSION`, então uma pasta velha não vai junto.
+
+## Dia de patch (o PoE2 atualiza antes do PoB2)
+
+Os overrides colocam dados novos no lugar dos do PoB2 sem gravar nada na instalação (detalhes em `engine/overrides/README.md`).
+
+1. **Árvore nova**: `python tools/build_tree_data.py --poe2 <versão, ex. 0_6>`. Ele lê primeiro
+   `app/engine/overrides/TreeData/<versão>/` e depois a instalação do PoB2.
+2. **PoB2 atrasado**: coloque os arquivos do branch de desenvolvimento do PoB2 no GitHub em `app/engine/overrides/`, espelhando os
+   caminhos do PoB (`Data/...`, `TreeData/...`), mais um arquivo `VERSION` com uma versão **maior** que a do PoB2 instalado
+   (ex. `0.24.0`). Refaça o stage e o build (ou copie a pasta `overrides\` ao lado do exe portátil). `UMBRA_OVERRIDES=<pasta>`
+   aponta o motor para outro lugar.
+3. **Quando o PoB2 lançar essa versão**: apague os arquivos de `engine/overrides/` (menos o `README.md`) e o `VERSION`,
+   refaça o build e remova `overrides\` do portátil. Com a instalação já na versão, os overrides são ignorados mesmo se esquecidos.

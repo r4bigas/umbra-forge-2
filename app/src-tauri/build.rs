@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 fn main() {
     let pob = std::env::var("POB_DIR").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(std::env::var("APPDATA").unwrap()).join("Path of Building Community")
+        PathBuf::from(std::env::var("APPDATA").unwrap()).join("Path of Building Community (PoE2)")
     });
     let dll = pob.join("lua51.dll");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
