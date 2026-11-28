@@ -98,7 +98,7 @@ O `beforeBuildCommand` roda `scripts/stage.mjs`, que regenera `app/dist` (UI + `
 Pasta portátil `E:\Path of noob\Umbra Forge 2\`:
 
 - `umbra-forge-2.exe` (de `src-tauri/target/release/`);
-- `lua51.dll` (o do PoB2, copiado para `target/release/` pelo `build.rs`);
+- `lua51.dll` (o do PoB2, copiado para `target/release/` pelo `build.rs`) **em tempo de build**. Se o PoB2 trouxer um LuaJIT novo, refaça o build (ou copie o `lua51.dll` da instalação do PoB2 para ao lado do exe);
 - `overrides\` ao lado do exe, **só** se `app/overrides` existir (é onde o `default_overrides_dir` procura: `<pasta do exe>/overrides`).
   O `stage.mjs` apaga `app/overrides` quando não há `VERSION`, então uma pasta velha não vai junto.
 
