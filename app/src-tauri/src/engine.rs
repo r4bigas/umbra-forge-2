@@ -132,7 +132,8 @@ fn run_subscript(script: &str, args: Vec<SubVal>) -> Result<Vec<SubVal>, String>
         let package: mlua::Table = g.get("package")?;
         package.set("path", "lua/?.lua;lua/?/init.lua;./?.lua")?;
         package.set("cpath", "./?.dll")?;
-        let con: Function = lua.load(r#"return function(fmt, ...) io.stderr:write("[subscript] ", string.format(fmt, ...), "\n") end"#).eval()?;
+        // URL queries are cut: LaunchServer logs the authorize URL, which carries the OAuth state and PKCE challenge
+        let con: Function = lua.load(r#"return function(fmt, ...) io.stderr:write("[subscript] ", (string.format(fmt, ...):gsub("(https?://[^%s?#]+)[?#]%S*", "%1?...")), "\n") end"#).eval()?;
         g.set("ConPrintf", con)?;
         g.set("OpenURL", lua.create_function(|_, url: String| {
             // host only: the authorize URL carries the OAuth state and PKCE challenge

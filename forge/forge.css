@@ -141,12 +141,6 @@ button:disabled { cursor: not-allowed; }
 /* ---------- layout ---------- */
 .stage { height: calc(100dvh - var(--bar-h)); display: grid; grid-template-columns: var(--side-w) 1fr; }
 main { position: relative; min-width: 0; outline: none; }
-@media (min-width: 901px) {
-  body[data-view='meta'] .stage { grid-template-columns: 1fr; }
-  body[data-view='meta'] .side { display: none; }
-  body[data-view='atlas'] .stage { grid-template-columns: 1fr; }
-  body[data-view='atlas'] .side { display: none; }
-}
 .view { position: absolute; inset: 0; }
 .view[hidden] { display: none; }
 #view-build, #view-meta { overflow-y: auto; scrollbar-gutter: stable; }
@@ -805,24 +799,6 @@ body.engine .web-only { display: none !important; }
 .tree-convert[hidden] { display: none; }
 .tree-mismatch { bottom: auto; top: 16px; }
 .tree-convert b { color: var(--ember); }
-
-/* ---------- Atlas tree (web-only planner, GGG's Atlas export) ---------- */
-#atlas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-#atlas.grabbing { cursor: grabbing; }
-#view-atlas::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 40%, rgba(5, 6, 10, 0.65) 100%); }
-#view-atlas .boot { position: absolute; inset: 0; display: grid; place-content: center; gap: 8px; text-align: center; color: var(--text-2); }
-.atlas-panel { position: absolute; top: 16px; right: 16px; z-index: 6; width: 340px; max-height: calc(100% - 220px); display: flex; flex-direction: column; gap: 10px;
-  padding: 14px; border-radius: var(--r-lg); background: var(--glass); backdrop-filter: blur(14px); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
-.atlas-panel h2 { margin: 2px 0 0; font: 700 22px/1.1 var(--font-display); color: var(--text); }
-.atlas-panel .at-ver { color: var(--brass); }
-.atlas-panel .pt-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--text-2); }
-.at-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.at-actions .btn { justify-content: center; }
-.at-filter { height: 32px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text); font: 13px var(--font-ui); }
-.at-stats { overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin; }
-.at-stats .at-key { color: var(--brass-hi); font-weight: 600; }
-.at-variant button[aria-selected='true'] { border-color: rgba(217, 180, 104, 0.6); background: rgba(217, 180, 104, 0.1); }
-@media (max-width: 900px) { .atlas-panel { top: auto; bottom: 72px; left: 16px; width: auto; max-height: 40%; } .at-mini { display: none; } }
 
 /* Calcs charts (js/charts.js): single brass series, status colour only on resistances (with a text label) */
 .seg-toggle { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r-sm); overflow: hidden; }

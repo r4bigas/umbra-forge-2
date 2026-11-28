@@ -613,6 +613,7 @@ fn main() {
     s.check("guard", g["write_refused"] == true, "io.open(\"umbra_x.tmp\", \"w\") did not return nil");
     s.check("guard", g["remove"].as_str().unwrap_or("").starts_with("read-only"), "os.remove(relative) not refused");
     s.check("guard", g["first_run"] == true, "io.open(\"first.run\") not nil");
+    s.check("guard", g["currency"] == true, "currency cache not redirected into the engine user dir");
     s.check("guard", g["runtime_path"] != g["script_path"], "GetRuntimePath == GetScriptPath (Main.lua standalone branch puts userPath in the install)");
     let user_dir = g["user_dir"].as_str().unwrap_or("?").to_string();
     s.check("guard", g["user_path"].as_str() == Some(&format!("{user_dir}Path of Building (PoE2)/")),

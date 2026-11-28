@@ -28,7 +28,6 @@ function orbitAngles(count) {
 export class PassiveTree {
   constructor(raw) {
     this.raw = raw;
-    this.atlas = !raw.classes.length; // GGG's Atlas tree export: one start node, gateways, variant choices
     this.version = raw.version;
     this.classes = raw.classes;
     this.totalPoints = raw.points.totalPoints;
@@ -74,7 +73,7 @@ export class PassiveTree {
       node.hidden = !group || !!group.proxy || !!n.isProxy || !!n.isBlighted;
       // Atlas masteries are cluster emblems only: never allocated, not connected
       // Atlas masteries are cluster emblems only (never allocated, not connected); PoE2 "OnlyImage" group emblems too
-      node.deco = (this.atlas && node.type === 'mastery') || !!n.deco;
+      node.deco = !!n.deco;
       [node.iconR, node.frameR, node.effectR] = targetSize(node);
       if (node.type === 'classStart') for (const ci of node.classStarts) this.classStart.set(ci, node);
       if (node.type === 'ascStart') this.ascStart.set(n.ascendancyName, node);

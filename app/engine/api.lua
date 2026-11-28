@@ -205,7 +205,14 @@ function api.guard_state()
 	local wOpen = "skipped"
 	if guarded then wOpen = io.open("umbra_x.tmp", "w") end
 	local _, rmErr = os.remove("umbra_x.tmp")
-	return { rplus = tostring(rplus), write_refused = guarded and wOpen == nil, remove = tostring(rmErr),
+	-- TradeQuery's currency cache (../<league>_currency_values.json) is redirected into the user dir
+	local cur = io.open("../UmbraProbe_currency_values.json", "w")
+	if cur then cur:write("{}") cur:close() end
+	local back = io.open(__host_user_dir .. "UmbraProbe_currency_values.json", "r")
+	local currency = back ~= nil and back:read("*a") == "{}"
+	if back then back:close() end
+	os.remove(__host_user_dir .. "UmbraProbe_currency_values.json")
+	return { rplus = tostring(rplus), write_refused = guarded and wOpen == nil, remove = tostring(rmErr), currency = currency,
 		first_run = io.open("first.run", "r") == nil, user_path = main.userPath, user_dir = __host_user_dir,
 		runtime_path = GetRuntimePath(), script_path = GetScriptPath() }
 end

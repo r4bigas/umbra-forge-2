@@ -194,6 +194,9 @@ end
 local rawOpen, rawRemove, rawRename = io.open, os.remove, os.rename
 io.open = function(path, mode)
 	mode = mode or "r"
+	-- TradeQuery caches currency rates next to the install (../<league>_currency_values.json): keep it in the app user dir
+	local currency = type(path) == "string" and path:gsub("\\", "/"):match("^%.%./([^/]+_currency_values%.json)$")
+	if currency then return rawOpen(__host_user_dir .. currency, mode) end
 	if isRelative(path) and (mode:match("[wa+]") or path:gsub("\\", "/"):gsub("^%./", "") == "first.run") then
 		return nil, "read-only: " .. path
 	end

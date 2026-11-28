@@ -3,7 +3,6 @@
 import { SPRITE_ZOOM } from './tree.js';
 
 const ASSET_ROOT = '../assets/tree/';
-const START_ART = ['centerscion', 'centermarauder', 'centerranger', 'centerwitch', 'centerduelist', 'centertemplar', 'centershadow'];
 const HIT_R = { normal: 52, notable: 72, keystone: 100, mastery: 70, socket: 70, wormhole: 80, ascStart: 0, classStart: 0 };
 const OVERLAY_TYPE = { normal: 'Normal', notable: 'Notable', keystone: 'Keystone', socket: 'Socket' };
 const hitR = (n) => n.frameR || HIT_R[n.type] || 0; // PoE2: PoB2's frame half-extent (its hit circle)
@@ -252,11 +251,6 @@ export class Renderer {
     return (x, y, r = 0) => x + r > wx0 && x - r < wx1 && y + r > wy0 && y - r < wy1;
   }
 
-  decoOf(group) {
-    this.decos ??= new Map([...this.tree.nodes.values()].filter((n) => n.deco && n.groupRef).map((n) => [n.groupRef, n]));
-    return this.decos.get(group);
-  }
-
   // ascendancy groups get no regular group art (computed once: it was a per-frame scan of every group)
   ascGroup(g) {
     this.ascGroups ??= new Set([...this.tree.groups.values()].filter((gr) => gr.nodes.some((id) => this.tree.nodes.get(String(id))?.ascendancyName)));
@@ -305,17 +299,6 @@ export class Renderer {
       const g = ascStart.groupRef;
       ctx.globalAlpha = 0.9;
       this.drawSprite('ascendancy', 'Classes' + view.ascId, g.x, g.y, 1.02);
-      ctx.globalAlpha = 1;
-    }
-
-    // Class start art (PoE2: drawClassArt)
-    for (const n of this.tree.poe2 ? [] : this.tree.classStart.values()) {
-      if (!inView(n.x, n.y, 700)) continue;
-      const active = n.classStartIndex === view.classIndex;
-      ctx.globalAlpha = active ? 1 : 0.65;
-      if (this.tree.atlas) this.drawSprite('startNode', 'AtlasPassiveSkillScreenStart', n.x, n.y, 1.0);
-      else if (active) this.drawSprite('startNode', START_ART[n.classStartIndex], n.x, n.y, 1.0);
-      else this.drawSprite('startNode', 'PSStartNodeBackgroundInactive', n.x, n.y, 1.0);
       ctx.globalAlpha = 1;
     }
 
@@ -449,8 +432,6 @@ export class Renderer {
         const n = this.tree.nodes.get(id);
         if (!n) continue;
         for (const o of n.adj) if (o.type === 'mastery' && !o.deco && !seen.has(o) && !this.isAlloc(o, view) && inView(o.x, o.y, 200)) { seen.add(o); this.drawNode(o, 'none', view, lod); }
-        const deco = this.tree.atlas && n.groupRef && this.decoOf(n.groupRef);
-        if (deco && !seen.has(deco) && inView(deco.x, deco.y, 200)) { seen.add(deco); this.drawNode(deco, 'none', view, lod); }
       }
     }
     const asc = view.ascId && this.tree.ascStart.get(view.ascId);
@@ -690,21 +671,13 @@ export class Renderer {
   // pattern fill cost 30-100 ms a frame. The tile is pre-dimmed once (it was drawn at 50% over #0a0908).
   cssBackdrop() {
     const st = this.canvas.style;
-    const art = this.sprite('atlasBackground', 'AtlasPassiveBackground');
-    const start = this.tree.atlas && this.tree.classStart.get(0);
     let img = null, size, pos, repeat;
-    if (art && start) { // the Atlas's own concentric art, centred on its start and covering the tree
-      const b = this.tree.bounds, d = Math.max(b.x1 - b.x0, b.y1 - b.y0) * 1.05 * this.cam.s;
-      const [x, y] = this.toScreen(start.x, start.y);
-      img = this.bgUrl(art, false); size = `${d}px ${d}px`; pos = `${x - d / 2}px ${y - d / 2}px`; repeat = 'no-repeat';
-    } else {
-      const bg = this.sprite('background', 'Background2');
-      if (bg && this.tree.poe2) { // PoB2 tiles it every 100 screen pixels, independent of zoom and pan
-        img = this.bgUrl(bg, false); size = '100px 100px'; pos = '0px 0px'; repeat = 'repeat';
-      } else if (bg) {
-        const k = this.cam.s / SPRITE_ZOOM, [ox, oy] = this.toScreen(0, 0);
-        img = this.bgUrl(bg, true); size = `${bg.c[2] * k}px ${bg.c[3] * k}px`; pos = `${ox}px ${oy}px`; repeat = 'repeat';
-      }
+    const bg = this.sprite('background', 'Background2');
+    if (bg && this.tree.poe2) { // PoB2 tiles it every 100 screen pixels, independent of zoom and pan
+      img = this.bgUrl(bg, false); size = '100px 100px'; pos = '0px 0px'; repeat = 'repeat';
+    } else if (bg) {
+      const k = this.cam.s / SPRITE_ZOOM, [ox, oy] = this.toScreen(0, 0);
+      img = this.bgUrl(bg, true); size = `${bg.c[2] * k}px ${bg.c[3] * k}px`; pos = `${ox}px ${oy}px`; repeat = 'repeat';
     }
     st.backgroundColor = '#0a0908';
     if (!img) return;
