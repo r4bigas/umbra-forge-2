@@ -198,6 +198,18 @@ end
 -- Override layer status: version, whether it is active, and the override paths PoB actually loaded.
 function api.override_state() return __override_state() end
 
+-- Write guard probe for the sweep. "r+" never creates a file, so "w" is only tried once "r+" is refused.
+function api.guard_state()
+	local _, rplus = io.open("umbra_x.tmp", "r+")
+	local guarded = tostring(rplus):match("^read%-only") ~= nil
+	local wOpen = "skipped"
+	if guarded then wOpen = io.open("umbra_x.tmp", "w") end
+	local _, rmErr = os.remove("umbra_x.tmp")
+	return { rplus = tostring(rplus), write_refused = guarded and wOpen == nil, remove = tostring(rmErr),
+		first_run = io.open("first.run", "r") == nil, user_path = main.userPath, user_dir = __host_user_dir,
+		runtime_path = GetRuntimePath(), script_path = GetScriptPath() }
+end
+
 function api.info()
 	local b = build()
 	local spec = b.spec
@@ -1288,7 +1300,7 @@ function api.compare_import(a)
 	local tab = build().compareTab
 	local xml, label = nil, a.label
 	if a.name then
-		local f = assert(io.open(buildsDir() .. a.name .. ".xml", "rb"))
+		local f = assert(io.open(dirOf(a.folder) .. safeName(a.name) .. ".xml", "rb"))
 		xml = f:read("*a"); f:close()
 		label = label or a.name
 	else

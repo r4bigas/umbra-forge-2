@@ -104,8 +104,11 @@ function Inflate(data) return __host_inflate(data) end
 function Deflate(data) return __host_deflate(data) end
 function GetTime() return __host_time() end
 function GetScriptPath() return "." end
-function GetRuntimePath() return "." end
-function GetUserPath() return __host_user_dir end
+-- Distinct from GetScriptPath so Main.lua never takes its "standalone" branch (userPath "./" = the install);
+-- PoB2 only uses the runtime path for self-updates, which the host refuses.
+function GetRuntimePath() return __host_user_dir end
+-- Without a trailing slash, like SimpleGraphic: Main.lua appends "/Path of Building (PoE2)/".
+function GetUserPath() return (__host_user_dir:gsub("/$", "")) end
 function MakeDir(path) __host_mkdir(path) end -- no console window in the GUI app
 function RemoveDir() end
 function SetWorkDir() end
@@ -182,11 +185,29 @@ local function textFile(text)
 	function f:close() end
 	return f
 end
-local rawOpen = io.open
+-- Write guard: the working directory is the PoB install, so any relative write, delete or rename would land in
+-- it (first.run, Settings.xml, Data/*.bin caches, ../<league>_currency_values.json). Absolute paths (builds
+-- folder, app user dir) are untouched.
+local function isRelative(path)
+	return type(path) == "string" and not path:match("^%a:[/\\]") and not path:match("^[/\\]")
+end
+local rawOpen, rawRemove, rawRename = io.open, os.remove, os.rename
 io.open = function(path, mode)
-	local text = (mode or "r"):match("^rb?$") and overrideFor(path)
+	mode = mode or "r"
+	if isRelative(path) and (mode:match("[wa+]") or path:gsub("\\", "/"):gsub("^%./", "") == "first.run") then
+		return nil, "read-only: " .. path
+	end
+	local text = mode:match("^rb?$") and overrideFor(path)
 	if text then return textFile(text) end
 	return rawOpen(path, mode)
+end
+os.remove = function(path)
+	if isRelative(path) then return nil, "read-only: " .. tostring(path) end
+	return rawRemove(path)
+end
+os.rename = function(from, to)
+	if isRelative(from) or isRelative(to) then return nil, "read-only: " .. tostring(from) end
+	return rawRename(from, to)
 end
 local rawLoadfile, rawDofile = loadfile, dofile
 function loadfile(path, ...)
@@ -267,13 +288,19 @@ if mainObject.promptMsg then error("PoB startup failed: " .. tostring(mainObject
 local function pollSubScripts()
 	local done = pendingDownloads
 	pendingDownloads = {}
-	for _, cb in ipairs(done) do cb() end
+	-- one failing callback must not drop the others; the first error is raised after all have run
+	local firstErr
+	for _, cb in ipairs(done) do
+		local ok, err = pcall(cb)
+		if not ok and not firstErr then firstErr = err end
+	end
 	for _, r in ipairs(__host_subscript_poll()) do
 		if mainObject.subScripts and mainObject.subScripts[r.id] then
 			if r.ok then mainObject:OnSubFinished(r.id, unpack(r.values, 1, r.values.n))
 			else mainObject:OnSubError(r.id, r.err) end
 		end
 	end
+	if firstErr then error(firstErr, 0) end
 end
 pob = { launch = mainObject, frame = function() pollSubScripts(); runCallback("OnFrame") end,
 	busy = function() return next(mainObject.subScripts or {}) ~= nil or #pendingDownloads > 0 end }

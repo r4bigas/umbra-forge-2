@@ -134,7 +134,13 @@ fn run_subscript(script: &str, args: Vec<SubVal>) -> Result<Vec<SubVal>, String>
         package.set("cpath", "./?.dll")?;
         let con: Function = lua.load(r#"return function(fmt, ...) io.stderr:write("[subscript] ", string.format(fmt, ...), "\n") end"#).eval()?;
         g.set("ConPrintf", con)?;
-        g.set("OpenURL", lua.create_function(|_, url: String| { eprintln!("[subscript] OpenURL {url}"); open_url(&url); Ok(()) })?)?;
+        g.set("OpenURL", lua.create_function(|_, url: String| {
+            // host only: the authorize URL carries the OAuth state and PKCE challenge
+            let host = url.split("://").nth(1).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("?");
+            eprintln!("[subscript] OpenURL {host}");
+            open_url(&url);
+            Ok(())
+        })?)?;
         g.set("Copy", lua.create_function(|_, _t: String| Ok(()))?)?;
         let f = lua.load(script).set_name("@subscript").into_function()?;
         let mut call_args = mlua::MultiValue::new();
@@ -159,6 +165,11 @@ fn run_subscript(script: &str, args: Vec<SubVal>) -> Result<Vec<SubVal>, String>
 }
 
 fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Result<Function> {
+    // Resolve relative host paths before the cwd moves, or they would point inside the PoB install.
+    let pob_dir = &std::path::absolute(pob_dir).map_err(mlua::Error::external)?;
+    let user_dir = &std::path::absolute(user_dir).map_err(mlua::Error::external)?;
+    let overrides = overrides.map(|o| std::path::absolute(o).unwrap_or_else(|_| o.to_path_buf()));
+    let overrides = overrides.as_deref();
     // PoB loads everything with paths relative to its install folder.
     std::env::set_current_dir(pob_dir).map_err(mlua::Error::external)?;
     std::fs::create_dir_all(user_dir).map_err(mlua::Error::external)?;

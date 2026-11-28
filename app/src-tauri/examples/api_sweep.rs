@@ -606,6 +606,18 @@ fn main() {
     let engine = Engine::start(default_pob_dir(), std::env::temp_dir().join("umbra-forge-2-sweep")).expect("engine boot");
     let mut s = Sweep { engine, fails: vec![] };
 
+    // write guard: relative writes (the cwd is the PoB install) are refused; userPath comes from the host user dir
+    let g = s.call("guard", "guard_state", Value::Null);
+    println!("guard: {g}");
+    s.check("guard", g["rplus"].as_str().unwrap_or("").starts_with("read-only"), "io.open(relative, \"r+\") not refused");
+    s.check("guard", g["write_refused"] == true, "io.open(\"umbra_x.tmp\", \"w\") did not return nil");
+    s.check("guard", g["remove"].as_str().unwrap_or("").starts_with("read-only"), "os.remove(relative) not refused");
+    s.check("guard", g["first_run"] == true, "io.open(\"first.run\") not nil");
+    s.check("guard", g["runtime_path"] != g["script_path"], "GetRuntimePath == GetScriptPath (Main.lua standalone branch puts userPath in the install)");
+    let user_dir = g["user_dir"].as_str().unwrap_or("?").to_string();
+    s.check("guard", g["user_path"].as_str() == Some(&format!("{user_dir}Path of Building (PoE2)/")),
+        &format!("main.userPath {} not {user_dir}Path of Building (PoE2)/ (Settings.xml outside the engine user dir)", g["user_path"]));
+
     s.call("new", "new_build", Value::Null);
     let side = s.call("new", "sidebar", Value::Null);
     println!("sidebar (new build): {}", side["rows"].as_array().map(|r| r.iter().filter_map(|x| x["label"]["text"].as_str()).collect::<Vec<_>>().join(" | ")).unwrap_or_default());
