@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Umbra Forge 2 — Planejador de Builds</title>
-  <meta name="description" content="Planejador de builds de Path of Exile 1 com a árvore passiva real do Path of Building, importação de códigos PoB e o meta da liga 3.30.">
+  <meta name="description" content="Umbra Forge 2: planejador de builds de Path of Exile 2 com o motor do Path of Building (PoE2), a árvore passiva real e importação de códigos PoB2.">
   <meta name="theme-color" content="#0b0a09">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -125,6 +125,7 @@
 
         <aside id="power-panel" class="power-panel engine-only" aria-label="Poder dos nós" hidden></aside>
         <div id="tree-convert" class="tree-convert engine-only" role="status" hidden></div>
+        <div id="tree-mismatch" class="tree-convert tree-mismatch engine-only" role="alert" hidden></div>
         <canvas id="minimap" class="minimap" aria-label="Minimapa: clique para navegar"></canvas>
         <div id="tip" class="tip" role="tooltip" hidden></div>
         <div id="mastery" class="mastery-pop" hidden></div>
@@ -138,9 +139,7 @@
       <section class="view ev" id="view-import" aria-label="Importar personagem" hidden></section>
       <section class="view ev" id="view-party" aria-label="Party" hidden></section>
       <section class="view ev" id="view-compare" aria-label="Comparar builds" hidden></section>
-      <section class="view" id="view-meta" aria-label="Versão do jogo" hidden></section>
       <section class="view ev" id="view-maps" aria-label="Mapas" hidden></section>
-      <section class="view" id="view-atlas" aria-label="Árvore do Atlas" hidden></section>
     </main>
   </div>
 

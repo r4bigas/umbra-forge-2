@@ -77,7 +77,7 @@ function renderRank(root) {
   if (R.loading) { box.innerHTML = `<div class="pw-progress"><i style="width:${R.progress}%"></i></div><p class="muted">Calculando cada mod com o PoB2…</p>`; return; }
   const ranked = mods.map((m) => ({ m, ...(R.each[m.name] || { sev: 0, why: [] }) })).sort((a, b) => b.sev - a.sev || a.m.name.localeCompare(b.m.name));
   const tiers = [
-    { max: 0, title: 'Só waystones tranquilos', sub: 'Exclui todo mod que pesa para esta build' },
+    { max: 0, title: 'Sem mods que pesam', sub: 'Exclui todo mod reconhecido que pesa para esta build' },
     { max: 1, title: 'Até "Atenção"', sub: 'Exclui os perigosos e os impossíveis' },
     { max: 2, title: 'Até "Perigoso"', sub: 'Exclui só o que a build não faz' },
   ].map((t) => ({ ...t, excl: ranked.filter((x) => x.sev > t.max).map((x) => x.m) }));

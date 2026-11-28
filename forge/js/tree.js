@@ -284,6 +284,13 @@ export class PassiveTree {
   }
 }
 
+// The UI bundle's tree ("0.5") vs PoB2's latest tree ("0_5"): null when they match, else both in dotted form.
+export function treeMismatch(uiVersion, pobVersion) {
+  const norm = (v) => String(v ?? '').trim().replace(/_/g, '.');
+  const ui = norm(uiVersion), pob = norm(pobVersion);
+  return ui && pob && ui !== pob ? { ui, pob } : null;
+}
+
 export async function loadTree(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error('Falha ao carregar a árvore (' + res.status + ')');

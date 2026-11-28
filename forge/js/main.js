@@ -1,10 +1,8 @@
-import { loadTree } from './tree.js';
+import { loadTree, treeMismatch } from './tree.js';
 import { Renderer } from './renderer.js';
 import { summarize, nodeStats, aggregate, CAT_LABEL, ATTRS, attrStats } from './stats.js';
 import { decodeCode, encodeCode, parseBuild, serializeBuild, packShare, unpackShare } from './pob.js';
-import { renderMeta } from './meta.js';
 import { engine } from './engine.js';
-import { mountAtlas, atlasUndo, atlasCanUndo } from './atlas.js';
 import { renderMaps, mapsBuildChanged } from './maps.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
@@ -15,7 +13,8 @@ const fmt = (v, d = 0) => Number(v).toLocaleString('pt-BR', { maximumFractionDig
 const STORE = 'umbra-forge:v1';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const CLASS_PT = { Scion: 'Scion', Marauder: 'Marauder', Ranger: 'Ranger', Witch: 'Witch', Duelist: 'Duelist', Templar: 'Templar', Shadow: 'Shadow' };
+// PoE2 classes (tree.classes names) in pt-BR
+const CLASS_PT = { Witch: 'Bruxa', Ranger: 'Patrulheira', Warrior: 'Guerreiro', Sorceress: 'Feiticeira', Huntress: 'Caçadora', Mercenary: 'Mercenário', Monk: 'Monge', Druid: 'Druida' };
 // a class's attributes: the ones its base exceeds the lowest base in ('all' when equal)
 const classAttr = (c) => { const b = { str: c.base_str, dex: c.base_dex, int: c.base_int }, lo = Math.min(...Object.values(b)); return Object.keys(b).filter((k) => b[k] > lo).join(' ') || 'all'; };
 const TYPE_LABEL = { normal: 'Passiva', notable: 'Notável', keystone: 'Keystone', mastery: 'Maestria', socket: 'Encaixe de Joia', ascStart: 'Ascendância', classStart: 'Início de classe' };
@@ -51,7 +50,6 @@ function commit(mutator) {
 // in Itens/Skills/Config the buttons drive PoB's history, so they stay enabled there
 function syncUndoButtons() {
   const pob = engine && POB_UNDO[ui.view];
-  if (ui.view === 'atlas') { $('#undo').disabled = !atlasCanUndo(false); $('#redo').disabled = !atlasCanUndo(true); return; }
   $('#undo').disabled = !pob && !undoStack.past.length;
   $('#redo').disabled = !pob && !undoStack.future.length;
 }
@@ -69,12 +67,10 @@ async function pobUndo(redo) {
   toast(redo ? 'Refeito' : 'Desfeito', true);
 }
 function undo() {
-  if (ui.view === 'atlas') return atlasUndo(false);
   if (engine && POB_UNDO[ui.view]) return pobUndo(false);
   if (!undoStack.past.length) return; undoStack.future.push(snapshot()); restore(undoStack.past.pop()); changed(); toast('Desfeito');
 }
 function redo() {
-  if (ui.view === 'atlas') return atlasUndo(true);
   if (engine && POB_UNDO[ui.view]) return pobUndo(true);
   if (!undoStack.future.length) return; undoStack.past.push(snapshot()); restore(undoStack.future.pop()); changed(); toast('Refeito');
 }
@@ -149,6 +145,9 @@ async function refreshEngine(kind) {
   $('#build-name').textContent = info.name || '';
   if (info.level !== state.level) { state.level = info.level; renderCharacter(); save(); } // PoB's auto level follows points
   // an older tree version (imported build, old save): PoB offers to convert it; the planner draws the latest tree only
+  const mm = treeMismatch(tree.version, info.latestTreeVersion), tm = $('#tree-mismatch');
+  tm.hidden = !mm;
+  if (mm) tm.innerHTML = `<span>A árvore da interface é <b>${esc(mm.ui)}</b>, o PoB2 usa <b>${esc(mm.pob)}</b>. Rode <code>tools/build_tree_data.py --poe2 ${esc(mm.pob.replace('.', '_'))}</code> e recompile.</span>`;
   const tc = $('#tree-convert');
   tc.hidden = !info.treeOld;
   if (info.treeOld) {
@@ -584,7 +583,7 @@ function renderCharacter() {
       <span class="asc-name">${esc(a.name)}</span>
     </button>`).join('');
   $('#char-title').textContent = state.ascIndex ? asc[state.ascIndex - 1].name : cls.name;
-  $('#char-sub').textContent = `${cls.name} · nível ${state.level}`;
+  $('#char-sub').textContent = `${CLASS_PT[cls.name] || cls.name} · nível ${state.level}`;
   $('#level').value = state.level;
   $('#level-out').textContent = state.level;
   $('#go-asc').disabled = !state.ascId;
@@ -741,7 +740,7 @@ function renderBuild() {
         ${asc ? `<span class="asc-art lg" style="${ascArtStyle(asc.id, 84)}" aria-hidden="true"></span>` : ''}
         <div><span class="eyebrow">Build importado · árvore ${esc((b.treeVersion || tree.version).replace('_', '.'))}</span>
         <h2>${esc(asc ? asc.name : tree.classes[state.classIndex].name)} <small>nível ${b.level}</small></h2>
-        <p class="muted">${esc(b.skills[b.mainGroup - 1]?.gems.find((g) => !g.support)?.name || 'Skill principal não definida')}${b.bandit && b.bandit !== 'None' ? ' · Bandit: ' + esc(b.bandit) : ''}${b.pantheon.length ? ' · ' + b.pantheon.map(esc).join(' / ') : ''}</p></div>
+        <p class="muted">${esc(b.skills[b.mainGroup - 1]?.gems.find((g) => !g.support)?.name || 'Skill principal não definida')}</p></div>
       </div>
       <div class="build-actions"><button type="button" class="btn" data-goto="tree">${icon('tree')}Ver na árvore</button><button type="button" class="btn primary" data-action="export">${icon('copy')}Copiar código</button></div>
     </header>
@@ -815,25 +814,12 @@ function setView(v) {
   for (const s of $$('.view')) s.hidden = s.id !== 'view-' + v;
   document.body.dataset.view = v;
   if (v === 'build') renderBuild();
-  if (v === 'meta') renderMeta($('#view-meta'), { tree, openInTree });
   if (v === 'tree') { renderer.resize(); requestDraw(); }
-  if (v === 'atlas') mountAtlas($('#view-atlas'), { toast, icon }).then(syncUndoButtons);
   if (v === 'maps' && engine) renderMaps($('#view-maps'), { toast });
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));
   $('#main').focus({ preventScroll: true });
-}
-
-function openInTree(className, ascName) {
-  const ci = tree.classes.findIndex((c) => c.name === className || c.ascendancies.some((a) => a.name === ascName));
-  if (ci < 0) { toast('Classe não encontrada nesta árvore', false, true); return; }
-  const ai = tree.classes[ci].ascendancies.findIndex((a) => a.name === ascName) + 1;
-  commit(() => { state.classIndex = ci; state.ascIndex = ai; state.ascId = tree.ascendancyId(ci, ai); state.alloc = new Set(); state.mastery = new Map(); });
-  ui.imported = null;
-  setView('tree');
-  goClass();
-  toast(`${ascName || className} pronto — comece a traçar a árvore`);
 }
 
 function bindShell() {
@@ -857,7 +843,7 @@ function bindShell() {
       const had = state.alloc.size;
       commit(() => { state.classIndex = ci; state.ascIndex = 0; state.ascId = null; state.alloc = new Set(); state.mastery = new Map(); });
       goClass();
-      if (had) toast(`Classe trocada para ${tree.classes[ci].name}`, true);
+      if (had) toast(`Classe trocada para ${CLASS_PT[tree.classes[ci].name] || tree.classes[ci].name}`, true);
       return;
     }
     const as = e.target.closest('[data-asc]');
@@ -872,7 +858,7 @@ function bindShell() {
     const f = e.target.closest('[data-focus]');
     if (f) { const n = tree.nodes.get(f.dataset.focus); if (n) { setView('tree'); ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); } }
   });
-  $('#level').addEventListener('input', (e) => { state.level = Number(e.target.value); $('#level-out').textContent = state.level; renderSide(); $('#char-sub').textContent = `${tree.classes[state.classIndex].name} · nível ${state.level}`; });
+  $('#level').addEventListener('input', (e) => { state.level = Number(e.target.value); $('#level-out').textContent = state.level; renderSide(); $('#char-sub').textContent = `${CLASS_PT[tree.classes[state.classIndex].name] || tree.classes[state.classIndex].name} · nível ${state.level}`; });
   $('#level').addEventListener('change', () => { save(); if (engine) engine.call('set_level', { level: state.level }).then(() => refreshEngine('level')); });
   $('#stat-filter').addEventListener('input', renderSide);
   const si = $('#search');
@@ -886,7 +872,7 @@ function bindShell() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); }
     else if (e.key === 'Escape') { closeMastery(); hideHover(); document.body.classList.remove('side-open'); }
-    else if (typing || ui.view === 'atlas') return; // the Atlas tab handles its own keys
+    else if (typing) return;
     else if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key === 'f')) { e.preventDefault(); setView('tree'); si.focus(); si.select(); }
     else if (ui.view !== 'tree') return;
     else if (e.key === '+' || e.key === '=') zoomBy(1.4);
@@ -897,7 +883,6 @@ function bindShell() {
   });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#mastery') && !e.target.closest('#tree')) closeMastery(); });
   new ResizeObserver(() => { renderer.resize(); requestDraw(); }).observe($('#tree'));
-  document.addEventListener('atlas-changed', syncUndoButtons);
   $$('[data-icon]').forEach((el) => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon, Number(el.dataset.size) || 18)));
 }
 

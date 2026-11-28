@@ -803,6 +803,7 @@ body.engine .web-only { display: none !important; }
   max-width: min(760px, calc(100% - 32px)); padding: 10px 14px; border-radius: var(--r-lg); background: var(--glass); backdrop-filter: blur(14px);
   border: 1px solid rgba(243, 147, 82, 0.45); font-size: 13px; color: var(--text-2); }
 .tree-convert[hidden] { display: none; }
+.tree-mismatch { bottom: auto; top: 16px; }
 .tree-convert b { color: var(--ember); }
 
 /* ---------- Atlas tree (web-only planner, GGG's Atlas export) ---------- */

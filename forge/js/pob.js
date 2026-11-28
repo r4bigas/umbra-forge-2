@@ -87,8 +87,6 @@ export function parseBuild(xml) {
     mainGroup,
     slots,
     notes: doc.querySelector('Notes')?.textContent.trim() || '',
-    bandit: build?.getAttribute('bandit') || '',
-    pantheon: [build?.getAttribute('pantheonMajorGod'), build?.getAttribute('pantheonMinorGod')].filter((x) => x && x !== 'None'),
   };
 }
 

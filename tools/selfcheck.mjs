@@ -1,7 +1,7 @@
 // Self-check for the planner's core logic. Run: node tools/selfcheck.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { PassiveTree } from '../forge/js/tree.js';
+import { PassiveTree, treeMismatch } from '../forge/js/tree.js';
 import { aggregate, summarize, nodeStats } from '../forge/js/stats.js';
 import { parseItem, packShare, unpackShare } from '../forge/js/pob.js';
 import { plain, buildTokens, regexFor } from '../forge/js/mapregex.js';
@@ -26,6 +26,12 @@ assert.ok(tree.classes.every((c, i) => tree.classIndexOf(tree.classId(i)) === i)
 assert.equal(tree.classes[tree.classIndexOf(6)].name, 'Warrior');
 assert.equal(tree.classIndexOf(99), -1);
 for (const c of tree.classes) for (const img of [c.background.image, ...c.ascendancies.map((a) => a.background?.image).filter(Boolean)]) assert.ok(tree.asset(img), `class art ${img}`);
+
+// tree version banner: UI bundle "0.5" vs PoB2 latestTreeVersion "0_5"
+assert.equal(treeMismatch('0.5', '0_5'), null);
+assert.equal(treeMismatch(tree.version, String(tree.version).replace('.', '_')), null);
+assert.deepEqual(treeMismatch('0.5', '0_6'), { ui: '0.5', pob: '0.6' });
+assert.equal(treeMismatch('0.5', undefined), null, 'no banner before the engine answers');
 
 // aggregate sums identical lines
 const agg = aggregate(['+10 to Strength', '+10 to Strength', '8% increased maximum Life']);

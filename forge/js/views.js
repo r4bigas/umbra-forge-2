@@ -658,7 +658,7 @@ const SURF_PT = {
   Curses: 'Curses', 'Party Member Stats': 'Stats do membro', 'Enemy Conditions': 'Condições do inimigo', 'Enemy Modifiers': 'Modificadores do inimigo',
   'Enter a build code/URL below:': 'Código da build do colega:', 'Copy tree': 'Copiar árvore', 'Expanded mode': 'Modo expandido',
   'Show only differences': 'Só diferenças', 'Overlay comparison': 'Sobrepor', 'Authorize with Path of Exile': 'Entrar com a conta Path of Exile', 'Logout': 'Sair', 'Logout from Path of Exile API': 'Sair da conta',
-  'Import By Account Name': 'Importar pelo nome da conta', 'Start': 'Buscar', 'Passive Tree and Jewels': 'Árvore e joias', 'Items and Skills': 'Itens e skills',
+  'Start': 'Buscar', 'Passive Tree and Jewels': 'Árvore e joias', 'Items and Skills': 'Itens e skills',
   'Delete jewels': 'Apagar joias', 'Delete skills': 'Apagar skills', 'Delete equipment': 'Apagar equipamento', 'Ignore weapon swap': 'Ignorar troca de arma', 'Done': 'Concluir',
 };
 let surfTimer, surfBusyTimer;
@@ -1089,7 +1089,8 @@ export async function renderNotes(root) {
 
 // ---------------------------------------------------------------- builds (shared with desktop PoB's Builds folder)
 // PoB's build screen: sub-folders, sort, filter, rename / copy / move / delete. Same Builds folder as PoB.
-const CLASS_COLOR = { Marauder: '#e05030', Ranger: '#70ff70', Witch: '#7070ff', Duelist: '#e0e070', Templar: '#c040ff', Shadow: '#30c0d0', Scion: '#fff0f0' };
+// PoE2 classes coloured by attribute (str red, dex green, int blue, hybrids mixed), like PoB
+const CLASS_COLOR = { Warrior: '#e05030', Ranger: '#70ff70', Huntress: '#e0e070', Mercenary: '#e0e070', Witch: '#7070ff', Sorceress: '#7070ff', Monk: '#30c0d0', Druid: '#c040ff' };
 const BL = { folder: null, sort: 'date', q: '' };
 export async function openBuildsDialog(onOpen) {
   const d = $('#builds-dialog');
