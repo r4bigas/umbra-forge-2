@@ -53,9 +53,10 @@ O login OAuth (aba Conta) funciona; o token fica nas configurações do app, sep
 - **Mapas**: o `Data/ModMap.lua` do PoB2 0.23.1 contém mods de mapa do PoE1. A maioria das linhas de waystone do PoE2
   aparece como "Parcial" (o PoB não as conhece), e o veredito de perigo diz isso em vez de dar "tranquilo". As curses de mapa
   não foram portadas. O "Gerar regex" usa só tokens dos mods que o PoB conhece.
-- **Ícones** (`assets/icons/index.json`, de `python tools/build_icons.py --poe2`, API do poe.ninja PoE2): só gemas lineage
-  (74), únicos (446 listados; 420 dos 433 nomes do PoB2 casam) e nenhuma base. Raros, mágicos e gemas de skill comuns ficam com moldura vazia ou o
-  marcador colorido da gema.
+- **Ícones** (`assets/icons/index.json`, de `python tools/build_icons.py --poe2`): poe.ninja PoE2 (CDN da GGG) primeiro;
+  gemas de skill, bases e únicos não listados vêm do export RePoE PoE2 (caminho da arte), servidos por `cdn.poe2db.tw`.
+  Cobertura contra o PoB2: 959/961 gemas, 433/433 únicos, 1755/1768 bases (faltam Energy Blade, Golden *, Shrine Sceptre,
+  Keyblade, Timeless Jewel). As imagens vêm da internet; offline o UI mostra a moldura vazia.
 - Pathing da UI não aplica a regra de caminho entre conjuntos de armas; o link de compartilhar não leva weapon sets.
 
 ## Pré-requisitos

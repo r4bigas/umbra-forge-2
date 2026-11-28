@@ -6,10 +6,11 @@ type it has seen in a league. PoB itself ships no item art, so this is the only 
     python tools/build_icons.py --poe2 [league]   (Umbra Forge 2; default: poe.ninja's current softcore league)
     python tools/build_icons.py [league]          (PoE1 data, as Umbra Forge 1 built it)
 
-PoE2 coverage is what poe.ninja's PoE2 economy lists: uniques (stash overviews) and lineage support gems
-(currency exchange). It has no skill gem or base type overviews, so those names keep the UI's empty frame.
+PoE2: poe.ninja's economy gives uniques and lineage supports (GGG CDN URLs). Skill gems, base types and
+uniques poe.ninja does not list come from RePoE's PoE2 data export (art file paths), served by cdn.poe2db.tw.
 """
 import json
+import re
 import os
 import sys
 import urllib.parse
@@ -73,7 +74,43 @@ def poe2(league):
     for item in get(base + "/economy/exchange/current/overview?" + q("LineageSupportGems"))["items"]:
         put(gems, item["name"], CDN + item["image"] if item.get("image") else None)
     assert len(uniques) > 200, "too few PoE2 uniques: league not indexed yet?"
+    fill_from_game_data(gems, uniques, bases)
     return gems, uniques, bases, league
+
+
+# Item classes a build can equip (base type art); currency, maps and quest items stay out.
+EQUIP = {"Amulet", "Belt", "Body Armour", "Boots", "Bow", "Buckler", "Claw", "Crossbow", "Dagger", "Flail", "Focus",
+         "Gloves", "Helmet", "Jewel", "LifeFlask", "ManaFlask", "One Hand Axe", "One Hand Mace", "One Hand Sword",
+         "Quiver", "Relic", "Ring", "Sceptre", "Shield", "Spear", "Staff", "Talisman", "Two Hand Axe", "Two Hand Mace",
+         "Two Hand Sword", "UtilityFlask", "Wand", "Warstaff", "SoulCore", "TrapTool", "IncursionArm", "IncursionLeg",
+         "FishingRod"}
+
+
+def art_url(dds):
+    # poe2db.tw serves the game's art by its file path as .webp; 4k art drops its "4k/" folder
+    path = re.sub(r"/4[kK]/", "/", dds.replace("\\", "/").rsplit(".", 1)[0])
+    return "https://cdn.poe2db.tw/image/" + urllib.parse.quote(path) + ".webp"
+
+
+def fill_from_game_data(gems, uniques, bases):
+    """Fill what poe.ninja lacks (skill gems, base types, unlisted uniques) from RePoE's PoE2 game data export.
+
+    Art paths come from the game files; poe2db.tw's CDN serves them. poe.ninja's GGG URLs stay first.
+    """
+    repoe = "https://repoe-fork.github.io/poe2/"
+    for g in get(repoe + "skill_gems.min.json").values():
+        b = g.get("base_item") or {}
+        if b.get("release_state") == "released" and (g.get("icon_dds_file") or "").startswith("Art/"):  # placeholders carry a bare "4k/"
+            put(gems, b.get("display_name"), art_url(g["icon_dds_file"]), True)
+    for b in get(repoe + "base_items.min.json").values():
+        vi = b.get("visual_identity") or {}
+        if b.get("release_state") == "released" and b.get("item_class") in EQUIP and vi.get("dds_file"):
+            put(bases, b.get("name"), art_url(vi["dds_file"]), True)
+    for u in get(repoe + "uniques.min.json").values():
+        vi = u.get("visual_identity") or {}
+        if not u.get("is_alternate_art") and vi.get("dds_file"):
+            put(uniques, u.get("name"), art_url(vi["dds_file"]), True)
+    assert len(gems) > 800 and len(bases) > 1000, "RePoE PoE2 export looks incomplete"
 
 
 def main():
