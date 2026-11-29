@@ -107,3 +107,6 @@ await import('./gde_maps_check.mjs');
 
 // craft simulator and guide content (Guias tab, ported from Guia do Exilado)
 await import('./gde_guides_check.mjs');
+
+// alarms, stopwatch, diary and trades (Ferramentas tab, ported from Guia do Exilado)
+await import('./gde_tools_check.mjs');

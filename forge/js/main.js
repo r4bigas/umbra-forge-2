@@ -7,7 +7,7 @@ import { renderMaps, mapsBuildChanged } from './gde/maps.js';
 import { renderRegex } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
-import { renderTools } from './gde/tools.js';
+import { renderTools, startAlarms } from './gde/tools.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -958,6 +958,7 @@ async function boot() {
     } catch (e) { toast('PoB: ' + e, false, true); changed(); }
   } else changed();
   status.remove();
+  startAlarms(toast); // Ferramentas alarms run app-wide, whichever tab is open
   document.body.classList.add('ready');
   // reopen the last tab, and keep the other group's last tab for the switch
   try {
