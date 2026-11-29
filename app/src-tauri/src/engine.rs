@@ -20,7 +20,13 @@ pub fn default_pob_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("POB_DIR") {
         return dir.into();
     }
-    PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("Path of Building Community (PoE2)")
+    let installed = PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join("Path of Building Community (PoE2)");
+    // Umbra's own installer ships a PoB2 copy in <exe dir>/pob2 for machines without PoB2
+    let bundled = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("pob2")));
+    match bundled {
+        Some(b) if !installed.join("Launch.lua").exists() && b.join("Launch.lua").exists() => b,
+        _ => installed,
+    }
 }
 
 /// Patch-day overrides folder, first that exists: $UMBRA_OVERRIDES, <exe dir>/overrides, (debug) engine/overrides.

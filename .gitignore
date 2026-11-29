@@ -3,3 +3,7 @@ app/src-tauri/gen/
 app/dist/
 node_modules/
 app/overrides/
+setup/target/
+setup/payload/
+setup/payload.zip
+setup/gen/
