@@ -10,8 +10,10 @@
 //
 // Hotkeys: registered ONLY while PoE2 is the foreground window (outside the game every key is the player's again),
 // and only the actions some feature declared it handles (`hotkeys_use`), so no key is swallowed for nothing.
-// The omnikey's copy runs here, right on the press. ESC is never registered here (the hold-ESC menu comes with the
-// Campanha task, with GdE's tap pass-through).
+// The omnikey's copy runs here, right on the press.
+// ESC (action "esc", config hotkeys.escMenu): held 250 ms opens the app over the game and the game gets nothing (no
+// pause); a quick tap is handed back to the game as ONE Escape (GdE onEscHotkey / passEscToGame), unless one of our
+// overlays asked to be closed by it first (`esc_capture`).
 use super::{win, Core};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -27,7 +29,11 @@ pub const OVERLAYS: &[(&str, f64, f64)] = &[
     ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0),
 ];
 /// Hotkey actions a feature may ask for, by config key.
-pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "macroMenu", "hideout", "regexMenu"];
+pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "macroMenu", "hideout", "regexMenu", "esc"];
+const ESC_HOLD: Duration = Duration::from_millis(250);
+static ESC_WATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// an overlay that ESC should close is open: a tap goes to us (native:hotkey escTap), not to the game
+static ESC_CAPTURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Default)]
 struct Overlay {
@@ -142,6 +148,31 @@ impl Native {
                 for (kind, ..) in OVERLAYS { if let Some(w) = app.get_webview_window(&label(kind)) { let _ = w.set_position(default_pos(app)); } }
                 Value::Null
             }
+            "esc_capture" => { ESC_CAPTURE.store(args["on"].as_bool().unwrap_or(false), std::sync::atomic::Ordering::SeqCst); Value::Null }
+            "show_over_game" => { show_over_game(app); Value::Null }
+            // ESC in the app (or "back to the game"): the app leaves the top and the game gets the focus back
+            "return_to_game" => {
+                if let Some(w) = app.get_webview_window("main") { let _ = w.set_always_on_top(false); let _ = w.minimize(); }
+                let g = self.st.lock().unwrap().game;
+                json!(g.is_some_and(|(h, _)| win::restore_foreground(h)))
+            }
+            // the campaign CSV (one row per run): <app data>/exports/<name>
+            "csv_save" => {
+                let name: String = s("name").chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect();
+                if !name.ends_with(".csv") { return Err("csv only".into()); }
+                let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("exports");
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let file = dir.join(name);
+                // BOM so Excel reads the accents
+                std::fs::write(&file, format!("\u{feff}{}", s("content"))).map_err(|e| e.to_string())?;
+                json!(file.to_string_lossy())
+            }
+            "open_exports" => {
+                let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("exports");
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                std::process::Command::new("explorer").arg(&dir).spawn().map_err(|e| e.to_string())?;
+                Value::Null
+            }
             "clipboard_read" => json!(app.clipboard().read_text().unwrap_or_default()),
             "clipboard_write" => { app.clipboard().write_text(s("text")).map_err(|e| e.to_string())?; Value::Null }
             "clip_seq" => json!(win::clipboard_sequence()),
@@ -216,10 +247,11 @@ fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, r
     st.poe = poe;
     if poe && available { st.game = Some((win::foreground_handle(), Instant::now())).filter(|g| g.0 != 0).or(st.game); }
     let app_focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
-    let key = format!("{available}|{poe}|{app_focused}");
+    let idle = win::idle_seconds();
+    let key = format!("{available}|{poe}|{app_focused}|{idle}");
     if key != st.env_key {
         st.env_key = key;
-        let _ = app.emit("native:env", json!({ "available": available, "poeFocused": poe, "appFocused": app_focused }));
+        let _ = app.emit("native:env", json!({ "available": available, "poeFocused": poe, "appFocused": app_focused, "idleSec": idle }));
     }
     sync_hotkeys(app, &mut st, core, reg, !available || poe);
     let cursor = app.cursor_position().ok();
@@ -273,7 +305,11 @@ fn sync_hotkeys<R: Runtime>(app: &AppHandle<R>, st: &mut State, core: &Core, reg
         ACTIONS.iter()
             .filter(|a| st.used.contains(**a))
             .filter(|a| **a != "omnikey" || cfg["omnikey"].as_bool().unwrap_or(true))
-            .filter_map(|a| cfg["hotkeys"][*a].as_str().filter(|k| !k.is_empty()).map(|k| (a.to_string(), k.to_string())))
+            .filter_map(|a| if *a == "esc" {
+                cfg["hotkeys"]["escMenu"].as_bool().unwrap_or(true).then(|| ("esc".to_string(), "Escape".to_string()))
+            } else {
+                cfg["hotkeys"][*a].as_str().filter(|k| !k.is_empty()).map(|k| (a.to_string(), k.to_string()))
+            })
             .collect()
     } else { Vec::new() };
     let key = format!("{want:?}");
@@ -301,7 +337,50 @@ pub fn on_shortcut<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut, ev: ShortcutEv
     if !win::poe_focused() { return; }
     // omnikey: one player key = one Ctrl+Alt+C, sent right away
     if action == "omnikey" { win::send_advanced_copy(); }
+    if action == "esc" { esc_pressed(app); return; }
     let _ = app.emit("native:hotkey", json!({ "action": action, "accel": accel }));
+}
+
+/// Shows the main window over the game (borderless fullscreen), like Exile-UI's menu.
+pub fn show_over_game<R: Runtime>(app: &AppHandle<R>) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_always_on_top(true);
+    let _ = w.set_focus();
+    let _ = app.emit("native:hotkey", json!({ "action": "escHold" }));
+}
+
+/// ESC with PoE2 in front (GdE onEscHotkey): watch the key while it is down.
+fn esc_pressed<R: Runtime>(app: &AppHandle<R>) {
+    use std::sync::atomic::Ordering;
+    if ESC_WATCH.swap(true, Ordering::SeqCst) { return; } // auto-repeat while held
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let mut opened = false;
+        loop {
+            std::thread::sleep(Duration::from_millis(20));
+            let down = win::is_key_down(0x1b);
+            if down && !opened && started.elapsed() >= ESC_HOLD { opened = true; show_over_game(&app); }
+            if !down || started.elapsed() > Duration::from_secs(10) { break; }
+        }
+        ESC_WATCH.store(false, Ordering::SeqCst);
+        if opened { return; }
+        if ESC_CAPTURE.load(Ordering::SeqCst) { let _ = app.emit("native:hotkey", json!({ "action": "escTap" })); return; }
+        pass_esc(&app);
+    });
+}
+
+/// Hands ONE Escape back to the game: release our hotkey, tap the key, register it again.
+fn pass_esc<R: Runtime>(app: &AppHandle<R>) {
+    let gs = app.global_shortcut();
+    let Ok(sc) = "Escape".parse::<Shortcut>() else { return };
+    let _ = gs.unregister(sc);
+    win::send_key_tap(0x1b);
+    std::thread::sleep(Duration::from_millis(60));
+    let still = app.try_state::<Native>().is_some_and(|n| n.reg.lock().unwrap().iter().any(|r| r.0 == "esc"));
+    if still && win::poe_focused() { let _ = gs.register(sc); }
 }
 
 #[cfg(test)]
@@ -314,6 +393,8 @@ mod tests {
         }
         for (a, ..) in OVERLAYS { assert!(!a.is_empty()); }
         let d = super::super::default_config();
-        for a in ACTIONS { assert!(d["hotkeys"][*a].is_string(), "{a} has no default"); }
+        for a in ACTIONS.iter().filter(|a| **a != "esc") { assert!(d["hotkeys"][*a].is_string(), "{a} has no default"); }
+        assert!(d["hotkeys"]["escMenu"].is_boolean(), "esc is turned on by hotkeys.escMenu");
+        assert!("Escape".parse::<Shortcut>().is_ok());
     }
 }

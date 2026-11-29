@@ -106,6 +106,11 @@ the game data. Path of Exile 2 names are © Grinding Gear Games.
 (`forge/js/gde/guides-data.js`, from poe2db pages) and its cover `assets/gde/guides/craft-basico.webp` (made for Guia do
 Exilado, not taken from the game).
 
+## Act art
+
+`assets/gde/art/ato-*.webp` (Campanha tab) were made for Guia do Exilado from text prompts (its `docs/ARTE_PROMPTS.md`),
+not taken from the game, and are used under its MIT license.
+
 ## Game art
 
 The minimap and item icons in `assets/gde/icons/` (waypoint, portal, checkpoint, quest NPC, area entrance, arena,

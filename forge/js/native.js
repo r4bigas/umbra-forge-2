@@ -28,7 +28,15 @@ async function poll() {
   polling = false;
 }
 
+// hotkey actions each feature handles; the app registers the union (only while PoE2 is in front)
+const usedBy = new Map();
+
 export const native = {
+  /** A feature declares the hotkey actions it handles now (empty list = none). */
+  useHotkeys(feature, actions) {
+    usedBy.set(feature, actions);
+    if (this.full()) this.call('hotkeys_use', { actions: [...new Set([...usedBy.values()].flat())] }).catch(() => {});
+  },
   mode: TAURI ? 'app' : DEV ? 'dev' : null,
   available() { return this.mode !== null; },
   full() { return this.mode === 'app'; },

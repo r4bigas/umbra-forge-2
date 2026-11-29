@@ -8,6 +8,7 @@ import { renderRegex } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
 import { renderTools, startAlarms } from './gde/tools.js';
+import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { openSettings } from './settings.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
@@ -867,7 +868,7 @@ function setGroup(g) {
   const v = usable(nav[g]) ? nav[g] : $$('.tabs [data-goto]').map((b) => b.dataset.goto).find((x) => groupOf(x) === g && usable(x));
   if (v) setView(v);
 }
-const GDE_VIEWS = { regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, tools: renderTools };
+const GDE_VIEWS = { campaign: renderCampaign, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, tools: renderTools };
 
 function setView(v) {
   ui.view = v;
@@ -1008,6 +1009,7 @@ async function boot() {
   } else changed();
   status.remove();
   startAlarms(toast); // Ferramentas alarms run app-wide, whichever tab is open
+  startCampaign({ toast, goto: setView }); // Campanha follows Client.txt app-wide (guide, timer, HUD)
   document.body.classList.add('ready');
   // reopen the last tab, and keep the other group's last tab for the switch
   try {

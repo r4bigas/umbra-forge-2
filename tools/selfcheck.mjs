@@ -115,5 +115,8 @@ await import('./gde_tools_check.mjs');
 await import('./gde_regex_check.mjs');
 await import('./gde_economy_check.mjs');
 
+// Campanha: guide engine session replay, timer, level band, rewards, bonuses
+await import('./gde_campaign_check.mjs');
+
 // app languages (en / pt / pt-en): dictionaries, t() fallback, game names
 await import('./i18n_check.mjs');

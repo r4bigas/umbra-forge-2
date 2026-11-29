@@ -64,7 +64,8 @@ const VK_RETURN: u16 = 0x0d;
 mod sys {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetAsyncKeyState, MapVirtualKeyW, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC};
+    use windows_sys::Win32::System::SystemInformation::GetTickCount;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetAsyncKeyState, GetLastInputInfo, MapVirtualKeyW, KEYEVENTF_KEYUP, LASTINPUTINFO, MAPVK_VK_TO_VSC};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, SetForegroundWindow};
 
     fn wide(f: unsafe extern "system" fn(HWND, *mut u16, i32) -> i32, h: HWND) -> String {
@@ -90,6 +91,12 @@ mod sys {
         unsafe { keybd_event(vk as u8, scan, if up { KEYEVENTF_KEYUP } else { 0 }, 0) };
     }
     pub fn clip_seq() -> u32 { unsafe { GetClipboardSequenceNumber() } }
+    /// Seconds since the last keyboard/mouse input on the whole system (not the game's).
+    pub fn idle_secs() -> u32 {
+        let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if unsafe { GetLastInputInfo(&mut li) } == 0 { return 0; }
+        unsafe { GetTickCount() }.wrapping_sub(li.dwTime) / 1000
+    }
 }
 
 #[cfg(not(windows))]
@@ -99,6 +106,7 @@ mod sys {
     pub fn key_down(_vk: u16) -> bool { false }
     pub fn kb(_vk: u16, _up: bool) {}
     pub fn clip_seq() -> u32 { 0 }
+    pub fn idle_secs() -> u32 { 0 }
 }
 
 /// Focus detection works on this system (Windows).
@@ -120,6 +128,8 @@ pub fn restore_foreground(h: isize) -> bool { sys::restore(h) }
 pub fn is_key_down(vk: u16) -> bool { sys::key_down(vk) }
 /// Windows bumps this on every copy (detects even the same text copied again).
 pub fn clipboard_sequence() -> u32 { sys::clip_seq() }
+/// System-wide inactivity in seconds (GdE: powerMonitor.getSystemIdleTime) for the campaign timer's AFK pause.
+pub fn idle_seconds() -> u32 { sys::idle_secs() }
 
 fn later(ms: u64, f: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_millis(ms)); f(); });

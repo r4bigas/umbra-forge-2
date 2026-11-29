@@ -40,6 +40,10 @@ Porta a camada nativa do Guia do Exilado (MIT), com as mesmas regras (`docs/SEGU
 - Ponte JS: `forge/js/native.js`. No servidor de desenvolvimento (`examples/serve.rs`) o mesmo leitor do Client.txt roda e a
   página recebe os eventos por `GET /native/poll`; atalhos, overlays e teclas só existem no app.
 - Testes: `cargo test --lib` (parser, tail, busca de pastas, config, atalhos).
+- Aba Campanha (`forge/js/gde/campaign*.js`, HUD em `forge/js/overlay/hud.js`): o guia do GdE avança pelo Client.txt,
+  cronômetro por ato (pausa fora do jogo, AFK pela inatividade do Windows, hideout e login; CSV em `exports/` na pasta de
+  dados do app) e HUD sobre o jogo. Segurar ESC no jogo abre o app por cima (um toque rápido vai para o jogo); ESC no app
+  volta para o jogo. Check: `node tools/gde_campaign_check.mjs` (repete uma sessão de jogo no GuideEngine).
 
 ### Rede
 

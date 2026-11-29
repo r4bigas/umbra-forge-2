@@ -1,0 +1,468 @@
+// Campanha tab, ported from Guia do Exilado (MIT): pages/campaign (Progressão, Recompensas, Desempenho, Ajustes),
+// LogWatcherService, GuideEngine, TimerService, LevelService, HudSyncService. Logic in campaign-core.js.
+// The runtime starts with the app (startCampaign, from main.js) and follows Client.txt (native.js) whichever tab is
+// open: the guide advances by the area id, the timer counts with GdE's pauses, the HUD overlay gets a snapshot.
+// Holding ESC in the game opens the app over it (app/src-tauri native/app.rs); ESC in the app goes back to the game.
+// Guide text is GdE's pt-BR in every mode (GdE has no English guide); game names follow the language mode.
+import * as C from './campaign-core.js';
+import { load, save } from './store.js';
+import { gi } from './icons.js';
+import { gameIcon, guideText, rewardLine } from './game-icons.js';
+import { native } from '../native.js';
+import { t, getLang, uiLang, locale, gameName, localize, onLangChange } from '../i18n.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const CAT_ICON = { resist: 'shield', spirit: 'spark', passive: 'route', vitals: 'heart', choice: 'sliders', other: 'gem' };
+const CSV_FILE = 'campanhas-poe2.csv';
+const DEFAULT_CFG = {
+  guide: { leagueStart: true, showOptionals: true, autoAdvance: true },
+  timer: { enabled: true, autoStart: true, pauseOnFocusLoss: true, pauseAfk: true, afkSeconds: 10, pauseInHideout: true },
+  hud: { enabled: true, onlyWithGame: true, opacity: 0.94, showTimers: true, hideOutsideCampaign: true },
+};
+
+// ---------------------------------------------------------------- state
+const savedCfg = load('campaign.cfg', {});
+const cfg = Object.fromEntries(Object.entries(DEFAULT_CFG).map(([k, v]) => [k, { ...v, ...(savedCfg[k] ?? {}) }]));
+const st = load('campaign.v1', { stepId: null, timer: { run: null, currentAct: 1, manualPause: false }, history: [] });
+const log = { areaId: null, areaLevel: null, character: '', className: '', level: null, atLogin: false, status: null };
+let env = { available: false, poeFocused: true, idleSec: 0 };
+let data = null; // { all, areas, bonuses }
+let engine = null;
+let ctx = null; // { toast, goto }
+let root = null;
+let escMenu = true;
+let characterSet = false; // a character name is set in the integration settings (the log filters it already)
+let overGame = false;
+const V = { view: 'progress', viewAct: null, legend: false };
+
+const persist = () => save('campaign.v1', st);
+const saveCfg = () => save('campaign.cfg', cfg);
+const names = () => ({ gameName, pt: getLang() === 'pt', localize, en: uiLang() === 'en' });
+const areaName = (id) => (id ? gameName(data?.areas.get(id)?.name ?? id, 'areas') : '');
+export const actLabel = (act, short = false) => (act >= 5 && act <= 7 ? t(short ? 'act.interludeShort' : 'act.interlude', { n: act - 4 }) : t('act.short', { n: act }));
+const shortAct = (act) => { const rom = ['I', 'II', 'III', 'IV', 'I', 'II', 'III'][act - 1] ?? String(act); return act >= 5 ? 'Int. ' + rom : rom; };
+const favCount = () => load('regex.saved', []).filter((x) => x?.fav && x.variants?.length).length;
+
+// ---------------------------------------------------------------- timer
+const reason = () => C.pauseReason(cfg.timer, { manual: st.timer.manualPause, atLogin: log.atLogin, areaId: log.areaId, env });
+const status = () => C.timerStatus(st.timer.run, reason());
+function startTimer() {
+  if (st.timer.run && !st.timer.run.finished) { st.timer.manualPause = false; persist(); return changed(); }
+  st.timer = { run: C.newRun(), currentAct: Math.min(C.TIMER_ACTS, Math.max(1, C.actOf(data.areas, log.areaId) ?? 1)), manualPause: false };
+  persist(); changed();
+}
+function togglePause() { if (!st.timer.run) return startTimer(); st.timer.manualPause = !st.timer.manualPause; persist(); changed(); }
+function resetTimer() { st.timer = { run: null, currentAct: 1, manualPause: false }; persist(); changed(); }
+let lastTick = Date.now();
+let lastSave = 0;
+function tick() {
+  const now = Date.now();
+  const delta = Math.min(2, (now - lastTick) / 1000); // the PC slept: do not add that time
+  lastTick = now;
+  const run = st.timer.run;
+  if (!cfg.timer.enabled || !run || run.finished || reason()) return;
+  run.acts[st.timer.currentAct - 1] += delta;
+  if (now - lastSave > 5000) { lastSave = now; persist(); }
+  liveTimer();
+}
+async function exportCsv(quiet) {
+  const csv = C.timerCsv(st.history, st.timer.run, (i) => actLabel(i), locale(), t('cmp.x.yes'), t('cmp.x.no'));
+  if (native.full()) {
+    const file = await native.call('csv_save', { name: CSV_FILE, content: csv }).catch(() => null);
+    if (file && !quiet) ctx?.toast(t('timer.saved', { file }));
+    return;
+  }
+  if (quiet) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = CSV_FILE;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------------------------------------------------------------- log events (GdE LogWatcherService)
+function onLog(ev) {
+  switch (ev.type) {
+    case 'status': log.status = ev; break;
+    case 'area':
+      log.areaId = ev.areaId; log.areaLevel = ev.areaLevel; log.atLogin = false;
+      engine?.onArea(ev.areaId, !!ev.initial);
+      if (!ev.initial && data) {
+        const next = C.timerOnArea({ run: st.timer.run, currentAct: st.timer.currentAct, history: st.history }, cfg.timer, ev.areaId, data.areas);
+        if (next.start) startTimer();
+        else {
+          st.timer.run = next.run; st.timer.currentAct = next.currentAct; st.history = next.history;
+          persist();
+          if (next.split) exportCsv(true); // new act or campaign done: the CSV is kept up to date (GdE)
+        }
+      }
+      break;
+    case 'level': {
+      // no character set: follow the first one seen and ignore party members; a new character (level ≤ 2) takes over
+      if (!characterSet && log.character && ev.character !== log.character && ev.level > 2 && !ev.initial) break;
+      log.character = ev.character; log.className = ev.className; log.level = ev.level;
+      break;
+    }
+    case 'death': if (!ev.initial && (!log.character || ev.character === log.character)) engine?.onDeath(); break;
+    case 'login': log.atLogin = true; engine?.onLogin(); break;
+  }
+  changed();
+}
+
+// ---------------------------------------------------------------- HUD (GdE HudSyncService)
+function inGame() {
+  const camp = !!log.areaId && (C.actOf(data.areas, log.areaId) ?? 99) <= 7 && !C.isHideout(log.areaId);
+  return !!log.areaId && !log.atLogin && (!cfg.hud.hideOutsideCampaign || camp);
+}
+function snapshot() {
+  const step = engine.current();
+  const here = log.areaId;
+  const nm = names();
+  const focus = cfg.guide.showOptionals && here ? (step?.optionals ?? []).find((o) => typeof o !== 'string' && o.area === here) : undefined;
+  const focusInfo = focus ? C.optionalOf(focus, nm) : null;
+  const town = !!step && C.stepIsTown(step) && !focus;
+  const favs = favCount();
+  const lvl = C.levelInfo(log.level, log.areaLevel, log.areaId, data.areas);
+  const r = reason();
+  return {
+    actLabel: step ? actLabel(step.act) : '',
+    areaName: focus && here ? areaName(here) : step ? areaName(step.area) : t('cmp.x.hudWaiting'),
+    stepTitle: focusInfo ? focusInfo.text : step ? localize(step.title) : '',
+    stepKind: focus ? 'optional' : step?.kind ?? 'quest',
+    optionals: focus || !cfg.guide.showOptionals ? [] : (step?.optionals ?? []).map((o) => C.optionalOf(o, nm)),
+    rewards: focusInfo ? (focusInfo.reward.length ? [{ items: focusInfo.reward }] : []) : (step?.rewards ?? []).map((x) => C.questReward(x, nm)).filter((x) => x.items.length),
+    destination: !focus && step?.target ? areaName(step.target) : '',
+    optionalFocus: !!focus,
+    vendorTip: town && favs ? { count: favs, key: '' } : null,
+    hasPrev: engine.hasPrev(), hasNext: engine.hasNext(),
+    timer: { enabled: cfg.timer.enabled && cfg.hud.showTimers, total: C.formatSeconds(C.totalSeconds(st.timer.run)), act: C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct)), state: status(), reason: r ? t('timer.reason.' + r) : '' },
+    level: { char: lvl.char, area: lvl.area, diff: lvl.diffLabel, state: lvl.state, recommended: lvl.recommended },
+    opacity: cfg.hud.opacity,
+  };
+}
+let hudSent = '';
+let hudShown = null;
+function syncHud() {
+  if (!native.full() || !data) return;
+  const want = cfg.hud.enabled && inGame();
+  const key = `${want}|${!cfg.hud.onlyWithGame}`;
+  if (key !== hudShown) { hudShown = key; native.call('overlay_show', { kind: 'hud', show: want, force: !cfg.hud.onlyWithGame }).catch(() => {}); hudSent = ''; }
+  if (!want) return;
+  const snap = JSON.stringify(snapshot());
+  if (snap === hudSent) return;
+  hudSent = snap;
+  native.call('overlay_send', { kind: 'hud', payload: JSON.parse(snap) }).catch(() => { hudSent = ''; });
+}
+function onOverlayMsg(m) {
+  if (m.kind !== 'hud') return;
+  const c = m.payload?.type;
+  if (c === 'next') engine.next();
+  else if (c === 'prev') engine.prev();
+  else if (c === 'pause') togglePause();
+  else if (c === 'ready') hudSent = '';
+  else if (c === 'close') { cfg.hud.enabled = false; saveCfg(); }
+  else if (c === 'openRoute') { native.call('show_over_game').catch(() => {}); overGame = true; V.view = 'progress'; ctx?.goto('campaign'); }
+  changed();
+}
+
+// ---------------------------------------------------------------- startup
+let changeQueued = false;
+/** Something changed: repaint the tab when it is open, refresh the HUD. */
+function changed() {
+  if (changeQueued) return;
+  changeQueued = true;
+  queueMicrotask(() => { changeQueued = false; syncHud(); if (root && !root.hidden && root.isConnected) paint(); });
+}
+
+function useEsc() {
+  native.useHotkeys('campaign', escMenu ? ['esc'] : []);
+}
+
+export async function startCampaign(c) {
+  ctx = c;
+  try {
+    const get = (p) => fetch('../assets/gde/' + p).then((r) => r.json());
+    const [guide, areas, bonuses] = await Promise.all([get('guide.json'), get('areas.json'), get('campaign-bonuses.json').catch(() => ({ bonuses: [] }))]);
+    data = { all: C.flatten(guide), areas: C.areaMap(areas.areas), bonuses: bonuses.bonuses ?? [] };
+  } catch (e) { console.error('campaign data', e); return; }
+  engine = C.createEngine({ all: data.all, areas: data.areas, cfg: () => cfg.guide, stepId: st.stepId, onStep: (id) => { st.stepId = id; persist(); } });
+  onLangChange(() => { hudSent = ''; changed(); });
+  setInterval(tick, 1000);
+  if (!native.available()) return;
+  native.on('native:log', onLog);
+  native.on('native:env', (e) => { env = e; changed(); });
+  native.on('native:overlay-msg', onOverlayMsg);
+  native.on('native:hotkey', (h) => { if (h.action === 'escHold') overGame = true; });
+  try {
+    const n = await native.call('config_get');
+    escMenu = n.hotkeys?.escMenu !== false;
+    characterSet = !!n.log?.character;
+    const e = await native.call('env').catch(() => null);
+    if (e) env = { available: e.available, poeFocused: e.poeFocused, idleSec: 0 };
+    const s = await native.call('log_state');
+    if (s.status) onLog(s.status);
+    for (const ev of s.state) onLog({ ...ev, initial: true });
+  } catch (e) { console.error('campaign native', e); }
+  useEsc();
+  // ESC in the app opened over the game: back to the game (GdE hideMain + giveBackToGame)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !overGame || e.defaultPrevented || document.querySelector('dialog[open], .ed-modal, #ed-menu, .lang-menu:not([hidden])')) return;
+    overGame = false;
+    native.call('return_to_game').catch(() => {});
+  });
+  changed();
+}
+
+// ---------------------------------------------------------------- view
+function routeIcon(s) {
+  return s.kind === 'boss' ? 'sword' : s.kind === 'optional' ? 'skull' : s.kind === 'town' ? 'bag' : s.kind === 'travel' ? 'compass' : C.stepIsTown(s) ? 'bag' : 'chat';
+}
+const rewardList = (s) => (s.rewards ?? []).map((r) => C.questReward(r, names())).filter((r) => r.items.length);
+const G = (text, size) => guideText(localize(text), size);
+
+function header() {
+  const lvl = C.levelInfo(log.level, log.areaLevel, log.areaId, data.areas);
+  const tab = (v, ic) => `<button type="button" role="tab" aria-selected="${V.view === v}" data-act="view" data-v="${v}">${gi(ic, 17)} ${t('camp.view.' + v)}</button>`;
+  const who = lvl.char ? `${log.className ? esc(gameName(log.className, 'classes')) + ' · ' : ''}${t('level.char')} ${lvl.char}${lvl.area != null ? ` <strong>(${lvl.diffLabel})</strong>` : ''}` : t('level.none');
+  return `<div class="ev-head"><div><span class="eyebrow">${t('cmp.x.eyebrow')}</span><h2>${t('cmp.x.title')}</h2></div>
+    <span class="cp-who lvl-${lvl.state}" title="${esc(t(lvl.key))}">${who}</span>
+    <nav class="rx-tabs" role="tablist" aria-label="${esc(t('cmp.x.title'))}">${tab('progress', 'route')}${tab('rewards', 'gift')}${tab('perf', 'timer')}${tab('settings', 'gear')}</nav></div>
+    ${uiLang() === 'en' ? `<p class="cp-note">${t('cmp.x.ptOnly')}</p>` : ''}
+    ${logBanner()}`;
+}
+
+function logBanner() {
+  if (!native.available()) return `<p class="cp-note">${t('cmp.x.noNative')}</p>`;
+  const s = log.status;
+  if (!s) return '';
+  if (!s.ok) return `<p class="cp-note warn">${s.error === 'not-found' ? t('cmp.x.logMissing') : esc(s.error)} <button type="button" class="linkish" data-act="settings">${t('nat.title')} →</button></p>`;
+  return '';
+}
+
+function progressView() {
+  const step = engine.current();
+  const viewAct = V.viewAct ?? engine.currentAct();
+  const acts = engine.acts();
+  const steps = engine.steps();
+  const cur = engine.index();
+  const list = engine.stepsOfAct(viewAct).map((s) => {
+    const idx = steps.indexOf(s);
+    const state = idx < cur ? 'done' : idx === cur ? 'current' : 'todo';
+    return `<li class="${state}${log.areaId === s.area ? ' in-area' : ''}"><button type="button" data-act="goto" data-id="${s.id}" title="${esc(localize(s.title))}">
+      ${state === 'done' ? `<span class="q-ic ok">${gi('check', 16, 2.4)}</span>` : `<span class="q-ic">${gi(routeIcon(s), 16, 1.8)}</span>`}
+      <span class="q-name">${esc(areaName(s.area))}</span>${rewardList(s).length ? `<span class="q-gift">${gi('gift', 14)}</span>` : ''}</button></li>`;
+  }).join('');
+  const legend = V.legend ? `<ul class="cp-legend">
+      <li>${gi('sword', 16)} ${t('camp.leg.boss')}</li><li>${gi('skull', 16)} ${t('camp.leg.optional')}</li><li>${gi('gift', 16)} ${t('camp.leg.reward')}</li>
+      <li>${gi('bag', 16)} ${t('camp.leg.town')}</li><li>${gi('compass', 16)} ${t('camp.leg.waypoint')}</li><li>${gi('chat', 16)} ${t('camp.leg.npc')}</li>
+      <li>${gi('check', 16)} ${t('camp.leg.done')}</li></ul>` : '';
+  let detail = '';
+  if (step) {
+    const rws = rewardList(step);
+    detail = `<span class="eyebrow">${t('camp.currentGoal')}</span>
+      <h1 class="cp-area">${esc(areaName(step.area))}</h1>
+      ${log.areaId === step.area ? `<span class="cp-here">${gi('compass', 14)} ${t('campaign.youAreHere')}</span>` : ''}
+      <h3 class="cp-goal">${G(step.title, 24)}</h3>
+      ${step.notes?.length ? `<p class="cp-desc">${G(step.notes[0])}</p>` : ''}
+      <div class="cp-rule"></div>
+      ${rws.length ? `<div class="cp-blk"><span class="k">${gi('gift', 15)} ${t('camp.rewardHere')}</span>${rws.map((r) => `<div>${rewardLine(r.from, r.items, 22)}</div>`).join('')}</div>` : ''}
+      ${C.stepIsTown(step) ? `<div class="cp-blk"><span class="k">${gi('bag', 15)} ${t('camp.vendor')}</span><span class="v">${t('camp.vendorFavs', { n: favCount() })} · <button type="button" class="linkish" data-act="regex">${t('cmp.x.openRegex')} →</button></span></div>` : ''}
+      ${cfg.guide.showOptionals && step.optionals?.length ? `<div class="cp-blk"><span class="k">${gi('plus', 15)} ${t('camp.optionals')}</span><ul class="cp-opts">${step.optionals.map((o) => {
+        const op = C.optionalOf(o, names());
+        return `<li>${guideText(op.text)}${op.reward.length ? ` <span class="opt-rw">${rewardLine('', op.reward, 20)}</span>` : ''}</li>`;
+      }).join('')}</ul></div>` : ''}
+      ${(step.notes?.length ?? 0) > 1 ? `<ul class="cp-notes">${step.notes.slice(1).map((n) => `<li>${G(n)}</li>`).join('')}</ul>` : ''}
+      ${step.target ? `<div class="cp-blk next"><span class="k">${t('campaign.nextDestination')}</span><span class="cp-dest">${esc(areaName(step.target))} →</span></div>` : ''}
+      <div class="cp-actions">
+        <button type="button" class="btn sm" data-act="prev" ${engine.hasPrev() ? '' : 'disabled'}>${gi('arrowLeft', 16)} ${t('campaign.back')}</button>
+        <button type="button" class="btn sm ghost" data-act="reset-guide" title="${esc(t('campaign.reset'))}" aria-label="${esc(t('campaign.reset'))}">${gi('reset', 15)}</button>
+        <button type="button" class="btn sm primary" data-act="next" ${engine.hasNext() ? '' : 'disabled'}>${t(engine.hasNext() ? 'campaign.next' : 'campaign.end')} ${gi('arrowRight', 16)}</button>
+      </div>`;
+  }
+  const strip = acts.map((act) => {
+    const ls = steps.filter((s) => s.act === act);
+    const done = ls.filter((s) => steps.indexOf(s) < cur).length;
+    return `<button type="button" class="cp-seg${engine.currentAct() === act ? ' current' : ''}${act === viewAct ? ' viewing' : ''}" data-act="act" data-v="${act}" title="${esc(actLabel(act))}">
+      <span class="n">${shortAct(act)}</span><span class="bar"><span style="width:${ls.length ? (done / ls.length) * 100 : 0}%"></span></span></button>`;
+  }).join('');
+  const s = status();
+  return `<div class="cp-main">
+      <aside class="panel cp-route">
+        <div class="cp-acth">
+          <button type="button" class="icon-btn sm" data-act="act-step" data-v="-1" ${viewAct === acts[0] ? 'disabled' : ''} aria-label="${esc(t('cmp.x.prevAct'))}">${gi('chevronLeft', 18, 2)}</button>
+          <h3>${esc(actLabel(viewAct))}</h3>
+          <button type="button" class="icon-btn sm" data-act="act-step" data-v="1" ${viewAct === acts[acts.length - 1] ? 'disabled' : ''} aria-label="${esc(t('cmp.x.nextAct'))}">${gi('chevronRight', 18, 2)}</button>
+          <button type="button" class="icon-btn sm" data-act="legend" aria-expanded="${V.legend}" title="${esc(t('camp.legend'))}" aria-label="${esc(t('camp.legend'))}">${gi('info', 17)}</button>
+        </div>
+        ${legend}
+        <ol class="cp-qlist">${list}</ol>
+      </aside>
+      <section class="panel cp-detail">
+        <div class="cp-art"><img src="../assets/gde/art/ato-${Math.min(step?.act ?? 1, 7)}.webp" alt="" draggable="false"></div>
+        <div class="cp-in">${detail}</div>
+      </section>
+    </div>
+    <footer class="cp-strip">
+      <div class="cp-acts">${strip}</div>
+      <div class="cp-clock">
+        <button type="button" class="icon-btn" data-act="${s === 'idle' || s === 'finished' ? 'timer-start' : 'timer-pause'}" title="${esc(t(s === 'running' ? 'timer.pause' : 'timer.resume'))}" aria-label="${esc(t(s === 'running' ? 'timer.pause' : 'timer.resume'))}">${gi(s === 'running' ? 'pause' : 'play', 15)}</button>
+        <div><span class="cp-total${s === 'paused' ? ' paused' : ''}" data-live="total">${C.formatSeconds(C.totalSeconds(st.timer.run))}</span>
+          <span class="cp-sub">${t('camp.actShort')} <span data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct))}</span> · ${cur + 1} / ${steps.length} ${t('camp.stepsWord')}</span></div>
+      </div>
+    </footer>`;
+}
+
+function rewardsView() {
+  const pm = C.permanent(data.all, data.bonuses, engine.current()?.id);
+  return `<section class="panel cp-rwhead">
+      <div class="cp-sums"><div><b>${pm.passive.got}/${pm.passive.total}</b><span>${t('camp.sum.passive')}</span></div><div><b>${pm.spirit.got}/${pm.spirit.total}</b><span>Spirit</span></div></div>
+      <div class="cp-count"><span>${t('camp.collected')}</span><b>${pm.got}/${pm.total}</b></div>
+    </section>
+    <div class="cp-bar"><span style="width:${pm.total ? (pm.got / pm.total) * 100 : 0}%"></span></div>
+    ${C.BONUS_CATS.filter((c) => pm.groups[c].length).map((c) => `<section class="panel cp-cat">
+      <header>${gi(CAT_ICON[c], 24)}<div><b>${t('camp.cat.' + c)}</b><small>${t('camp.cat.' + c + 'Sub')}</small></div><span class="c-n">${pm.groups[c].filter((x) => x.done).length}/${pm.groups[c].length}</span></header>
+      <ul>${pm.groups[c].map((r) => `<li class="${r.done ? 'done' : ''}">
+        <span class="ck">${r.done ? gi('check', 15, 2.6) : ''}</span>
+        <div class="r-body"><div class="r-line"><b>${esc(r.b.title)}</b><span class="r-w">${esc(localize(r.b.where))}</span><span class="r-a">${esc(actLabel(r.b.act, true))}</span></div>
+          <p class="r-how">${esc(localize(r.b.how))}</p>
+          ${r.b.options?.length ? `<ul class="r-opts">${r.b.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}
+          ${r.b.warn ? `<p class="r-warn">⚠ ${esc(r.b.warn)}</p>` : ''}</div>
+        <button type="button" class="linkish" data-act="goto-progress" data-id="${r.stepId}">${t('campaign.goTo')}</button></li>`).join('')}</ul></section>`).join('')}`;
+}
+
+function perfView() {
+  const steps = engine.steps();
+  const best = C.bestRun(st.history);
+  const rows = C.perfRows(steps, engine.index(), engine.acts(), engine.currentAct(), st.timer.run, best);
+  const cmp = rows.filter((a) => a.secs > 0 && a.rec > 0);
+  const od = best && st.timer.run && cmp.length ? cmp.reduce((n, a) => n + (a.secs - a.rec), 0) : null;
+  const shown = rows.filter((a) => a.secs > 0 || a.rec > 0);
+  const max = Math.max(1, ...shown.flatMap((a) => [a.secs, a.rec]));
+  const s = status();
+  const r = reason();
+  const pct = steps.length ? ((engine.index() + 1) / steps.length) * 100 : 0;
+  return `<section class="cp-stats">
+      <div class="panel"><span>${t('camp.totalTime')}</span><b data-live="total">${C.formatSeconds(C.totalSeconds(st.timer.run))}</b></div>
+      <div class="panel"><span>${t('camp.actTime')}</span><b data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct))}</b></div>
+      <div class="panel"><span>${best ? t('camp.bestRun') : t('camp.progress')}</span><b>${best ? C.formatSeconds(C.totalSeconds(best)) : pct.toFixed(0) + '%'}</b></div>
+      ${od != null ? `<div class="panel"><span>${t('camp.compare')}</span><b class="${od < 0 ? 'good' : 'bad'}">${C.signed(od)}</b></div>` : ''}
+    </section>
+    <div class="cp-tact">
+      <span class="cp-state ${s}">${t('timer.' + s)}${s === 'paused' && r ? ` — ${t('timer.reason.' + r)}` : ''}</span>
+      ${s === 'idle' || s === 'finished' ? `<button type="button" class="btn sm" data-act="timer-start">${gi('play', 16)} ${t('timer.start')}</button>`
+        : `<button type="button" class="btn sm" data-act="timer-pause">${gi(st.timer.manualPause ? 'play' : 'pause', 16)} ${t(st.timer.manualPause ? 'timer.resume' : 'timer.pause')}</button>`}
+      <button type="button" class="btn sm danger-ghost" data-act="timer-reset" ${st.timer.run ? '' : 'disabled'}>${gi('reset', 16)} ${t('timer.reset')}</button>
+      <button type="button" class="btn sm" data-act="csv">${gi('download', 16)} ${t('timer.exportCsv')}</button>
+      ${native.full() ? `<button type="button" class="btn sm ghost" data-act="folder" title="${esc(t('timer.openFolder'))}" aria-label="${esc(t('timer.openFolder'))}">${gi('folder', 16)}</button>` : ''}
+    </div>
+    <table class="cp-perf"><thead><tr><th>${t('camp.col.act')}</th><th class="w">${t('camp.col.progress')}</th><th>${t('camp.col.current')}</th><th>${t('camp.col.record')}</th><th>${t('camp.col.diff')}</th></tr></thead>
+      <tbody>${rows.map((a) => `<tr class="${a.current ? 'cur' : ''}" data-act="goto-act" data-v="${a.act}">
+        <td>${esc(actLabel(a.act))}</td><td class="w"><div class="cp-bar sm"><span style="width:${a.pct}%"></span></div><small>${t('acts.steps', { done: a.done, total: a.total })}</small></td>
+        <td>${a.time}</td><td class="muted">${a.recTime}</td><td class="${a.diffNeg ? 'good' : a.diffPos ? 'bad' : ''}">${a.diff}</td></tr>`).join('')}</tbody></table>
+    ${shown.length ? `<section class="panel cp-chart"><h4>${t('camp.chart')}</h4><div class="cp-bars">${shown.map((a) => `<div class="grp"><div class="pair">
+        <span class="bar cur" style="height:${(a.secs / max) * 100}%"></span><span class="bar rec" style="height:${(a.rec / max) * 100}%"></span></div><span class="lab">${esc(actLabel(a.act, true))}</span></div>`).join('')}</div>
+      <div class="cp-leg"><span class="k cur"></span>${t('camp.col.current')} <span class="k rec"></span>${t('camp.col.record')}</div></section>` : ''}`;
+}
+
+function settingsView() {
+  const ck = (sec, key, label, desc = '') => `<label class="cp-set"><span><b>${label}</b>${desc ? `<small>${desc}</small>` : ''}</span><input type="checkbox" data-cfg="${sec}.${key}" ${cfg[sec][key] ? 'checked' : ''}></label>`;
+  const full = native.full();
+  return `<div class="cp-settings">
+    <section class="panel"><h3>${t('settings.guide')}</h3>
+      ${ck('guide', 'leagueStart', t('settings.leagueStart'), t('cmp.x.leagueStartD'))}
+      ${ck('guide', 'showOptionals', t('cmp.x.showOptionals'))}
+      ${ck('guide', 'autoAdvance', t('settings.autoAdvance'), t('cmp.x.autoAdvanceD'))}
+    </section>
+    <section class="panel"><h3>${t('settings.timer')}</h3>
+      ${ck('timer', 'enabled', t('settings.timerEnabled'))}
+      ${ck('timer', 'autoStart', t('settings.autoStart'), t('cmp.x.autoStartD'))}
+      ${ck('timer', 'pauseOnFocusLoss', t('settings.pauseFocus'), env.available ? '' : t('settings.focusUnavailable'))}
+      ${ck('timer', 'pauseAfk', t('settings.pauseAfk'))}
+      <label class="cp-set"><span><b>${t('settings.afkSeconds')}</b></span><input type="number" min="5" max="600" data-cfg="timer.afkSeconds" value="${cfg.timer.afkSeconds}"></label>
+      ${ck('timer', 'pauseInHideout', t('settings.pauseHideout'))}
+    </section>
+    <section class="panel"><h3>${t('settings.hud')}</h3>
+      ${full ? '' : `<p class="cp-note">${t('cmp.x.hudAppOnly')}</p>`}
+      ${ck('hud', 'enabled', t('settings.hudEnabled'), t('fs.hud.d'))}
+      ${ck('hud', 'onlyWithGame', t('settings.hudOnlyGame'))}
+      ${ck('hud', 'hideOutsideCampaign', t('settings.hudCampaignOnly'), t('fs.hudCampaignOnly.d'))}
+      ${ck('hud', 'showTimers', t('settings.hudTimers'))}
+      <label class="cp-set"><span><b>${t('settings.hudOpacity')}</b></span><input type="range" min="0.4" max="1" step="0.02" data-cfg="hud.opacity" value="${cfg.hud.opacity}"></label>
+      <div class="cp-set"><span><b>${t('fs.hudPos')}</b><small>${t('fs.hudPos.d')}</small></span><button type="button" class="btn sm" data-act="hud-pos" ${full ? '' : 'disabled'}>${t('fs.hudPos.btn')}</button></div>
+    </section>
+    <section class="panel"><h3>${t('cmp.x.escTitle')}</h3>
+      <label class="cp-set"><span><b>${t('cmp.x.escMenu')}</b><small>${t('cmp.x.escMenuD')}</small></span><input type="checkbox" data-esc ${escMenu ? 'checked' : ''} ${full ? '' : 'disabled'}></label>
+    </section></div>`;
+}
+
+let liveRaf = 0;
+/** Timer numbers only (every second), so focus and scroll are never disturbed. */
+function liveTimer() {
+  if (!root || root.hidden || !root.isConnected) return syncHud();
+  cancelAnimationFrame(liveRaf);
+  liveRaf = requestAnimationFrame(() => {
+    for (const el of root.querySelectorAll('[data-live="total"]')) el.textContent = C.formatSeconds(C.totalSeconds(st.timer.run));
+    for (const el of root.querySelectorAll('[data-live="act"]')) el.textContent = C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct));
+  });
+  syncHud();
+}
+
+function paint() {
+  if (!root) return;
+  if (!data) { root.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
+  const top = root.scrollTop;
+  const body = { progress: progressView, rewards: rewardsView, perf: perfView, settings: settingsView }[V.view]();
+  root.innerHTML = `${header()}<div class="cp cp-${V.view}">${body}</div>`;
+  root.scrollTop = top;
+}
+
+function onClick(e) {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const { act, v, id } = b.dataset;
+  switch (act) {
+    case 'view': V.view = v; break;
+    case 'goto': engine.goTo(id); break;
+    case 'goto-progress': engine.goTo(id); V.view = 'progress'; V.viewAct = null; break;
+    case 'goto-act': engine.goToAct(Number(v)); V.view = 'progress'; V.viewAct = null; break;
+    case 'act': V.viewAct = Number(v); break;
+    case 'act-step': { const acts = engine.acts(); const i = acts.indexOf(V.viewAct ?? engine.currentAct()); const n = acts[i + Number(v)]; if (n) V.viewAct = n; break; }
+    case 'legend': V.legend = !V.legend; break;
+    case 'prev': engine.prev(); V.viewAct = null; break;
+    case 'next': engine.next(); V.viewAct = null; break;
+    case 'reset-guide': if (confirm(t('campaign.resetConfirm'))) { engine.reset(); V.viewAct = null; } break;
+    case 'regex': ctx?.goto('regex'); return;
+    case 'settings': document.querySelector('#settings-btn')?.click(); return;
+    case 'timer-start': startTimer(); return;
+    case 'timer-pause': togglePause(); return;
+    case 'timer-reset': if (confirm(t('timer.resetConfirm'))) resetTimer(); return;
+    case 'csv': exportCsv(false); return;
+    case 'folder': native.call('open_exports').catch(() => {}); return;
+    case 'hud-pos': native.call('overlay_reset').then(() => ctx?.toast(t('nat.saved'))).catch(() => {}); return;
+    default: return;
+  }
+  changed();
+}
+function onChange(e) {
+  const el = e.target;
+  if (el.dataset.cfg) {
+    const [sec, key] = el.dataset.cfg.split('.');
+    cfg[sec][key] = el.type === 'checkbox' ? el.checked : key === 'afkSeconds' ? Math.max(5, Math.min(600, Math.round(Number(el.value) || 10))) : Math.max(0.4, Math.min(1, Number(el.value)));
+    saveCfg();
+    hudShown = null;
+    changed();
+  } else if (el.dataset.esc !== undefined) {
+    escMenu = el.checked;
+    native.call('config_get').then((c) => native.call('config_set', { ...c, hotkeys: { ...c.hotkeys, escMenu } })).catch(() => {});
+    useEsc();
+  }
+}
+
+export function renderCampaign(el, c) {
+  root = el;
+  ctx = { ...ctx, ...c, goto: ctx?.goto ?? c.goto };
+  el.onclick = onClick;
+  el.onchange = onChange;
+  V.viewAct = null;
+  paint();
+}

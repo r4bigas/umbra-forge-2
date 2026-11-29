@@ -1,0 +1,168 @@
+// Campanha tab logic (forge/js/gde/campaign-core.js, ported from Guia do Exilado): replays a play session through the
+// guide engine (auto advance, manual grace, respawn, login, acts), plus level band, rewards, timer and bonuses.
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import * as C from '../forge/js/gde/campaign-core.js';
+
+const json = (p) => JSON.parse(readFileSync(new URL('../assets/gde/' + p, import.meta.url), 'utf8'));
+const guide = json('guide.json');
+const areas = C.areaMap(json('areas.json').areas);
+const bonuses = json('campaign-bonuses.json').bonuses;
+const all = C.flatten(guide);
+assert.ok(all.length > 50, 'guide loaded');
+assert.ok(new Set(all.map((s) => s.id)).size === all.length, 'step ids are unique');
+for (const s of all) assert.ok(s.area && s.kind && s.title, `step ${s.id} complete`);
+
+// ---------------------------------------------------------------- engine session
+let clock = 1_000_000;
+const cfg = { leagueStart: true, showOptionals: true, autoAdvance: true };
+let saved = null;
+const mk = (stepId = null) => C.createEngine({ all, areas, cfg: () => cfg, stepId, onStep: (id) => { saved = id; }, now: () => clock });
+const tick = (ms) => { clock += ms; };
+let e = mk();
+assert.equal(e.current().id, 'a1-01', 'starts at the first step');
+e.onArea('g1_1', true);
+assert.equal(e.current().id, 'a1-01', 'initial area of the first step: stays');
+tick(60_000); e.onArea('g1_town', false);
+assert.equal(e.current().id, 'a1-02', 'entering the target advances');
+assert.equal(saved, 'a1-02', 'progress saved');
+tick(1000); e.onArea('g1_town', false);
+assert.equal(e.current().id, 'a1-02', 'same area again (reload/checkpoint): nothing');
+tick(30_000); e.onArea('g1_2', false);
+assert.equal(e.current().id, 'a1-05', 'target of a1-02 reached');
+
+// manual step then an area within 2 s: the click wins
+e.next(); assert.equal(e.current().id, 'a1-06');
+tick(500); e.onArea('g1_4', false);
+assert.equal(e.current().id, 'a1-06', 'manual grace');
+
+// death: the next area is the respawn, not progress
+tick(10_000); e.onDeath();
+tick(5_000); e.onArea('g1_5', false);
+assert.equal(e.current().id, 'a1-06', 'respawn after a death is ignored');
+tick(5_000); e.onArea('g1_4', false);
+tick(5_000); e.onArea('g1_5', false);
+assert.equal(e.current().id, 'a1-07', 'next real area counts again');
+
+// skipped steps: an area a few steps ahead syncs (towns never do)
+tick(5_000); e.onArea('g1_6', false);
+assert.equal(e.current().area, 'g1_6', 'sync forward to the step in this area');
+const atSix = e.index();
+tick(5_000); e.onArea('g1_town', false);
+assert.equal(e.index(), atSix, 'towns do not sync');
+
+// waypoint back to act 1 from act 2 keeps progress; after a login another character may be behind
+e.goToAct(2); tick(5_000);
+assert.equal(e.currentAct(), 2);
+e.onArea('g2_1', false); // the act's first area again
+tick(5_000); e.onArea('g1_2', false);
+assert.equal(e.currentAct(), 2, 'a trip to an earlier act does not go back');
+e.onLogin(); tick(5_000); e.onArea('g1_2', false);
+assert.equal(e.currentAct(), 1, 'after a login an earlier act is followed');
+assert.equal(e.current().area, 'g1_2');
+tick(5_000); e.onArea('g3_1', false);
+assert.equal(e.currentAct(), 3, 'a later act is always followed');
+
+// app opened with the character already in act 2: the initial area goes there, even backwards
+e = mk('a3-01'); e.onArea('g2_2', true);
+assert.equal(e.currentAct(), 2);
+assert.equal(e.current().area, 'g2_2');
+
+// auto advance off: the log moves nothing
+cfg.autoAdvance = false;
+e = mk('a1-01'); tick(5_000); e.onArea('g1_town', false);
+assert.equal(e.current().id, 'a1-01');
+cfg.autoAdvance = true;
+
+// filters: hidden steps disappear, a hidden current step falls on the next visible one
+const optional = all.find((s) => (s.tags ?? []).includes('optional'));
+if (optional) {
+  cfg.showOptionals = false;
+  e = mk(optional.id);
+  assert.ok(!e.steps().some((s) => s.id === optional.id));
+  const after = all.slice(all.indexOf(optional) + 1).find((s) => e.steps().includes(s));
+  assert.equal(e.current().id, after.id, 'hidden current step -> next visible');
+  cfg.showOptionals = true;
+}
+e = mk(); e.reset(); assert.equal(e.index(), 0);
+assert.equal(e.hasPrev(), false);
+e.goTo(all[all.length - 1].id); assert.equal(e.hasNext(), false);
+
+// ---------------------------------------------------------------- data helpers
+assert.equal(C.actOf(areas, 'g2_1'), 2);
+assert.equal(C.actOf(areas, 'p1_9'), 5, 'interlude areas by prefix');
+assert.equal(C.actOf(areas, 'hideoutfelled'), null);
+assert.ok(C.isTown('g1_town') && C.isTown('hideoutship') && !C.isTown('g1_2'));
+assert.ok(C.isHideout('hideoutship') && !C.isHideout('g1_town'));
+
+// level band: 3 + level/16
+const lv = (c, a, id = 'g1_2') => C.levelInfo(c, a, id, areas);
+assert.equal(lv(10, 12).state, 'ok');
+assert.equal(lv(10, 13).state, 'edge');
+assert.equal(lv(10, 14).state, 'warn');
+assert.equal(lv(10, 15).state, 'danger');
+assert.equal(lv(12, 11).state, 'warn', 'one level over');
+assert.equal(lv(12, 10).state, 'danger');
+assert.equal(lv(12, 10).diffLabel, '+2');
+assert.equal(lv(12, 10, 'g1_town').state, 'none', 'towns have no area level');
+assert.equal(lv(null, 10).key, 'level.none');
+assert.equal(lv(2, 2).recommended, '2');
+
+// rewards
+const names = { gameName: (n) => n, pt: false, localize: (t) => t, en: false };
+const rw = C.parseRewards('100 Gold, Uncut Skill Gem (Level 5), Book of Specialisation, [DNT] Thing', false, names);
+assert.deepEqual(rw.map((r) => r.icon), ['gold', 'gem-skill', 'book']);
+assert.equal(rw[1].label, 'Uncut Skill Gem · lv. 5');
+assert.deepEqual(C.parseRewards('100 Gold, Uncut Support Gem', true, names).map((r) => r.icon), ['gem-support'], 'only the important ones');
+assert.equal(C.parseRewards('Uncut Skill Gem Level 3', false, { ...names, pt: true })[0].label, 'Uncut Skill Gem · nv. 3');
+assert.equal(C.optionalOf({ text: 'Derrote X', en: 'Defeat X', items: 'Book of Specialisation' }, { ...names, en: true }).text, 'Defeat X');
+assert.equal(C.optionalOf('Texto', names).text, 'Texto');
+
+// timer
+const T = { enabled: true, autoStart: true, pauseOnFocusLoss: true, pauseAfk: true, afkSeconds: 10, pauseInHideout: true };
+const env = { available: true, poeFocused: true, idleSec: 0 };
+assert.equal(C.pauseReason(T, { env }), '');
+assert.equal(C.pauseReason(T, { manual: true, env }), 'manual');
+assert.equal(C.pauseReason(T, { atLogin: true, env }), 'login');
+assert.equal(C.pauseReason(T, { areaId: 'hideoutship', env }), 'hideout');
+assert.equal(C.pauseReason(T, { env: { ...env, poeFocused: false } }), 'focus');
+assert.equal(C.pauseReason({ ...T, pauseOnFocusLoss: false }, { env: { ...env, poeFocused: false } }), '');
+assert.equal(C.pauseReason(T, { env: { ...env, idleSec: 10 } }), 'afk');
+assert.equal(C.pauseReason(T, { env: { available: false, poeFocused: false, idleSec: 0 } }), '', 'no focus detection: never "focus"');
+let tm = { run: null, currentAct: 1, history: [] };
+assert.equal(C.timerOnArea(tm, T, 'g1_1', areas).start, true, 'auto start in the first area');
+assert.equal(C.timerOnArea(tm, { ...T, autoStart: false }, 'g1_1', areas).start, undefined);
+tm = { run: C.newRun(), currentAct: 1, history: [] };
+tm.run.acts[0] = 600;
+let n = C.timerOnArea(tm, T, 'g2_1', areas);
+assert.equal(n.currentAct, 2); assert.equal(n.split, true);
+assert.equal(C.timerOnArea(n, T, 'g1_2', areas).currentAct, 2, 'going back does not reopen an act');
+n = C.timerOnArea(n, T, 'g1_town', areas);
+const fin = C.timerOnArea({ ...n, currentAct: 7 }, T, 'g8_1x', new Map([['g8_1x', { id: 'g8_1x', act: 8 }]]));
+assert.equal(fin.run.finished, true); assert.equal(fin.history[0].id, tm.run.id);
+assert.equal(C.timerStatus(null, ''), 'idle');
+assert.equal(C.timerStatus(tm.run, 'focus'), 'paused');
+assert.equal(C.formatSeconds(3725), '1:02:05');
+assert.equal(C.formatSeconds(65), '01:05');
+assert.equal(C.signed(-65), '−01:05');
+const csv = C.timerCsv(fin.history, null, (i) => `Ato ${i}`, 'pt-BR', 'sim', 'não');
+assert.ok(csv.startsWith('"Data";"Ato 1"'));
+assert.ok(csv.includes('"10:00"') && csv.includes('"sim"'));
+const best = C.bestRun([{ ...fin.run, acts: [1, 1, 1, 1, 1, 1, 1] }, fin.run, { ...fin.run, finished: false, acts: [0, 0, 0, 0, 0, 0, 0] }]);
+assert.equal(C.totalSeconds(best), 7, 'best = smallest finished total');
+
+// permanent bonuses and performance rows
+const p0 = C.permanent(all, bonuses, all[0].id);
+assert.equal(p0.total, bonuses.length);
+assert.equal(p0.got, 0, 'nothing collected at the start');
+const pEnd = C.permanent(all, bonuses, all[all.length - 1].id);
+assert.ok(pEnd.got >= bonuses.length - bonuses.filter((b) => b.atEnd && b.act === all[all.length - 1].act).length - 2, 'almost all collected at the end');
+assert.ok(pEnd.passive.total > 0 && pEnd.spirit.total > 0);
+const rows = C.perfRows(all, 10, [...new Set(all.map((s) => s.act))], 1, fin.run, best);
+assert.equal(rows[0].act, 1); assert.ok(rows[0].done === 10 && rows[0].pct > 0);
+assert.equal(rows[0].diffPos, true);
+
+assert.deepEqual(C.titleParts('Derrote The Bloated Miller'), { pre: 'Derrote ', hl: 'The Bloated Miller', post: '' });
+assert.deepEqual(C.titleParts('Fale com Renly'), { pre: 'Fale com Renly', hl: '', post: '' });
+
+console.log(`gde campaign check ok: ${all.length} steps, ${bonuses.length} bonuses`);
