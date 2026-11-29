@@ -1,4 +1,5 @@
 // Path of Building build codes: base64url(zlib(xml)). Uses the browser's native (De)CompressionStream.
+import { t } from './i18n.js';
 
 function b64ToBytes(s) {
   s = s.trim().replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
@@ -24,9 +25,9 @@ export async function decodeCode(code) {
   code = code.trim();
   if (code.startsWith('<')) return code; // raw XML pasted
   let bytes;
-  try { bytes = b64ToBytes(code); } catch { throw new Error('O código não é base64 válido. Cole o código exportado pelo PoB (Import/Export Build → Generate).'); }
+  try { bytes = b64ToBytes(code); } catch { throw new Error(t('v.pob.notBase64')); }
   try { return new TextDecoder().decode(await pipe(bytes, new DecompressionStream('deflate'))); }
-  catch { throw new Error('Não consegui descompactar o código. Ele pode estar incompleto — copie de novo pelo botão "Copy" do PoB.'); }
+  catch { throw new Error(t('v.pob.inflate')); }
 }
 
 export async function encodeCode(xml) {
@@ -36,7 +37,7 @@ export async function encodeCode(xml) {
 // Parse the parts of a PoB XML the planner understands. Unknown parts are preserved in `doc` for export.
 export function parseBuild(xml) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.querySelector('parsererror') || !doc.querySelector('PathOfBuilding')) throw new Error('O conteúdo não é um build do Path of Building.');
+  if (doc.querySelector('parsererror') || !doc.querySelector('PathOfBuilding')) throw new Error(t('v.pob.notBuild'));
   const build = doc.querySelector('Build');
   const tree = doc.querySelector('Tree');
   const active = Number(tree?.getAttribute('activeSpec') || 1);
@@ -170,7 +171,7 @@ export function unpackShare(s) {
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
   const buf = new DataView(Uint8Array.from(bin, (c) => c.charCodeAt(0)).buffer);
   const ver = buf.getUint8(0);
-  if (ver !== 1 && ver !== 2) throw new Error('versão de link desconhecida');
+  if (ver !== 1 && ver !== 2) throw new Error(t('v.pob.linkVersion'));
   const count = buf.getUint16(4);
   const n = [], m = [], w = [], t = [];
   for (let i = 0; i < count; i++) {

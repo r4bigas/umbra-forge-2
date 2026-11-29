@@ -628,7 +628,7 @@ function renderSide() {
   const body = order.filter((c) => byCat[c]?.length).map((c) => {
     const rows = byCat[c].filter((e) => !f || e.text.toLowerCase().includes(f)).sort((a, b) => a.text.localeCompare(b.text));
     if (!rows.length) return '';
-    return `<details open><summary><span>${CAT_LABEL[c]}</span><small class="num">${rows.length}</small></summary><ul>${rows.map((e) => `<li>${statHTML(e.text)}</li>`).join('')}</ul></details>`;
+    return `<details open><summary><span>${t(CAT_LABEL[c])}</span><small class="num">${rows.length}</small></summary><ul>${rows.map((e) => `<li>${statHTML(e.text)}</li>`).join('')}</ul></details>`;
   }).join('');
   $('#stat-list').innerHTML = body || `<div class="empty"><p>${t(state.alloc.size ? 'side.noMatch' : 'side.empty')}</p></div>`;
 }
@@ -846,6 +846,7 @@ function langChanged() {
   renderVersions();
   renderSide();
   renderCharacter();
+  if (engine) renderSidebar($('#pob-side'));
   if (!$('#lang-menu').hidden) renderLangMenu();
   const f = document.activeElement;
   setView(ui.view);

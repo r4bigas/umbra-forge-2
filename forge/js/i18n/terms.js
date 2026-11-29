@@ -52,6 +52,7 @@ export const GAME_TERMS = {
   'attr.short.Dex': { en: 'Dex', pt: 'Des' },
   'attr.short.Int': { en: 'Int', pt: 'Int' },
   // damage types / resistances
+  'element.Physical': { en: 'Physical', pt: 'Físico' },
   'element.Fire': { en: 'Fire', pt: 'Fogo' },
   'element.Cold': { en: 'Cold', pt: 'Gelo' },
   'element.Lightning': { en: 'Lightning', pt: 'Raio' },
@@ -61,4 +62,11 @@ export const GAME_TERMS = {
   'stat.mana': { en: 'Mana', pt: 'Mana' },
   'stat.es': { en: 'Energy Shield', pt: 'Escudo de Energia' },
   'stat.resists': { en: 'Resistances', pt: 'Resistências' },
+  // mitigation kinds (api.charts keys)
+  'mit.PhysicalDamageReduction': { en: 'Physical Damage Reduction', pt: 'Redução de dano físico' },
+  'mit.BlockChance': { en: 'Block Chance', pt: 'Chance de bloqueio' },
+  'mit.SpellBlockChance': { en: 'Spell Block Chance', pt: 'Chance de bloqueio de feitiços' },
+  'mit.MeleeEvadeChance': { en: 'Melee Evade Chance', pt: 'Evasão (corpo a corpo)' },
+  'mit.ProjectileEvadeChance': { en: 'Projectile Evade Chance', pt: 'Evasão (projéteis)' },
+  'mit.DeflectChance': { en: 'Deflect Chance', pt: 'Chance de deflexão' },
 };

@@ -54,7 +54,8 @@ function categorize(key) {
   return 'misc';
 }
 
-export const CAT_LABEL = { attr: 'Atributos', life: 'Vida, Mana e Recuperação', def: 'Defesa', off: 'Ofensa', misc: 'Outros' };
+// i18n keys of the stat categories (main.js shows them with t())
+export const CAT_LABEL = { attr: 'v.cat.attr', life: 'v.cat.life', def: 'v.cat.def', off: 'v.cat.off', misc: 'v.cat.misc' };
 
 function sumMatching(agg, re) {
   let total = 0;

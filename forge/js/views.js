@@ -4,6 +4,7 @@ import { engine } from './engine.js';
 import { Renderer } from './renderer.js';
 import { iconsReady, gemIcon, itemIcon, iconImg } from './icons.js';
 import { chartsHTML, bindChartTips } from './charts.js';
+import { t, term, uiLang, getLang, locale } from './i18n.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,7 +15,11 @@ const itemArt = (it, cls = 'item-art') => (it && iconImg(itemIcon(it), cls, it.n
 // PoB2 0.23.1 ItemsTab slot names (baseSlots + weapon set II swaps; Arm/Leg are the Incursion limb slots)
 const SLOT_PT = { 'Weapon 1': 'Arma 1', 'Weapon 2': 'Arma 2', 'Weapon 1 Swap': 'Arma 1 (conjunto II)', 'Weapon 2 Swap': 'Arma 2 (conjunto II)', Helmet: 'Elmo', 'Body Armour': 'Armadura', Gloves: 'Luvas', Boots: 'Botas', Amulet: 'Amuleto', 'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', Belt: 'Cinto',
   'Charm 1': 'Talismã 1', 'Charm 2': 'Talismã 2', 'Charm 3': 'Talismã 3', 'Flask 1': 'Frasco 1', 'Flask 2': 'Frasco 2', 'Arm 1': 'Braço 1', 'Arm 2': 'Braço 2', 'Leg 1': 'Perna 1', 'Leg 2': 'Perna 2' };
-export const slotPt = (s) => SLOT_PT[s] || s?.replace(/^Jewel/, 'Joia').replace(/^Socket/, 'Encaixe') || '';
+// slot names are game terms: Portuguese only in mode 'pt'
+export const slotPt = (s) => (getLang() !== 'pt' ? s || '' : SLOT_PT[s] || s?.replace(/^Jewel/, 'Joia').replace(/^Socket/, 'Encaixe') || '');
+// PoB control labels Umbra translates (item editor, skill selectors, Party/Compare): only with a Portuguese UI
+const ptLabel = (map, s) => (uiLang() === 'pt' ? map[s] : undefined);
+const className = (n) => term('class.' + n, n);
 
 let ctx; // { toast, onChanged, icon }
 const st = { skills: null, gems: null, items: null, selGroup: 1, selItem: null, dbQuery: '', dbType: '' };
@@ -27,7 +32,7 @@ function fail(e) { ctx.toast(String(e?.message || e).split(/\n\s*stack traceback
 // colored text runs from PoB ([[text, color], ...])
 const runsHTML = (runs) => (runs || []).map(([t, c]) => `<span style="color:${c || 'inherit'}">${esc(t)}</span>`).join('');
 function tooltipHTML(lines) {
-  if (!lines) return '<p class="muted">Sem dados.</p>';
+  if (!lines) return `<p class="muted">${t('v.noData')}</p>`;
   return `<div class="poe-tip">${lines.map((l) => l.sep ? '<hr>' : `<p class="s${l.size >= 20 ? 'h' : ''}">${runsHTML(l.runs)}</p>`).join('')}</div>`;
 }
 
@@ -36,18 +41,18 @@ export async function renderSidebar(root) {
   try {
     const [s, sets] = await Promise.all([engine.call('sidebar'), engine.call('sets')]);
     root.innerHTML = `${setsHTML(sets)}
-      <section class="main-skill"><span class="label">Skill principal</span><div id="side-skill"></div></section>
+      <section class="main-skill"><span class="label">${t('v.mainSkill')}</span><div id="side-skill"></div></section>
       <dl class="pob-stats">${s.rows.map((r) => r.gap ? '<div class="gap"></div>'
         : r.value ? `<div><dt style="color:${r.label.color || ''}">${esc(r.label.text.replace(/:$/, ''))}</dt><dd style="color:${r.value.color || ''}">${esc(r.value.text)}</dd></div>`
         : `<div class="info" style="color:${r.label.color || ''}">${esc(r.label.text)}</div>`).join('')}</dl>
       ${s.warnings.length ? `<ul class="pob-warn">${s.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`;
     renderSkillSelect($('#side-skill', root), 'build', () => ctx.onChanged('main'));
     bindSets(root, sets);
-  } catch (e) { root.innerHTML = `<p class="muted">Motor indisponível: ${esc(e)}</p>`; }
+  } catch (e) { root.innerHTML = `<p class="muted">${t('v.engineDown', { err: esc(e) })}</p>`; }
 }
 
 // ---------------------------------------------------------------- sets (tree specs, item/skill/config sets) and loadouts
-const SET_KINDS = [['tree', 'Árvore'], ['items', 'Itens'], ['skills', 'Skills'], ['config', 'Config']];
+const SET_KINDS = [['tree', 'v.sets.tree'], ['items', 'v.sets.items'], ['skills', 'v.sets.skills'], ['config', 'v.sets.config']];
 const SET_OPEN = 'umbra-forge:v1:sets-open';
 
 function setsHTML(sets) {
@@ -55,18 +60,18 @@ function setsHTML(sets) {
   const open = (() => { try { return localStorage.getItem(SET_OPEN) === '1'; } catch { return false; } })();
   const many = SET_KINDS.some(([k]) => sets[k].list.length > 1);
   return `<details class="sets" ${open ? 'open' : ''}>
-    <summary><span class="label">Conjuntos</span><small>${many ? esc(SET_KINDS.map(([k]) => sets[k].list.find((x) => x.id === sets[k].active)?.title).join(' · ')) : 'um de cada'}</small></summary>
+    <summary><span class="label">${t('v.sets.title')}</span><small>${many ? esc(SET_KINDS.map(([k]) => sets[k].list.find((x) => x.id === sets[k].active)?.title).join(' · ')) : t('v.sets.oneEach')}</small></summary>
     <div class="set-row"><span>Loadout</span>
-      <select data-loadout aria-label="Loadout"><option value="0">${loadouts.length ? '—' : 'Nenhum'}</option>${loadouts.map((l) => `<option value="${l.i}" ${l.i === sets.loadouts.sel ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select>
-      <span class="set-acts"><button type="button" class="icon-btn sm" data-set-act="new" data-kind="loadout" title="Novo loadout (árvore, itens, skills e config com o mesmo nome)" aria-label="Novo loadout">${ctx.icon('plus', 14)}</button></span></div>
-    ${SET_KINDS.map(([k, label]) => `<div class="set-row"><span>${label}</span>
-      <select data-set="${k}" aria-label="${label}: conjunto ativo">${sets[k].list.map((x) => `<option value="${x.id}" ${x.id === sets[k].active ? 'selected' : ''}>${esc(x.title)}${x.points != null ? ` (${esc(x.class)}, ${x.points})` : ''}${x.version ? ` [${esc(x.version)}]` : ''}</option>`).join('')}</select>
+      <select data-loadout aria-label="Loadout"><option value="0">${loadouts.length ? '—' : t('v.none')}</option>${loadouts.map((l) => `<option value="${l.i}" ${l.i === sets.loadouts.sel ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select>
+      <span class="set-acts"><button type="button" class="icon-btn sm" data-set-act="new" data-kind="loadout" title="${t('v.sets.newLoadoutTitle')}" aria-label="${t('v.sets.newLoadout')}">${ctx.icon('plus', 14)}</button></span></div>
+    ${SET_KINDS.map(([k, key]) => { const label = t(key); return `<div class="set-row"><span>${label}</span>
+      <select data-set="${k}" aria-label="${t('v.sets.active', { kind: label })}">${sets[k].list.map((x) => `<option value="${x.id}" ${x.id === sets[k].active ? 'selected' : ''}>${esc(x.title)}${x.points != null ? ` (${esc(x.class)}, ${x.points})` : ''}${x.version ? ` [${esc(x.version)}]` : ''}</option>`).join('')}</select>
       <span class="set-acts">
-        <button type="button" class="icon-btn sm" data-set-act="new" data-kind="${k}" title="Novo" aria-label="Novo conjunto: ${label}">${ctx.icon('plus', 14)}</button>
-        <button type="button" class="icon-btn sm" data-set-act="copy" data-kind="${k}" title="Copiar o ativo" aria-label="Copiar conjunto: ${label}">${ctx.icon('copy', 14)}</button>
-        <button type="button" class="icon-btn sm" data-set-act="rename" data-kind="${k}" title="Renomear" aria-label="Renomear conjunto: ${label}">${ctx.icon('edit', 14)}</button>
-        <button type="button" class="icon-btn sm" data-set-act="delete" data-kind="${k}" title="Excluir" aria-label="Excluir conjunto: ${label}" ${sets[k].list.length > 1 ? '' : 'disabled'}>${ctx.icon('x', 14)}</button>
-      </span></div>`).join('')}
+        <button type="button" class="icon-btn sm" data-set-act="new" data-kind="${k}" title="${t('v.sets.new')}" aria-label="${t('v.sets.newOf', { kind: label })}">${ctx.icon('plus', 14)}</button>
+        <button type="button" class="icon-btn sm" data-set-act="copy" data-kind="${k}" title="${t('v.sets.copyTitle')}" aria-label="${t('v.sets.copyOf', { kind: label })}">${ctx.icon('copy', 14)}</button>
+        <button type="button" class="icon-btn sm" data-set-act="rename" data-kind="${k}" title="${t('v.rename')}" aria-label="${t('v.sets.renameOf', { kind: label })}">${ctx.icon('edit', 14)}</button>
+        <button type="button" class="icon-btn sm" data-set-act="delete" data-kind="${k}" title="${t('v.delete')}" aria-label="${t('v.sets.deleteOf', { kind: label })}" ${sets[k].list.length > 1 ? '' : 'disabled'}>${ctx.icon('x', 14)}</button>
+      </span></div>`; }).join('')}
   </details>`;
 }
 
@@ -100,19 +105,19 @@ function bindSets(root, sets) {
     if (!b) return;
     const { setAct: act, kind } = b.dataset;
     if (kind === 'loadout') {
-      const name = await askName('Novo loadout');
+      const name = await askName(t('v.sets.newLoadout'));
       if (name) run('loadout_new', { title: name });
       return;
     }
-    const label = SET_KINDS.find(([k]) => k === kind)[1].toLowerCase();
+    const label = t(SET_KINDS.find(([k]) => k === kind)[1]).toLowerCase();
     const cur = sets[kind].list.find((x) => x.id === sets[kind].active);
     if (act === 'new' || act === 'copy') {
-      const name = await askName(act === 'new' ? `Novo conjunto: ${label}` : `Copiar "${cur.title}"`, act === 'copy' ? `${cur.title} (cópia)` : '');
+      const name = await askName(act === 'new' ? t('v.sets.newOf', { kind: label }) : t('v.copyNamed', { name: cur.title }), act === 'copy' ? t('v.copyName', { name: cur.title }) : '');
       if (name) run('set_new', { kind, title: name, copy: act === 'copy', id: cur.id });
     } else if (act === 'rename') {
-      const name = await askName(`Renomear conjunto: ${label}`, cur.title);
+      const name = await askName(t('v.sets.renameOf', { kind: label }), cur.title);
       if (name) run('set_rename', { kind, id: cur.id, title: name });
-    } else if (act === 'delete' && confirm(`Excluir o conjunto "${cur.title}" (${label})?${kind === 'items' ? ' Os itens continuam no build.' : ''}`)) {
+    } else if (act === 'delete' && confirm(t('v.sets.deleteConfirm', { name: cur.title, kind: label }) + (kind === 'items' ? ' ' + t('v.sets.deleteItemsNote') : ''))) {
       run('set_delete', { kind, id: cur.id });
     }
   };
@@ -128,7 +133,7 @@ export async function renderSkills(root) {
   if (!st.gemByLabel) {
     const seen = new Map();
     for (const g of st.gems) seen.set(g.name, (seen.get(g.name) || 0) + 1);
-    st.gemByLabel = new Map(st.gems.map((g) => [seen.get(g.name) > 1 ? `${g.name} (${g.support ? 'Suporte' : g.variantId})` : g.name, g]));
+    st.gemByLabel = new Map(st.gems.map((g) => [seen.get(g.name) > 1 ? `${g.name} (${g.support ? t('v.sk.support') : g.variantId})` : g.name, g]));
   }
   if (!groups.find((g) => g.index === st.selGroup)) st.selGroup = groups[0]?.index || 0;
   // group list sectioned by the item slot that holds the gems
@@ -137,44 +142,44 @@ export async function renderSkills(root) {
   for (const g of groups) (bySlot.get(g.slot && bySlot.has(g.slot) ? g.slot : '') || bySlot.get('')).push(g);
   const sel = groups.find((g) => g.index === st.selGroup);
   root.innerHTML = `
-    <div class="ev-head"><div><span class="eyebrow">Gemas e links</span><h2>Skills</h2></div>
-      <button type="button" class="btn primary" data-sk="add">${ctx.icon('plus')}Novo grupo</button></div>
+    <div class="ev-head"><div><span class="eyebrow">${t('v.sk.eyebrow')}</span><h2>${t('nav.skills')}</h2></div>
+      <button type="button" class="btn primary" data-sk="add">${ctx.icon('plus')}${t('v.sk.newGroup')}</button></div>
     <div class="sk-layout">
-      <nav class="sk-list" aria-label="Grupos de gemas">${[...bySlot].filter(([, gs]) => gs.length).map(([slot, gs]) => `
-        <section><h3 class="label">${esc(slot ? slotPt(slot) : 'Sem item')}</h3>${gs.map((g) => `
+      <nav class="sk-list" aria-label="${t('v.sk.groups')}">${[...bySlot].filter(([, gs]) => gs.length).map(([slot, gs]) => `
+        <section><h3 class="label">${esc(slot ? slotPt(slot) : t('v.sk.noItem'))}</h3>${gs.map((g) => `
           <button type="button" class="sk-item ${g.index === st.selGroup ? 'on' : ''} ${g.enabled && g.slotEnabled ? '' : 'off'}" data-group="${g.index}">
             <span class="gems">${g.gems.map((x) => gemArt(x, x.enabled ? '' : 'dim')).join('')}</span>
-            <span class="name">${esc(g.label || g.displayLabel || g.gems.find((x) => !x.support)?.name || 'Grupo vazio')}</span>
-            ${g.main ? '<em>principal</em>' : ''}${g.source ? '<em class="dim">do item</em>' : ''}${g.spiritReserved ? `<em class="dim">${g.spiritReserved} espírito</em>` : ''}${g.slotEnabled ? '' : '<em class="dim">outro set de armas</em>'}
-          </button>`).join('')}</section>`).join('') || '<p class="muted">Nenhum grupo. Crie o primeiro.</p>'}
+            <span class="name">${esc(g.label || g.displayLabel || g.gems.find((x) => !x.support)?.name || t('v.sk.emptyGroup'))}</span>
+            ${g.main ? `<em>${t('build.main')}</em>` : ''}${g.source ? `<em class="dim">${t('v.sk.fromItem')}</em>` : ''}${g.spiritReserved ? `<em class="dim">${t('v.sk.spirit', { n: g.spiritReserved })}</em>` : ''}${g.slotEnabled ? '' : `<em class="dim">${t('v.sk.otherSet')}</em>`}
+          </button>`).join('')}</section>`).join('') || `<p class="muted">${t('v.sk.none')}</p>`}
       </nav>
-      <div class="sk-edit">${sel ? groupEditor(sel, slots) : '<div class="empty-state"><h2>Sem grupos de gemas</h2><p>Crie um grupo e adicione gemas para o PoB calcular o dano.</p></div>'}</div>
+      <div class="sk-edit">${sel ? groupEditor(sel, slots) : `<div class="empty-state"><h2>${t('v.sk.emptyTitle')}</h2><p>${t('v.sk.emptyText')}</p></div>`}</div>
     </div>
-    <datalist id="gem-names">${[...st.gemByLabel].map(([label, g]) => `<option value="${esc(label)}">${g.support ? 'Suporte' : 'Skill'} · ${esc(g.tags || '')}</option>`).join('')}</datalist>`;
+    <datalist id="gem-names">${[...st.gemByLabel].map(([label, g]) => `<option value="${esc(label)}">${g.support ? t('v.sk.support') : 'Skill'} · ${esc(g.tags || '')}</option>`).join('')}</datalist>`;
   bindSkills(root, sel);
 }
 
 function groupEditor(g, slots) {
   return `
     <header class="sk-edit-head">
-      <input class="ttl" id="g-label" value="${esc(g.label)}" placeholder="${esc(g.displayLabel || 'Nome do grupo')}" aria-label="Nome do grupo">
+      <input class="ttl" id="g-label" value="${esc(g.label)}" placeholder="${esc(g.displayLabel || t('v.sk.groupName'))}" aria-label="${t('v.sk.groupName')}">
       <div class="row">
-        <label>Slot <select id="g-slot"><option value="">Nenhum</option>${slots.map((s) => `<option value="${esc(s)}" ${s === g.slot ? 'selected' : ''}>${esc(slotPt(s))}</option>`).join('')}</select></label>
-        <label class="chk"><input type="checkbox" id="g-enabled" ${g.enabled ? 'checked' : ''}> Ativo</label>
-        <label class="chk"><input type="checkbox" id="g-fulldps" ${g.includeInFullDPS ? 'checked' : ''}> Incluir no Full DPS</label>
-        <button type="button" class="btn sm ${g.main ? 'primary' : ''}" data-sk="main" ${g.main ? 'disabled' : ''}>${g.main ? 'Skill principal' : 'Tornar principal'}</button>
-        <button type="button" class="btn sm danger-ghost" data-sk="del">Excluir grupo</button>
+        <label>Slot <select id="g-slot"><option value="">${t('v.none')}</option>${slots.map((s) => `<option value="${esc(s)}" ${s === g.slot ? 'selected' : ''}>${esc(slotPt(s))}</option>`).join('')}</select></label>
+        <label class="chk"><input type="checkbox" id="g-enabled" ${g.enabled ? 'checked' : ''}> ${t('v.sk.enabled')}</label>
+        <label class="chk"><input type="checkbox" id="g-fulldps" ${g.includeInFullDPS ? 'checked' : ''}> ${t('v.sk.fullDps')}</label>
+        <button type="button" class="btn sm ${g.main ? 'primary' : ''}" data-sk="main" ${g.main ? 'disabled' : ''}>${g.main ? t('v.mainSkill') : t('v.sk.makeMain')}</button>
+        <button type="button" class="btn sm danger-ghost" data-sk="del">${t('v.sk.deleteGroup')}</button>
       </div>
     </header>
-    <table class="gem-table"><thead><tr><th></th><th>Gema</th><th>Nível</th><th>Qual.</th><th>Ativa</th><th></th></tr></thead><tbody>
+    <table class="gem-table"><thead><tr><th></th><th>${t('v.sk.gem')}</th><th>${t('side.level')}</th><th>${t('v.sk.qualShort')}</th><th>${t('v.sk.active')}</th><th></th></tr></thead><tbody>
       ${g.gems.map((x, i) => `<tr data-gem="${i + 1}" class="${x.errMsg ? 'err' : ''}">
         <td>${gemArt(x)}</td>
-        <td><input class="g-name" list="gem-names" value="${esc(gemLabel(x))}" aria-label="Gema">${x.errMsg ? `<small class="err">${esc(x.errMsg)}</small>` : ''}</td>
-        <td><input class="g-level num" type="number" min="1" max="40" value="${x.level ?? 20}" aria-label="Nível"></td>
-        <td><input class="g-quality num" type="number" min="0" max="23" value="${x.quality ?? 0}" aria-label="Qualidade"></td>
-        <td><input class="g-enabled" type="checkbox" ${x.enabled ? 'checked' : ''} aria-label="Ativa"></td>
-        <td><button type="button" class="icon-btn sm" data-sk="gem-del" aria-label="Remover gema">×</button></td></tr>`).join('')}
-      <tr class="new"><td><i class="gem g-w dim"></i></td><td colspan="5"><input class="g-new" list="gem-names" placeholder="Adicionar gema… (digite para buscar)" aria-label="Adicionar gema"></td></tr>
+        <td><input class="g-name" list="gem-names" value="${esc(gemLabel(x))}" aria-label="${t('v.sk.gem')}">${x.errMsg ? `<small class="err">${esc(x.errMsg)}</small>` : ''}</td>
+        <td><input class="g-level num" type="number" min="1" max="40" value="${x.level ?? 20}" aria-label="${t('side.level')}"></td>
+        <td><input class="g-quality num" type="number" min="0" max="23" value="${x.quality ?? 0}" aria-label="${t('v.sk.quality')}"></td>
+        <td><input class="g-enabled" type="checkbox" ${x.enabled ? 'checked' : ''} aria-label="${t('v.sk.active')}"></td>
+        <td><button type="button" class="icon-btn sm" data-sk="gem-del" aria-label="${t('v.sk.removeGem')}">×</button></td></tr>`).join('')}
+      <tr class="new"><td><i class="gem g-w dim"></i></td><td colspan="5"><input class="g-new" list="gem-names" placeholder="${t('v.sk.addGemPh')}" aria-label="${t('v.sk.addGem')}"></td></tr>
     </tbody></table>`;
 }
 
@@ -199,7 +204,7 @@ function bindSkills(root, sel) {
     if (act === 'add') { await update('group_add', {}); st.selGroup = st.skills.groups.length; renderSkills(root); }
     if (!sel) return;
     if (act === 'main') { await engine.call('set_main', { index: sel.index }); await renderSkills(root); ctx.onChanged('main'); }
-    if (act === 'del' && confirm(`Excluir o grupo "${sel.label || sel.displayLabel || sel.index}"?`)) update('group_delete', { index: sel.index });
+    if (act === 'del' && confirm(t('v.sk.deleteConfirm', { name: sel.label || sel.displayLabel || sel.index }))) update('group_delete', { index: sel.index });
     if (act === 'gem-del') update('gem_delete', { group: sel.index, gem: Number(e.target.closest('[data-gem]').dataset.gem) });
   };
   if (!sel) return;
@@ -238,28 +243,28 @@ export async function renderItems(root) {
     return `<div class="slot-row ${it ? 'r-' + it.rarity.toLowerCase() : 'empty'}">${itemArt(it, 'slot-art')}
       <span class="slot-name">${esc(slotPt(SLOT_PT[s.name] ? s.name : s.label || s.name))}</span>
       <select data-slot="${esc(s.name)}" aria-label="${esc(slotPt(s.name))}"><option value="0">—</option>${s.options.map((id) => `<option value="${id}" ${id === s.itemId ? 'selected' : ''}>${esc(byId.get(id)?.name.split(',')[0] || id)}</option>`).join('')}</select>
-      ${it ? `<button type="button" class="icon-btn sm" data-show="${it.id}" aria-label="Ver item">${ctx.icon('eye', 14)}</button>` : ''}</div>`;
+      ${it ? `<button type="button" class="icon-btn sm" data-show="${it.id}" aria-label="${t('v.it.view')}">${ctx.icon('eye', 14)}</button>` : ''}</div>`;
   };
   root.innerHTML = `
-    <div class="ev-head"><div><span class="eyebrow">Equipamento</span><h2>Itens</h2></div>
-      <div class="row"><label class="chk"><input type="checkbox" id="swap" ${st.items.useSecondWeaponSet ? 'checked' : ''}> Usar conjunto de armas II</label>
-        <button type="button" class="btn sm" data-it="trade" title="Trader do PoB: buscas no trade oficial por itens melhores para este build">Trade</button>
-        <button type="button" class="btn sm" data-it="craft-text">Criar do texto</button>
-        <button type="button" class="btn primary sm" data-it="craft">${ctx.icon('plus')}Criar item</button></div></div>
+    <div class="ev-head"><div><span class="eyebrow">${t('v.it.eyebrow')}</span><h2>${t('nav.items')}</h2></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="swap" ${st.items.useSecondWeaponSet ? 'checked' : ''}> ${t('v.it.swap')}</label>
+        <button type="button" class="btn sm" data-it="trade" title="${t('v.it.tradeTitle')}">Trade</button>
+        <button type="button" class="btn sm" data-it="craft-text">${t('v.it.fromText')}</button>
+        <button type="button" class="btn primary sm" data-it="craft">${ctx.icon('plus')}${t('v.it.craft')}</button></div></div>
     <div class="it-layout">
       <section class="panel it-slots"><h3>Slots</h3>${gear.map(slotRow).join('')}
-        ${jewels.length ? `<h3>Joias na árvore</h3>${jewels.map(slotRow).join('')}` : ''}</section>
-      ${edState.open || edState.popup ? '<section class="panel it-editor" id="it-editor"></section>' : `<section class="panel it-view"><h3>Item</h3><div id="item-tip">${st.selItem ? '' : '<p class="muted">Escolha um item para ver os atributos calculados pelo PoB.</p>'}</div>
+        ${jewels.length ? `<h3>${t('v.it.treeJewels')}</h3>${jewels.map(slotRow).join('')}` : ''}</section>
+      ${edState.open || edState.popup ? '<section class="panel it-editor" id="it-editor"></section>' : `<section class="panel it-view"><h3>Item</h3><div id="item-tip">${st.selItem ? '' : `<p class="muted">${t('v.it.pick')}</p>`}</div>
         <div id="item-actions"></div></section>
       <section class="panel it-add">
-        <h3>Adicionar item</h3>
-        <textarea id="item-raw" rows="7" placeholder="Cole o texto do item (Ctrl+C no jogo, trade ou PoB)"></textarea>
-        <div class="row"><button type="button" class="btn primary sm" data-it="paste">Adicionar</button><button type="button" class="btn sm" data-it="preview">Pré-visualizar</button></div>
-        <h3>Base de itens do PoB</h3>
-        <div class="row"><input id="db-q" type="search" placeholder="Buscar item ou base" value="${esc(st.dbQuery)}">
-          <select id="db-type">${ITEM_TYPES.map((t) => `<option value="${t}" ${t === st.dbType ? 'selected' : ''}>${t || 'Todos'}</option>`).join('')}</select></div>
-        <ul id="db-list" class="db-list"><li class="muted">Digite para buscar…</li></ul>
-        <h3>Todos os itens <small class="num">${items.length}</small></h3>
+        <h3>${t('v.it.add')}</h3>
+        <textarea id="item-raw" rows="7" placeholder="${t('v.it.rawPh')}"></textarea>
+        <div class="row"><button type="button" class="btn primary sm" data-it="paste">${t('v.add')}</button><button type="button" class="btn sm" data-it="preview">${t('v.it.preview')}</button></div>
+        <h3>${t('v.it.db')}</h3>
+        <div class="row"><input id="db-q" type="search" placeholder="${t('v.it.dbPh')}" value="${esc(st.dbQuery)}">
+          <select id="db-type">${ITEM_TYPES.map((ty) => `<option value="${ty}" ${ty === st.dbType ? 'selected' : ''}>${ty || t('v.all')}</option>`).join('')}</select></div>
+        <ul id="db-list" class="db-list"><li class="muted">${t('v.typeToSearch')}</li></ul>
+        <h3>${t('v.it.all')} <small class="num">${items.length}</small></h3>
         <ul class="db-list all">${items.map((i) => `<li><button type="button" class="r-${i.rarity.toLowerCase()}" data-show="${i.id}">${itemArt(i, 'list-art')}${esc(i.name.split(',')[0])}<small>${esc(i.base || i.type || '')}</small></button></li>`).join('')}</ul>
       </section>`}
     </div>`;
@@ -275,17 +280,17 @@ async function showItem(root, id) {
   const it = st.items?.items.find((i) => i.id === id);
   try { tip.innerHTML = (it && itemIcon(it) ? `<div class="item-hero">${itemArt(it, 'hero-art')}</div>` : '') + tooltipHTML(await engine.call('item_tooltip', { id })); } catch (e) { tip.textContent = String(e); }
   const runes = (it?.runes || []).filter((r) => r !== 'None');
-  if (runes.length) tip.insertAdjacentHTML('beforeend', `<p class="muted it-runes">Runas: ${runes.map(esc).join(' · ')}</p>`);
-  $('#item-actions', root).innerHTML = `<button type="button" class="btn sm" data-it="edit">Editar / craftar</button><button type="button" class="btn sm danger-ghost" data-it="delete">Excluir item</button>`;
+  if (runes.length) tip.insertAdjacentHTML('beforeend', `<p class="muted it-runes">${t('v.it.runes', { list: runes.map(esc).join(' · ') })}</p>`);
+  $('#item-actions', root).innerHTML = `<button type="button" class="btn sm" data-it="edit">${t('v.it.edit')}</button><button type="button" class="btn sm danger-ghost" data-it="delete">${t('v.it.delete')}</button>`;
 }
 
 let dbTimer;
 async function searchDB(root) {
   const list = $('#db-list', root);
-  if (!st.dbQuery && !st.dbType) { list.innerHTML = '<li class="muted">Digite para buscar…</li>'; return; }
+  if (!st.dbQuery && !st.dbType) { list.innerHTML = `<li class="muted">${t('v.typeToSearch')}</li>`; return; }
   const r = await engine.call('item_db', { q: st.dbQuery, type: st.dbType || undefined, limit: 60 });
-  list.innerHTML = r.items.map((i) => `<li><button type="button" class="r-unique" data-unique="${esc(i.name)}">${itemArt({ rarity: 'UNIQUE', name: i.name, base: i.base }, 'list-art')}${esc(i.name.split(',')[0])}<small>${esc(i.base || '')} · nv ${i.req}</small></button></li>`).join('')
-    + (r.total > r.items.length ? `<li class="muted">+${r.total - r.items.length} resultados — refine a busca</li>` : '') || '<li class="muted">Nada encontrado.</li>';
+  list.innerHTML = r.items.map((i) => `<li><button type="button" class="r-unique" data-unique="${esc(i.name)}">${itemArt({ rarity: 'UNIQUE', name: i.name, base: i.base }, 'list-art')}${esc(i.name.split(',')[0])}<small>${esc(i.base || '')} · ${t('v.it.req', { n: i.req })}</small></button></li>`).join('')
+    + (r.total > r.items.length ? `<li class="muted">${t('v.it.more', { n: r.total - r.items.length })}</li>` : '') || `<li class="muted">${t('v.nothing')}</li>`;
 }
 
 function bindItems(root) {
@@ -305,7 +310,7 @@ function bindItems(root) {
     if (uq) {
       const tip = $('#item-tip', root);
       tip.innerHTML = tooltipHTML(await engine.call('item_tooltip', { unique: uq.dataset.unique }));
-      $('#item-actions', root).innerHTML = `<button type="button" class="btn primary sm" data-it="add-unique" data-name="${esc(uq.dataset.unique)}">Adicionar ao build</button>`;
+      $('#item-actions', root).innerHTML = `<button type="button" class="btn primary sm" data-it="add-unique" data-name="${esc(uq.dataset.unique)}">${t('v.it.addToBuild')}</button>`;
       return;
     }
     const act = e.target.closest('[data-it]');
@@ -319,13 +324,13 @@ function bindItems(root) {
         const raw = $('#item-raw', root).value.trim();
         if (!raw) return;
         const r = await engine.call('item_add', { raw });
-        st.selItem = r.id; ctx.toast('Item adicionado e equipado onde couber'); after();
+        st.selItem = r.id; ctx.toast(t('v.it.added')); after();
       } else if (act.dataset.it === 'preview') {
         $('#item-tip', root).innerHTML = tooltipHTML(await engine.call('item_tooltip', { raw: $('#item-raw', root).value }));
       } else if (act.dataset.it === 'add-unique') {
         const r = await engine.call('item_db_add', { name: act.dataset.name });
-        st.selItem = r.id; ctx.toast('Único adicionado'); after();
-      } else if (act.dataset.it === 'delete' && st.selItem && confirm('Excluir este item do build?')) {
+        st.selItem = r.id; ctx.toast(t('v.it.uniqueAdded')); after();
+      } else if (act.dataset.it === 'delete' && st.selItem && confirm(t('v.it.deleteConfirm'))) {
         await engine.call('item_delete', { id: st.selItem }); st.selItem = null; after();
       }
     } catch (er) { fail(er); }
@@ -345,8 +350,8 @@ const ED_PT = {
   'Sort by:': 'Ordenar por', 'Source:': 'Origem', 'Implicit #1:': 'Implícito 1', 'Implicit #2:': 'Implícito 2', 'Added Passives:': 'Passivas', 'Quality:': 'Qualidade', Add: 'Adicionar', 'Crafted:': 'Bench:', 'Modifier:': 'Modificador', Corrupted: 'Corromper', 'Notable:': 'Notável', 'Search:': 'Buscar', 'Enchant:': 'Encantamento', 'Influence': 'Influência', 'Catalyst': 'Catalisador', None: 'Nenhum',
 };
 const edText = (runs) => {
-  const t = runs?.length === 1 && ED_PT[runs[0][0].trim()];
-  return t ? esc(t) : runsHTML(runs);
+  const tr = runs?.length === 1 && ptLabel(ED_PT, runs[0][0].trim());
+  return tr ? esc(tr) : runsHTML(runs);
 };
 const plain = (runs) => (runs || []).map((r) => r[0]).join('');
 
@@ -384,7 +389,7 @@ function formHTML(controls, pop, scope) {
 async function edCall(method, args) {
   try { edState = await engine.call(method, args); } catch (e) { fail(e); return; }
   // PoB's "Buy similar" builds a trade URL and copies it (Copy/OpenURL are handed over by the engine)
-  if (edState.clipboard) navigator.clipboard.writeText(edState.clipboard).then(() => ctx.toast(edState.openUrl ? 'URL do trade copiada: cole no navegador' : 'Copiado'), () => {});
+  if (edState.clipboard) navigator.clipboard.writeText(edState.clipboard).then(() => ctx.toast(edState.openUrl ? t('v.tradeUrl') : t('v.copied')), () => {});
   if (!edState.open && !edState.popup) { ctx.onChanged('items'); return renderItems(itemsRoot); }
   if (!$('#it-editor', itemsRoot)) return renderItems(itemsRoot);
   renderEditor(edState);
@@ -398,14 +403,14 @@ function renderEditor(s) {
   closeMenu();
   box.innerHTML = s.open ? `
     <div class="ed-grid">
-      <div class="ed-form"><h3>${s.inBuild ? 'Editar item' : 'Novo item'}</h3>${formHTML(s.controls)}</div>
+      <div class="ed-form"><h3>${s.inBuild ? t('v.ed.edit') : t('v.ed.new')}</h3>${formHTML(s.controls)}</div>
       <div class="ed-tip">${tooltipHTML(s.tooltip)}</div>
-    </div>` : '<div class="empty-state"><h2>Criar item</h2><p>Escolha raridade, tipo e base.</p></div>';
+    </div>` : `<div class="empty-state"><h2>${t('v.it.craft')}</h2><p>${t('v.ed.pick')}</p></div>`;
   itemsRoot.querySelector('.ed-modal')?.remove();
   if (s.popup) {
     itemsRoot.insertAdjacentHTML('beforeend', `
       <div class="ed-modal" role="dialog" aria-modal="true" aria-label="${esc(s.popup.title)}"><div class="ed-modal-card" style="width:min(${Math.max(s.popup.w + 60, 420)}px, 94vw)">
-        <header><h3>${esc(s.popup.title)}</h3><button type="button" class="icon-btn sm" data-ed-close aria-label="Fechar">×</button></header>
+        <header><h3>${esc(s.popup.title)}</h3><button type="button" class="icon-btn sm" data-ed-close aria-label="${t('common.close')}">×</button></header>
         <div class="ed-form">${formHTML(s.popup.controls, true)}</div></div></div>`);
   }
   if (focus) {
@@ -451,7 +456,7 @@ function openMenu(btn, controls = [...(edState.controls || []), ...(edState.popu
   const menu = document.createElement('div');
   menu.id = 'ed-menu';
   menu.setAttribute('role', 'listbox');
-  menu.innerHTML = `${c.options.length > 12 ? '<input type="search" placeholder="Filtrar…" aria-label="Filtrar opções">' : ''}
+  menu.innerHTML = `${c.options.length > 12 ? `<input type="search" placeholder="${t('v.filterPh')}" aria-label="${t('v.filterOpts')}">` : ''}
     <ul>${c.options.map((o, i) => `<li><button type="button" role="option" data-i="${i + 1}" class="${i + 1 === c.sel ? 'on' : ''}${c.details ? ' cols' : ''}" aria-selected="${i + 1 === c.sel}"><span>${runsHTML(o)}</span>${c.details?.[i] ? `<span class="cell">${runsHTML(c.details[i])}</span>` : ''}</button></li>`).join('')}</ul>`;
   document.body.append(menu);
   const r = btn.getBoundingClientRect();
@@ -488,8 +493,8 @@ export async function renderSkillSelect(root, scope, onChanged) {
   try { sel = await engine.call('skill_select', { scope }); } catch (e) { root.innerHTML = ''; return; }
   const draw = (s) => {
     const controls = s.rows.map((r) => r.control);
-    root.innerHTML = s.rows.length ? s.rows.map((r) => `<label class="sk-sel"><span>${esc(SKILL_PT[r.label] || r.label)}</span>${ctlHTML(r.control, false, scope)}</label>`).join('')
-      : '<p class="muted">Nenhuma skill ainda.</p>';
+    root.innerHTML = s.rows.length ? s.rows.map((r) => `<label class="sk-sel"><span>${esc(ptLabel(SKILL_PT, r.label) || r.label)}</span>${ctlHTML(r.control, false, scope)}</label>`).join('')
+      : `<p class="muted">${t('v.sk.noSkill')}</p>`;
     const apply = async (args) => {
       try { draw(await engine.call('editor_set', args)); } catch (e) { fail(e); return; }
       onChanged();
@@ -523,7 +528,7 @@ export async function openPobPopup(method, args) {
 
 function showPopup(state, scope, onState) {
   if (state.clipboard) {
-    navigator.clipboard.writeText(state.clipboard).then(() => ctx.toast(state.openUrl ? 'URL do trade copiada: cole no navegador' : 'Copiado'), () => {});
+    navigator.clipboard.writeText(state.clipboard).then(() => ctx.toast(state.openUrl ? t('v.tradeUrl') : t('v.copied')), () => {});
   }
   const old = document.querySelector('.ed-modal.global');
   const focus = old?.contains(document.activeElement) ? document.activeElement.dataset.ed : null;
@@ -533,7 +538,7 @@ function showPopup(state, scope, onState) {
   if (!p) return;
   document.body.insertAdjacentHTML('beforeend', `
     <div class="ed-modal global" role="dialog" aria-modal="true" aria-label="${esc(p.title)}"><div class="ed-modal-card" style="width:min(${Math.max(p.w + 60, 420)}px, 94vw)">
-      <header><h3>${esc(p.title)}</h3><button type="button" class="icon-btn sm" data-pop-close aria-label="Fechar">×</button></header>
+      <header><h3>${esc(p.title)}</h3><button type="button" class="icon-btn sm" data-pop-close aria-label="${t('common.close')}">×</button></header>
       <div class="pop-abs surf" style="width:${p.w}px;height:${p.h}px">${(p.draw || []).map((d) => d.t === 'r'
         ? `<i class="sr" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px;background:${d.c}"></i>`
         : `<span class="ss${d.f === 'FIXED' ? ' mono' : ''}" style="left:${d.x}px;top:${d.y}px;font-size:${Math.round(d.h * 0.8)}px;line-height:${d.h}px;transform:${{ r: 'translateX(-100%)', c: 'translateX(-50%)', l: 'none' }[d.m]}">${runsHTML(d.r)}</span>`).join('')}${p.controls.map((c) => `<div class="sc k-${c.kind}" style="${c.kind === 'check' ? `left:${c.x + c.w}px;transform:translateX(-100%);` : c.kind === 'label' && c.x < 0 ? `left:${c.x + c.w / 2}px;transform:translateX(-50%);` /* text estimated wider than the popup: a centred banner */ : `left:${c.x}px;`}top:${c.y}px;${c.kind === 'label' || c.kind === 'check' ? '' : `width:${c.w}px;`}${c.kind === 'list' || (c.kind === 'edit' && c.h >= 60) ? `height:${c.h}px;` : ''}">${ctlHTML(c, true, scope)}</div>`).join('')}</div></div></div>`);
@@ -650,11 +655,7 @@ function bindEditor() {
 // ---------------------------------------------------------------- surfaces: PoB's Party and Compare tabs
 // The engine runs the tab's own Draw and returns what it drew (text, rectangles) plus the controls it laid out,
 // all in PoB pixels. Here they are placed 1:1 and the controls stay live (same bridge as the item editor).
-const SURF_TITLE = {
-  party: ['Buffs de party', 'Party', 'Cole o código da build de um colega para aplicar auras, warcries, curses e links dele no seu build.'],
-  import: ['Import/Export do PoB', 'Importar personagem', 'Entre com a conta Path of Exile para importar árvore, itens e gemas de um personagem, ou cole o código ou a URL de uma build.'],
-  compare: ['Mesma aba do PoB', 'Comparar builds', 'Importe outra build (código ou build salva) e compare resumo, skills, itens, cálculos e config.'],
-};
+// eyebrow, title, hint keys: v.surf.<scope>.eyebrow / .title / .hint
 const SURF_PT = {
   'Import...': 'Importar…', 'Re-import Current': 'Reimportar atual', Remove: 'Remover', 'Compare with:': 'Comparar com:', 'Tree set:': 'Árvore:',
   'Skill set:': 'Skills:', 'Item set:': 'Itens:', 'Config set:': 'Config:', 'Skill:': 'Skill:', Summary: 'Resumo', Skills: 'Skills', Items: 'Itens',
@@ -669,16 +670,17 @@ const SURF_PT = {
 let surfTimer, surfBusyTimer;
 
 export async function renderSurface(root, scope) {
-  const [eyebrow, title, hint] = SURF_TITLE[scope];
-  if (!root.querySelector('.surf')) {
+  const [eyebrow, title, hint] = ['eyebrow', 'title', 'hint'].map((k) => t(`v.surf.${scope}.${k}`));
+  if (!root.querySelector('.surf') || root.dataset.lang !== getLang()) { // the header is built once per language
+    root.dataset.lang = getLang();
     root.innerHTML = `
       <div class="ev-head"><div><span class="eyebrow">${eyebrow}</span><h2>${title}</h2><p class="muted surf-hint">${esc(hint)}</p></div>
-        ${scope === 'party' ? '<button type="button" class="btn sm" id="party-export" title="Código com as auras, curses, warcries e links deste build, para um colega importar na aba Party dele">Copiar código de suporte</button>' : ''}
-        ${scope === 'compare' ? '<label class="surf-open">Build salva <select id="cmp-saved"><option value="">Comparar com…</option></select></label>' : ''}</div>
+        ${scope === 'party' ? `<button type="button" class="btn sm" id="party-export" title="${t('v.surf.supportTitle')}">${t('v.surf.supportCopy')}</button>` : ''}
+        ${scope === 'compare' ? `<label class="surf-open">${t('v.surf.saved')} <select id="cmp-saved"><option value="">${t('v.surf.compareWith')}</option></select></label>` : ''}</div>
       <div class="surf-wrap"><div class="surf" data-scope="${scope}"></div></div>`;
     if (scope === 'party') {
       $('#party-export', root).onclick = async () => {
-        try { await navigator.clipboard.writeText((await engine.call('export', { support: true })).code); ctx.toast('Código de suporte copiado'); } catch (e) { fail(e); }
+        try { await navigator.clipboard.writeText((await engine.call('export', { support: true })).code); ctx.toast(t('v.surf.supportCopied')); } catch (e) { fail(e); }
       };
     }
     if (scope === 'compare') {
@@ -713,8 +715,8 @@ async function surfCall(root, scope, method, args, refresh = true) {
 
 function surfText(c) {
   if (c.kind !== 'label' && c.kind !== 'button' && c.kind !== 'check') return c;
-  const t = c.label?.length === 1 && SURF_PT[c.label[0][0].trim()];
-  return t ? { ...c, label: [[t, c.label[0][1]]] } : c;
+  const tr = c.label?.length === 1 && ptLabel(SURF_PT, c.label[0][0].trim());
+  return tr ? { ...c, label: [[tr, c.label[0][1]]] } : c;
 }
 
 function drawSurface(root, scope, s) {
@@ -739,7 +741,7 @@ function drawSurface(root, scope, s) {
   surf.innerHTML = s.draw.map((d) => d.t === 'r'
     ? `<i class="sr" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px;background:${d.c}"></i>`
     : `<span class="ss${d.f === 'FIXED' ? ' mono' : ''}" style="left:${d.x}px;top:${d.y}px;font-size:${Math.round(d.h * 0.8)}px;line-height:${d.h}px;transform:${shift[d.m]}">${runsHTML(d.r)}</span>`).join('')
-    + (s.tree ? `<canvas class="cmp-tree" style="left:${s.tree.x}px;top:${s.tree.y}px;width:${s.tree.w}px;height:${s.tree.h}px" aria-label="Árvore comparada"></canvas>
+    + (s.tree ? `<canvas class="cmp-tree" style="left:${s.tree.x}px;top:${s.tree.y}px;width:${s.tree.w}px;height:${s.tree.h}px" aria-label="${t('v.cmp.tree')}"></canvas>
       <div class="cmp-legend" style="left:${s.tree.x + 12}px;top:${s.tree.y + 10}px"></div>` : '')
     + s.controls.filter((c) => !['treeOverlayCheck', 'overlayTreeSearch'].includes(c.name)).map((c) => `<div class="sc k-${c.kind}" style="${c.kind === 'check' ? `left:${c.x + c.w}px;transform:translateX(-100%);` : `left:${c.x}px;`}top:${c.y}px;${c.kind === 'label' ? `font-size:${Math.round(c.h * 0.8)}px;line-height:${c.h}px;` : ''}${c.kind === 'label' || c.kind === 'check' ? '' : `width:${c.w}px;`}${c.kind === 'list' || (c.kind === 'edit' && c.h >= 60) ? `height:${c.h}px;` : ''}">${ctlHTML(surfText(c), false, scope)}</div>`).join('');
   if (s.tree) mountCompareTree($('.cmp-tree', surf), $('.cmp-legend', surf), s.tree);
@@ -750,7 +752,7 @@ function drawSurface(root, scope, s) {
   if (s.popup) {
     root.insertAdjacentHTML('beforeend', `
       <div class="ed-modal" role="dialog" aria-modal="true" aria-label="${esc(s.popup.title)}"><div class="ed-modal-card" style="width:min(${Math.max(s.popup.w + 60, 420)}px, 94vw)">
-        <header><h3>${esc(s.popup.title)}</h3><button type="button" class="icon-btn sm" data-surf-close aria-label="Fechar">×</button></header>
+        <header><h3>${esc(s.popup.title)}</h3><button type="button" class="icon-btn sm" data-surf-close aria-label="${t('common.close')}">×</button></header>
         <div class="ed-form">${formHTML(s.popup.controls, true, scope)}</div></div></div>`);
   }
   if (focus) {
@@ -801,17 +803,17 @@ function drawSurface(root, scope, s) {
 // Compare > Tree: both trees overlaid on the planner's own renderer (PoB sprites).
 // gold = in both, red = only in this build, dashed orange = only in the compared build.
 let cmpCam = null;
-function mountCompareTree(canvas, legend, t) {
+function mountCompareTree(canvas, legend, tr) {
   const tree = ctx.getTree();
   const r = new Renderer(canvas, tree);
   r.reducedMotion = true;
   r.resize();
-  const p = new Set(t.primary.alloc.filter((id) => tree.nodes.has(id)));
-  const c = new Set(t.compare.alloc.filter((id) => tree.nodes.has(id)));
+  const p = new Set(tr.primary.alloc.filter((id) => tree.nodes.has(id)));
+  const c = new Set(tr.compare.alloc.filter((id) => tree.nodes.has(id)));
   const onlyP = new Set([...p].filter((id) => !c.has(id)));
   const onlyC = new Set([...c].filter((id) => !p.has(id)));
   const view = {
-    alloc: p, mastery: new Map(), classIndex: Math.max(0, tree.classIndexOf(t.primary.classId)), ascId: tree.ascendancyId(tree.classIndexOf(t.primary.classId), t.primary.ascendClassId),
+    alloc: p, mastery: new Map(), classIndex: Math.max(0, tree.classIndexOf(tr.primary.classId)), ascId: tree.ascendancyId(tree.classIndexOf(tr.primary.classId), tr.primary.ascendClassId),
     hover: null, preview: { add: onlyC, remove: onlyP }, matches: new Set(), focus: null,
   };
   if (!cmpCam) {
@@ -825,8 +827,8 @@ function mountCompareTree(canvas, legend, t) {
   const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => r.draw(view)); };
   r.onNeedsDraw = draw;
   draw();
-  legend.innerHTML = `<span class="lg both"></span>Em comum ${p.size - onlyP.size}<span class="lg mine"></span>Só neste build ${onlyP.size}<span class="lg theirs"></span>Só em ${esc(t.compareLabel || 'comparado')} ${onlyC.size}
-    ${t.compare.classId !== t.primary.classId || t.compare.ascendClassId !== t.primary.ascendClassId ? '<em>Classes diferentes: a ascendância mostrada é a deste build</em>' : ''}<b class="hov"></b>`;
+  legend.innerHTML = `<span class="lg both"></span>${t('v.cmp.both', { n: p.size - onlyP.size })}<span class="lg mine"></span>${t('v.cmp.mine', { n: onlyP.size })}<span class="lg theirs"></span>${t('v.cmp.theirs', { name: esc(tr.compareLabel || t('v.cmp.compared')), n: onlyC.size })}
+    ${tr.compare.classId !== tr.primary.classId || tr.compare.ascendClassId !== tr.primary.ascendClassId ? `<em>${t('v.cmp.diffClass')}</em>` : ''}<b class="hov"></b>`;
   const hov = legend.querySelector('.hov');
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -852,24 +854,23 @@ function mountCompareTree(canvas, legend, t) {
     const n = r.hit(e.clientX - b.left, e.clientY - b.top);
     if (n !== view.hover) {
       view.hover = n;
-      hov.textContent = n ? `${n.name}${onlyP.has(n.id) ? ' (só neste build)' : onlyC.has(n.id) ? ' (só no comparado)' : p.has(n.id) ? ' (ambos)' : ''}` : '';
+      hov.textContent = n ? `${n.name}${onlyP.has(n.id) ? t('v.cmp.hovMine') : onlyC.has(n.id) ? t('v.cmp.hovTheirs') : p.has(n.id) ? t('v.cmp.hovBoth') : ''}` : '';
       draw();
     }
   };
 }
 
 // ---------------------------------------------------------------- calcs
-const CALC_GROUP = { 1: 'Ataque e dano', 2: 'Atributos e recursos', 3: 'Defesas' };
 export async function renderCalcs(root) {
   const charts = root.dataset.mode === 'charts';
   let secs, data;
   try { if (charts) data = await engine.call('charts'); else secs = await engine.call('calcs'); } catch (e) { fail(e); return; }
   const q = root.dataset.q || '';
-  const modeBtns = `<div class="seg-toggle" role="group" aria-label="Exibição"><button type="button" data-mode="" aria-pressed="${!charts}">Tabelas</button><button type="button" data-mode="charts" aria-pressed="${charts}">Gráficos</button></div>`;
+  const modeBtns = `<div class="seg-toggle" role="group" aria-label="${t('v.calc.display')}"><button type="button" data-mode="" aria-pressed="${!charts}">${t('v.calc.tables')}</button><button type="button" data-mode="charts" aria-pressed="${charts}">${t('v.calc.charts')}</button></div>`;
   const head = `
-    <div class="ev-head"><div><span class="eyebrow">Mesmas seções do PoB</span><h2>Cálculos</h2></div>
-      <div class="row">${modeBtns}${charts ? '' : `<input id="calc-q" type="search" placeholder="Filtrar linhas" value="${esc(q)}">`}</div></div>
-    <section class="calc-skill" aria-label="Skill exibida nos cálculos"><span class="label">Ver detalhes da skill</span><div id="calc-skill" class="sk-sel-row"></div></section>`;
+    <div class="ev-head"><div><span class="eyebrow">${t('v.calc.eyebrow')}</span><h2>${t('nav.calcs')}</h2></div>
+      <div class="row">${modeBtns}${charts ? '' : `<input id="calc-q" type="search" placeholder="${t('v.calc.filter')}" value="${esc(q)}">`}</div></div>
+    <section class="calc-skill" aria-label="${t('v.calc.skillAria')}"><span class="label">${t('v.calc.skill')}</span><div id="calc-skill" class="sk-sel-row"></div></section>`;
   if (!root.dataset.modeBound) { // bindBreakdowns owns root.onclick, so the toggle uses its own listener
     root.dataset.modeBound = '1';
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { root.dataset.mode = b.dataset.mode; renderCalcs(root); } });
@@ -905,14 +906,14 @@ async function showBreakdown(cell, pin) {
   const key = cell.dataset.bd;
   let b;
   try { b = await engine.call('calc_breakdown', { ref: key.split(',').map(Number) }); } catch (e) { fail(e); return; }
-  if (b.empty) { if (pin) ctx.toast('Sem detalhamento para esta linha'); return; }
+  if (b.empty) { if (pin) ctx.toast(t('v.calc.noBd')); return; }
   if (!pin && bdPinned) return;
   $('#bd-pop')?.remove();
   const pop = document.createElement('div');
   pop.id = 'bd-pop';
   pop.className = 'bd-pop' + (pin ? ' pinned' : '');
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', 'Detalhamento do cálculo');
+  pop.setAttribute('aria-label', t('v.calc.bd'));
   const shift = { r: 'translateX(-100%)', c: 'translateX(-50%)', l: 'none' };
   pop.innerHTML = `<div class="surf" style="width:${b.width}px;height:${b.height}px">${b.draw.map((d) => d.t === 'r'
     ? `<i class="sr" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px;background:${d.c}"></i>`
@@ -953,28 +954,28 @@ document.addEventListener('pointerdown', (e) => {
 
 // ---------------------------------------------------------------- node power (tree heat map)
 // PoB's PowerBuilder runs in the engine in slices; the tree paints each node by its gain, the list ranks them.
-const PW_DEPTH = [['', 'Todos'], ['5', '5'], ['10', '10'], ['15', '15']];
+const PW_DEPTH = ['', '5', '10', '15'];
 export function mountPowerPanel(panel, hooks) {
   const toggle = $('#power-toggle');
   if (!panel || !toggle || !engine) return;
   let stats = null, runId = 0;
   const st = { index: 1, depth: '' };
   const html = (body) => {
-    panel.innerHTML = `<header><h3>Poder dos nós</h3><button type="button" class="icon-btn sm" data-pw="close" aria-label="Fechar">×</button></header>
-      <div class="pw-row"><select data-pw="stat" aria-label="Estatística">${(stats || []).map((x) => `<option value="${x.index}" ${x.index === st.index ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
-        <select data-pw="depth" aria-label="Profundidade máxima" title="Profundidade máxima (menos = mais rápido)">${PW_DEPTH.map(([v, l]) => `<option value="${v}" ${v === st.depth ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    panel.innerHTML = `<header><h3>${t('tree.power')}</h3><button type="button" class="icon-btn sm" data-pw="close" aria-label="${t('common.close')}">×</button></header>
+      <div class="pw-row"><select data-pw="stat" aria-label="${t('v.pw.stat')}">${(stats || []).map((x) => `<option value="${x.index}" ${x.index === st.index ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+        <select data-pw="depth" aria-label="${t('v.pw.depth')}" title="${t('v.pw.depthTitle')}">${PW_DEPTH.map((v) => `<option value="${v}" ${v === st.depth ? 'selected' : ''}>${v || t('v.all')}</option>`).join('')}</select></div>
       ${body}`;
   };
   const list = (r) => {
-    if (!r.top.length) return '<p class="muted">Nenhum nó com ganho.</p>';
-    return `<p class="pw-legend">${r.combined ? '<span class="lg off"></span>Dano <span class="lg def"></span>Defesa' : '<span class="lg off"></span>' + esc(r.label)} · melhores por ponto</p>
+    if (!r.top.length) return `<p class="muted">${t('v.pw.none')}</p>`;
+    return `<p class="pw-legend">${r.combined ? `<span class="lg off"></span>${t('v.pw.off')} <span class="lg def"></span>${t('v.pw.def')}` : '<span class="lg off"></span>' + esc(r.label)} · ${t('v.pw.best')}</p>
       <ol class="pw-list">${r.top.map((e) => `<li><button type="button" data-node="${esc(e.id)}"><span class="nm t-${esc((e.type || '').toLowerCase())}">${esc(e.name)}</span>
         ${r.combined ? `<span class="v off">${(e.o * 100).toFixed(1)}</span><span class="v def">${(e.d * 100).toFixed(1)}</span>`
-          : `<span class="v">${runsHTML(e.power)}</span><span class="v pp" title="por ponto, ${e.pathDist} ponto(s)">${runsHTML(e.perPoint)}<small>/${e.pathDist}</small></span>`}</button></li>`).join('')}</ol>`;
+          : `<span class="v">${runsHTML(e.power)}</span><span class="v pp" title="${t('v.pw.perPoint', { n: e.pathDist })}">${runsHTML(e.perPoint)}<small>/${e.pathDist}</small></span>`}</button></li>`).join('')}</ol>`;
   };
   const run = async () => {
     const id = ++runId;
-    html('<div class="pw-progress"><i style="width:0%"></i></div><p class="muted">Calculando com o PoB…</p>');
+    html(`<div class="pw-progress"><i style="width:0%"></i></div><p class="muted">${t('v.pw.running')}</p>`);
     let r;
     try {
       r = await engine.call('node_power', { start: true, index: st.index, maxDepth: st.depth ? Number(st.depth) : undefined });
@@ -1023,8 +1024,8 @@ export async function renderConfig(root) {
     return `<label class="cfg" title="${esc(v.tooltip || '')}"><span>${esc(v.label)}</span><input type="number" step="${v.type === 'float' ? 'any' : '1'}" data-var="${v.var}" data-type="num" value="${v.value ?? ''}" class="num"></label>`;
   };
   root.innerHTML = `
-    <div class="ev-head"><div><span class="eyebrow">Condições de combate e do inimigo</span><h2>Configuração</h2></div></div>
-    <section class="panel cm-sec" id="custom-mods" aria-label="Modificadores customizados"></section>
+    <div class="ev-head"><div><span class="eyebrow">${t('v.cfg.eyebrow')}</span><h2>${t('view.config')}</h2></div></div>
+    <section class="panel cm-sec" id="custom-mods" aria-label="${t('v.cm.title')}"></section>
     <div class="cfg-cols">${secs.filter((s) => s.vars.length).map((s) => `<section class="panel cfg-sec"><h3>${esc(s.name)}</h3>${s.vars.map(input).join('')}</section>`).join('')}</div>`;
   renderCustomMods($('#custom-mods', root), root);
   root.onchange = async (e) => {
@@ -1051,14 +1052,14 @@ async function renderCustomMods(box, cfgRoot) {
   let data;
   try { data = await engine.call('custom_mods'); } catch (e) { box.innerHTML = ''; return; }
   const blocks = data.blocks;
-  const lineList = (b) => b.lines.length ? `<ul class="cm-lines">${b.lines.map((l) => `<li class="${l.ok ? 'ok' : 'bad'}" title="${l.ok ? 'Reconhecido pelo PoB' : 'O PoB não reconhece esta linha' + (l.extra ? ': ' + esc(l.extra) : '')}">${l.ok ? '✓' : '✗'} ${esc(l.text)}</li>`).join('')}</ul>` : '';
-  box.innerHTML = `<header><div><h3>Modificadores customizados</h3><p class="muted">Um mod por linha, como no item (ex.: <code>+1 to Level of all Minion Skill Gems</code>). Entram no cálculo como "Custom".</p></div>
-      <button type="button" class="btn sm" data-cm="add">${ctx.icon('plus', 14)}Novo grupo</button></header>
+  const lineList = (b) => b.lines.length ? `<ul class="cm-lines">${b.lines.map((l) => `<li class="${l.ok ? 'ok' : 'bad'}" title="${l.ok ? t('v.cm.ok') : t('v.cm.bad') + (l.extra ? ': ' + esc(l.extra) : '')}">${l.ok ? '✓' : '✗'} ${esc(l.text)}</li>`).join('')}</ul>` : '';
+  box.innerHTML = `<header><div><h3>${t('v.cm.title')}</h3><p class="muted">${t('v.cm.help')}</p></div>
+      <button type="button" class="btn sm" data-cm="add">${ctx.icon('plus', 14)}${t('v.sk.newGroup')}</button></header>
     ${blocks.map((b, i) => `<div class="cm-block ${b.enabled ? '' : 'off'}" data-i="${i}">
-      <div class="cm-head"><label class="chk"><input type="checkbox" data-cm="enabled" ${b.enabled ? 'checked' : ''} aria-label="Ativar grupo"></label>
-        <input class="cm-title" data-cm="title" value="${esc(b.title)}" aria-label="Nome do grupo">
-        <button type="button" class="btn sm" data-cm="pick" title="Escolher mods na lista do PoB">Adicionar mod…</button>
-        <button type="button" class="icon-btn sm" data-cm="del" aria-label="Excluir grupo">${ctx.icon('x', 14)}</button></div>
+      <div class="cm-head"><label class="chk"><input type="checkbox" data-cm="enabled" ${b.enabled ? 'checked' : ''} aria-label="${t('v.cm.enable')}"></label>
+        <input class="cm-title" data-cm="title" value="${esc(b.title)}" aria-label="${t('v.sk.groupName')}">
+        <button type="button" class="btn sm" data-cm="pick" title="${t('v.cm.pickTitle')}">${t('v.cm.pick')}</button>
+        <button type="button" class="icon-btn sm" data-cm="del" aria-label="${t('v.sk.deleteGroup')}">${ctx.icon('x', 14)}</button></div>
       <textarea data-cm="text" rows="${Math.max(3, b.text.split('\n').length + 1)}" spellcheck="false" placeholder="+50 to maximum Life">${esc(b.text)}</textarea>
       ${lineList(b)}</div>`).join('')}`;
   const collect = () => [...box.querySelectorAll('.cm-block')].map((el) => ({
@@ -1075,8 +1076,8 @@ async function renderCustomMods(box, cfgRoot) {
     if (!b || b.tagName === 'INPUT' || b.tagName === 'TEXTAREA') return;
     const list = collect();
     const i = Number(b.closest('.cm-block')?.dataset.i);
-    if (b.dataset.cm === 'add') save([...list, { title: `Grupo ${list.length + 1}`, enabled: true, text: '' }]);
-    if (b.dataset.cm === 'del' && confirm(`Excluir o grupo "${list[i].title}"?`)) save(list.filter((_, j) => j !== i));
+    if (b.dataset.cm === 'add') save([...list, { title: t('build.group', { n: list.length + 1 }), enabled: true, text: '' }]);
+    if (b.dataset.cm === 'del' && confirm(t('v.sk.deleteConfirm', { name: list[i].title }))) save(list.filter((_, j) => j !== i));
     if (b.dataset.cm === 'pick') {
       // save typed text first so PoB's picker appends to the current block
       engine.call('custom_mods_set', { blocks: list }).then(() => openPobPopup('custom_mods_add_popup', { index: i + 1 })).catch(fail);
@@ -1087,7 +1088,7 @@ async function renderCustomMods(box, cfgRoot) {
 // ---------------------------------------------------------------- notes
 export async function renderNotes(root) {
   const { text } = await engine.call('notes');
-  root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">Salvas junto com o build</span><h2>Notas</h2></div></div>
+  root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('v.notes.eyebrow')}</span><h2>${t('nav.notes')}</h2></div></div>
     <textarea id="notes-text" class="notes-edit" spellcheck="false">${esc((text || '').replace(/\^x?[0-9A-Fa-f]{1,6}/g, ''))}</textarea>`;
   $('#notes-text', root).onchange = (e) => engine.call('notes_set', { text: e.target.value }).then(() => ctx.onChanged('notes'));
 }
@@ -1107,7 +1108,7 @@ export async function openBuildsDialog(onOpen) {
   };
   const sorters = {
     date: (x, y) => y.modified - x.modified,
-    name: (x, y) => x.name.localeCompare(y.name, 'pt-BR', { sensitivity: 'base' }),
+    name: (x, y) => x.name.localeCompare(y.name, locale(), { sensitivity: 'base' }),
     class: (x, y) => (x.ascendancy || x.class || '~').localeCompare(y.ascendancy || y.class || '~') || x.name.localeCompare(y.name),
     level: (x, y) => (y.level || 0) - (x.level || 0),
   };
@@ -1118,21 +1119,21 @@ export async function openBuildsDialog(onOpen) {
     const folders = r.folders.filter((f) => !q || f.name.toLowerCase().includes(q));
     d.querySelector('.builds-dir').textContent = r.dir + (r.folder ? r.folder + '/' : '');
     d.querySelector('.bl-bar').innerHTML = `
-      <nav class="bl-crumbs" aria-label="Pasta"><button type="button" data-go="">Builds</button>${parts.map((p, i) => `<span aria-hidden="true">/</span><button type="button" data-go="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`).join('')}</nav>
-      <input type="search" class="bl-q" placeholder="Filtrar por nome ou classe" value="${esc(BL.q)}" aria-label="Filtrar builds">
-      <select class="bl-sort" aria-label="Ordenar">${[['date', 'Recentes'], ['name', 'Nome'], ['class', 'Classe'], ['level', 'Nível']].map(([v, l]) => `<option value="${v}" ${v === BL.sort ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <button type="button" class="btn sm" data-bl="new-folder">${ctx.icon('folder', 14)}Nova pasta</button>`;
+      <nav class="bl-crumbs" aria-label="${t('v.bl.folder')}"><button type="button" data-go="">Builds</button>${parts.map((p, i) => `<span aria-hidden="true">/</span><button type="button" data-go="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`).join('')}</nav>
+      <input type="search" class="bl-q" placeholder="${t('v.bl.filterPh')}" value="${esc(BL.q)}" aria-label="${t('v.bl.filter')}">
+      <select class="bl-sort" aria-label="${t('v.bl.sort')}">${[['date', 'v.bl.recent'], ['name', 'common.name'], ['class', 'side.class'], ['level', 'side.level']].map(([v, k]) => `<option value="${v}" ${v === BL.sort ? 'selected' : ''}>${t(k)}</option>`).join('')}</select>
+      <button type="button" class="btn sm" data-bl="new-folder">${ctx.icon('folder', 14)}${t('v.bl.newFolder')}</button>`;
     const act = (kind, name) => `<span class="bl-acts">
-      <button type="button" class="icon-btn sm" data-bl="${kind}-rename" data-name="${esc(name)}" title="Renomear" aria-label="Renomear ${esc(name)}">${ctx.icon('edit', 14)}</button>
-      ${kind === 'build' ? `<button type="button" class="icon-btn sm" data-bl="build-copy" data-name="${esc(name)}" title="Copiar" aria-label="Copiar ${esc(name)}">${ctx.icon('copy', 14)}</button>
-      <button type="button" class="icon-btn sm" data-bl="build-move" data-name="${esc(name)}" title="Mover para pasta" aria-label="Mover ${esc(name)}">${ctx.icon('folder', 14)}</button>` : ''}
-      <button type="button" class="icon-btn sm" data-bl="${kind}-delete" data-name="${esc(name)}" title="Excluir" aria-label="Excluir ${esc(name)}">${ctx.icon('x', 14)}</button></span>`;
+      <button type="button" class="icon-btn sm" data-bl="${kind}-rename" data-name="${esc(name)}" title="${t('v.rename')}" aria-label="${t('v.renameNamed', { name: esc(name) })}">${ctx.icon('edit', 14)}</button>
+      ${kind === 'build' ? `<button type="button" class="icon-btn sm" data-bl="build-copy" data-name="${esc(name)}" title="${t('v.copy')}" aria-label="${t('v.copyNamed', { name: esc(name) })}">${ctx.icon('copy', 14)}</button>
+      <button type="button" class="icon-btn sm" data-bl="build-move" data-name="${esc(name)}" title="${t('v.bl.moveTitle')}" aria-label="${t('v.bl.moveNamed', { name: esc(name) })}">${ctx.icon('folder', 14)}</button>` : ''}
+      <button type="button" class="icon-btn sm" data-bl="${kind}-delete" data-name="${esc(name)}" title="${t('v.delete')}" aria-label="${t('v.deleteNamed', { name: esc(name) })}">${ctx.icon('x', 14)}</button></span>`;
     d.querySelector('ul').innerHTML = [
       ...(r.folder ? [`<li class="bl-folder"><button type="button" data-go="${esc(parts.slice(0, -1).join('/'))}"><span>${ctx.icon('folder', 14)} ..</span></button></li>`] : []),
       ...folders.map((f) => `<li class="bl-folder"><button type="button" data-go="${esc((r.folder ? r.folder + '/' : '') + f.name)}"><span>${ctx.icon('folder', 14)} ${esc(f.name)}</span></button>${act('folder', f.name)}</li>`),
       ...builds.map((b) => `<li><button type="button" data-open="${esc(b.name)}"><span>${esc(b.name)}</span>
-        <small>${b.class ? `<b style="color:${CLASS_COLOR[b.class] || 'inherit'}">${esc(b.ascendancy || b.class)}</b> · nível ${b.level ?? '?'} · ` : ''}${new Date(b.modified * 1000).toLocaleString('pt-BR')}</small></button>${act('build', b.name)}</li>`),
-    ].join('') || '<li class="muted">Nada aqui ainda.</li>';
+        <small>${b.class ? `<b style="color:${CLASS_COLOR[b.class] || 'inherit'}">${esc(b.ascendancy || className(b.class))}</b> · ${t('build.level', { n: b.level ?? '?' })} · ` : ''}${new Date(b.modified * 1000).toLocaleString(locale())}</small></button>${act('build', b.name)}</li>`),
+    ].join('') || `<li class="muted">${t('v.bl.empty')}</li>`;
   };
   const run = async (method, args) => {
     try { r = await engine.call(method, { folder: BL.folder, ...args }); draw(); } catch (e) { fail(e); }
@@ -1150,19 +1151,19 @@ export async function openBuildsDialog(onOpen) {
     if (!b) return;
     const name = b.dataset.name;
     switch (b.dataset.bl) {
-      case 'new-folder': { const n = await askName('Nova pasta'); if (n) run('build_folder', { op: 'new', name: n }); break; }
-      case 'folder-rename': { const n = await askName('Renomear pasta', name); if (n && n !== name) run('build_folder', { op: 'rename', name, new: n }); break; }
-      case 'folder-delete': if (confirm(`Excluir a pasta "${name}"? Só pastas vazias podem ser excluídas.`)) run('build_folder', { op: 'delete', name }); break;
-      case 'build-rename': { const n = await askName('Renomear build', name); if (n && n !== name) run('build_file', { op: 'rename', name, new: n }); break; }
-      case 'build-copy': { const n = await askName('Copiar build como', `${name} (cópia)`); if (n) run('build_file', { op: 'copy', name, new: n }); break; }
+      case 'new-folder': { const n = await askName(t('v.bl.newFolder')); if (n) run('build_folder', { op: 'new', name: n }); break; }
+      case 'folder-rename': { const n = await askName(t('v.bl.renameFolder'), name); if (n && n !== name) run('build_folder', { op: 'rename', name, new: n }); break; }
+      case 'folder-delete': if (confirm(t('v.bl.deleteFolder', { name }))) run('build_folder', { op: 'delete', name }); break;
+      case 'build-rename': { const n = await askName(t('v.bl.renameBuild'), name); if (n && n !== name) run('build_file', { op: 'rename', name, new: n }); break; }
+      case 'build-copy': { const n = await askName(t('v.bl.copyAs'), t('v.copyName', { name })); if (n) run('build_file', { op: 'copy', name, new: n }); break; }
       case 'build-move': {
-        const n = await askName('Mover para a pasta (caminho dentro de Builds; / = raiz)', BL.folder || '/');
+        const n = await askName(t('v.bl.moveAsk'), BL.folder || '/');
         const to = n === '/' ? '' : n;
         if (n !== null && to !== BL.folder) run('build_file', { op: 'move', name, to });
         break;
       }
       case 'build-delete':
-        if (confirm(`Excluir o build "${name}" de vez? O arquivo é apagado do disco e não vai para a lixeira.`)) run('build_file', { op: 'delete', name });
+        if (confirm(t('v.bl.deleteBuild', { name }))) run('build_file', { op: 'delete', name });
         break;
     }
   };

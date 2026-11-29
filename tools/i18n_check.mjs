@@ -18,14 +18,16 @@ for (const [k, v] of [...Object.entries(PT), ...Object.entries(EN)]) assert.ok(t
 const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
 for (const k of pk) assert.equal(vars(PT[k]), vars(EN[k]), 'placeholders differ for ' + k);
 
-// every literal key main.js and index.html use is defined
+// every literal key the shell and the planner views use is defined
 const used = new Set();
-for (const f of ['forge/js/main.js']) {
+for (const f of ['forge/js/main.js', 'forge/js/views.js', 'forge/js/charts.js', 'forge/js/pob.js', 'forge/js/tree.js', 'forge/js/stats.js']) {
   const src = read(f);
+  for (const m of src.matchAll(/'(v\.[\w.]+)'/g)) used.add(m[1]); // keys held in tables (SET_KINDS...)
   for (const m of src.matchAll(/\bt\(\s*'([\w.]+)'/g)) used.add(m[1]);
   for (const m of src.matchAll(/\bt\(\s*\w+\s*\?\s*'([\w.]+)'\s*:\s*'([\w.]+)'/g)) used.add(m[1]).add(m[2]);
   for (const m of src.matchAll(/\btp\(\s*'([\w.]+)'/g)) used.add(m[1] + '.one').add(m[1] + '.other');
 }
+for (const s of ['party', 'import', 'compare']) for (const k of ['eyebrow', 'title', 'hint']) used.add(`v.surf.${s}.${k}`); // views.js builds these
 for (const m of read('forge/index.html').matchAll(/data-i18n(?:-html|-title|-aria|-ph|-content)?="([\w.]+)"/g)) used.add(m[1]);
 assert.deepEqual([...used].filter((k) => !(k in PT)), [], 'keys used but not defined');
 
