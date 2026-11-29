@@ -5,11 +5,13 @@
 // mi (the saved "mapInfo" config): { ranks, hidden, profile, profiles, interest, mins, farmProfile, farmProfiles, hideNeutral }
 // Ranks: 0 neutral, 1 calm, 2 attention, 3 dangerous, 4 avoid. Interest: 0..3 stars.
 
+import { t, getLang } from '../i18n.js';
+
 export const SEARCH_LIMIT = 250;
 export const RANK_COUNT = 5;
 export const STAR_COUNT = 3;
 
-/** Short pt-BR labels by mod id (GdE map-mods-pt.ts). */
+/** Short pt-BR labels by mod id (GdE map-mods-pt.ts), shown in mode 'pt'; other modes show the English game text. */
 export const MAP_MOD_LABELS = {
   '000': 'mods desconhecidos', '001': 'quantidade de itens (mod antigo)', '002': 'raridade de itens (mod antigo)', '003': 'ouro',
   '004': 'experiência', '005': 'tamanho dos packs (mod antigo)', '006': 'packs extras', '007': 'baús extras', '008': 'monstros mágicos',
@@ -31,7 +33,9 @@ export const MAP_MOD_LABELS = {
 };
 export const MAP_MOD_DEFAULT_RANKS = { '000': 3, '048': 4 };
 export const MAP_MOD_TYPES = ['props', 'player', 'monsters', 'bosses', 'area'];
-export const TYPE_LABELS = { props: 'Propriedades do waystone', player: 'Jogador', monsters: 'Monstros', bosses: 'Chefes', area: 'Área' };
+const TYPE_KEYS = { props: 'map.type.props', player: 'map.type.player', monsters: 'map.type.monsters', bosses: 'map.type.bosses', area: 'map.type.area' };
+export const TYPE_LABELS = Object.fromEntries(Object.entries(TYPE_KEYS).map(([k, key]) => [k, null]));
+for (const [k, key] of Object.entries(TYPE_KEYS)) Object.defineProperty(TYPE_LABELS, k, { get: () => t(key), enumerable: true });
 
 /** Mods that roll on current waystones (poe2db). The rest are from older versions ("legacy"), hidden by default. */
 const CURRENT_WAYSTONE_MODS = new Set(['013', '026', '027', '028', '029', '030', '031', '032', '033', '034', '035', '036', '037', '038', '039',
@@ -53,11 +57,12 @@ export const MAP_PROPS = [
 ];
 
 /** Farm presets (3 stars = priority, 2 = desirable, 1 = interesting). */
+const preset = (id, key, interest) => ({ id, get label() { return t(key); }, interest, mins: {} });
 export const FARM_PRESETS = [
-  { id: 'currency', label: 'Modelo: Currency (raridade, quantidade, pack size)', interest: { 'p-quantity': 3, 'p-rarity': 2, 'p-monsterRarity': 2 }, mins: {} },
-  { id: 'sustain', label: 'Modelo: Sustain (chance de waystones, pack size)', interest: { 'p-waystones': 3, 'p-pack': 2 }, mins: {} },
-  { id: 'rares', label: 'Modelo: Raros (monstros raros, mods extras em raros)', interest: { 'p-monsterRarity': 3, '013': 3, 'p-pack': 2 }, mins: {} },
-  { id: 'custom', label: 'Modelo: vazio (personalizado)', interest: {}, mins: {} },
+  preset('currency', 'map.preset.currency', { 'p-quantity': 3, 'p-rarity': 2, 'p-monsterRarity': 2 }),
+  preset('sustain', 'map.preset.sustain', { 'p-waystones': 3, 'p-pack': 2 }),
+  preset('rares', 'map.preset.rares', { 'p-monsterRarity': 3, '013': 3, 'p-pack': 2 }),
+  preset('custom', 'map.preset.custom', {}),
 ];
 
 /** GdE ConfigService defaults (CONFIG_VERSION 8): Currency farm with 3/2/2 stars. Overlay flags dropped. */
@@ -81,7 +86,15 @@ export function defsFrom(json) {
 export const rankOf = (mi, id) => mi.ranks[id] ?? MAP_MOD_DEFAULT_RANKS[id] ?? 0;
 export const interestOf = (mi, id) => mi.interest?.[id] ?? 0;
 export const isHidden = (mi, id) => !!mi.hidden[id];
-export const labelOf = (id) => MAP_MOD_LABELS[id] ?? id;
+// map-mods.json defs, registered by maps.js once loaded: the English labels come from them (GdE MapInfoService.label)
+let DEFS = null;
+export const useDefs = (defs) => { DEFS = defs; };
+export function labelOf(id) {
+  if (getLang() === 'pt' || !DEFS) return MAP_MOD_LABELS[id] ?? id;
+  const def = DEFS.find((m) => m.id === id);
+  if (def?.prop) return MAP_PROPS.find((p) => p.key === def.prop)?.label ?? id;
+  return def?.patterns[0]?.join(' / ') ?? (id === '000' ? 'Unknown modifiers' : id);
+}
 /** English game text of a mod (catalog example). */
 export const exampleOf = (def) => (def.prop ? MAP_PROPS.find((p) => p.key === def.prop)?.label ?? '' : def.patterns[0]?.join(' / ') ?? '');
 
@@ -144,8 +157,8 @@ export const isMap = (item) => !!item && (/waystone/i.test(item.itemClass) || /w
 // ---------------------------------------------------------------- map parser (GdE map-parser.ts)
 
 const SUMMARY = {
-  'Item Quantity': 'quantidade', 'Item Rarity': 'raridade', 'Monster Pack Size': 'pack size', 'Pack Size': 'pack size',
-  'Monster Rarity': 'monstros raros', 'Monster Effectiveness': 'força dos monstros', 'Waystone Drop Chance': 'waystones', 'Revives Available': 'revives',
+  'Item Quantity': 'map.x.quantity', 'Item Rarity': 'map.x.rarity', 'Monster Pack Size': 'map.x.packSize', 'Pack Size': 'map.x.packSize',
+  'Monster Rarity': 'map.x.rareMonsters', 'Monster Effectiveness': 'map.x.monsterEffectiveness', 'Waystone Drop Chance': 'map.x.waystones', 'Revives Available': 'map.x.revives',
 };
 const RANGE = /\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)/g;
 
@@ -166,7 +179,7 @@ export function parseMap(item, defs, rank, hidden, label = labelOf) {
   const info = {
     name: item.name,
     tier: tierProp ? parseInt(tierProp.value, 10) : tierMatch ? Number(tierMatch[1]) : undefined,
-    summary: item.properties.filter((p) => SUMMARY[p.label]).map((p) => ({ label: SUMMARY[p.label], value: p.value, prop: p.label })),
+    summary: item.properties.filter((p) => SUMMARY[p.label]).map((p) => ({ label: t(SUMMARY[p.label]), value: p.value, prop: p.label })),
     mods: [], unknown: [], corrupted: item.corrupted, danger: 0,
   };
   const found = new Map();
@@ -225,8 +238,8 @@ export function verdictOf(mp, hideNeutral = false) {
   const rest = mp.mods.filter((m) => m.rank < cut && !(m.interest ?? 0) && !(hideNeutral && m.rank === 0));
   const kind = mp.danger >= 4 ? 'high' : mp.danger === 3 ? 'mid' : mp.danger === 2 ? 'low' : 'good';
   const farmHits = mp.mods.filter((m) => (m.interest ?? 0) > 0).length;
-  const stats = [['Item Rarity', 'Raridade'], ['Monster Rarity', 'Raros'], ['Waystone Drop Chance', 'Waystones']]
-    .map(([prop, label]) => ({ s: mp.summary.find((x) => x.prop === prop), label })).filter((x) => x.s)
+  const stats = [['Item Rarity', 'map.st.rarity'], ['Monster Rarity', 'map.st.rares'], ['Waystone Drop Chance', 'map.st.waystones']]
+    .map(([prop, key]) => ({ s: mp.summary.find((x) => x.prop === prop), label: t(key) })).filter((x) => x.s)
     .map((x) => ({ label: x.label, value: x.s.value, ok: x.s.ok }));
   return { kind, key, wanted, rest, farmHits, stats };
 }

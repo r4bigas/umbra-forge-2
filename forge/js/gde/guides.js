@@ -8,11 +8,13 @@ import * as E from './econ-core.js';
 import { getJson } from './economy.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
+import { t, term, uiLang } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ASSETS = '../assets/gde/';
-// game names stay English (GdE's default game language)
-const RARITY = { normal: 'Normal', magic: 'Magic', rare: 'Rare', unique: 'Unique' };
+// rarities are game terms (Portuguese only in mode 'pt'). Guide text, the decision tree and the simulator's log are
+// GdE's pt-BR content in every mode (GdE has no English guide); the reader's own controls follow the UI language.
+const RARITY = new Proxy({}, { get: (_o, k) => term('rarity.' + String(k)) });
 
 // Module state survives tab switches (renderGuides runs on every visit).
 const S = { openId: null, chapter: 0, progress: load('guides.v1', {}), ws: W.newItem(), icons: {}, iconsStarted: false };
@@ -21,7 +23,7 @@ let root = null; let ctx = null;
 const guide = () => GUIDES.find((g) => g.id === S.openId) ?? null;
 const num = (i) => String(i + 1).padStart(2, '0');
 /** "text **bold** text" with each piece escaped. */
-const segs = (text, tag = 'b') => String(text).split('**').map((t, i) => (i % 2 ? `<${tag}>${esc(t)}</${tag}>` : esc(t))).join('');
+const segs = (text, tag = 'b') => String(text).split('**').map((s, i) => (i % 2 ? `<${tag}>${esc(s)}</${tag}>` : esc(s))).join('');
 const icon = (name) => S.icons[String(name).toLowerCase()] ?? '';
 const curImg = (name, size) => {
   const src = icon(name);
@@ -51,9 +53,9 @@ function library() {
   return `<div class="gd-lib">${GUIDES.map((g) => `<button type="button" class="gd-card" data-act="open" data-id="${esc(g.id)}">
       <div class="gd-art" aria-hidden="true">${g.cover ? `<img src="${esc(ASSETS + g.cover)}" alt="">` : gi('hammer', 84, 1.1)}</div>
       <div class="gd-info"><span class="gd-cat">${esc(g.category)} · ${esc(g.level)}</span><h3>${esc(g.title)}</h3><p>${esc(g.desc)}</p>
-        <div class="gd-foot"><span class="gd-min">${gi('timer', 17)} ${g.readMin} min de leitura</span><span class="gd-read">Ler guia →</span></div></div>
+        <div class="gd-foot"><span class="gd-min">${gi('timer', 17)} ${g.readMin} ${t('guides.readMin')}</span><span class="gd-read">${t('guides.read')} →</span></div></div>
     </button>`).join('')}</div>
-    <p class="gd-note">${gi('book', 20)} Novos guias serão adicionados futuramente.</p>`;
+    <p class="gd-note">${gi('book', 20)} ${t('guides.more')}</p>${uiLang() === 'en' ? `<p class="gd-note">${t('guides.x.guideContentIsIn')}</p>` : ''}`;
 }
 
 // ---------------------------------------------------------------- reader blocks
@@ -87,22 +89,22 @@ function workshop() {
   const w = S.ws;
   const c = W.cap(w.rarity);
   return `<div class="gd-ws">
-    <header><h3>${gi('hammer', 22, 1.7)} Simulador de craft</h3>
-      <button type="button" class="gd-pill" data-act="ws-new">${gi('reset', 16)} Nova base</button></header>
+    <header><h3>${gi('hammer', 22, 1.7)} ${t('guides.ws.title')}</h3>
+      <button type="button" class="gd-pill" data-act="ws-new">${gi('reset', 16)} ${t('guides.ws.new')}</button></header>
     <div class="gd-wsitem ${w.rarity}" aria-live="polite">
       <div class="gd-wsname">${esc(w.base)}</div>
-      <div class="gd-wsmeta">${RARITY[w.rarity]} · ${w.mods.length} modificadores</div>
-      <div class="gd-wsmods">${w.mods.length ? w.mods.map((m) => `<div class="gd-mod"><i title="${m.kind === 'prefix' ? 'Prefixo' : 'Sufixo'}">${m.kind === 'prefix' ? 'P' : 'S'}</i><span>${esc(m.text)}</span></div>`).join('') : '<div class="gd-mod none">Nenhum modificador</div>'}</div>
-      <div class="gd-slots">Prefixos ${W.count(w.mods, 'prefix')}/${c.p} · Sufixos ${W.count(w.mods, 'suffix')}/${c.s}</div>
+      <div class="gd-wsmeta">${RARITY[w.rarity]} · ${w.mods.length} ${t('guides.ws.mods')}</div>
+      <div class="gd-wsmods">${w.mods.length ? w.mods.map((m) => `<div class="gd-mod"><i title="${m.kind === 'prefix' ? t('guides.x.prefix') : t('guides.x.suffix')}">${m.kind === 'prefix' ? 'P' : 'S'}</i><span>${esc(m.text)}</span></div>`).join('') : `<div class="gd-mod none">${t('guides.ws.none')}</div>`}</div>
+      <div class="gd-slots">${t('guides.ws.prefixes')} ${W.count(w.mods, 'prefix')}/${c.p} · ${t('guides.ws.suffixes')} ${W.count(w.mods, 'suffix')}/${c.s}</div>
     </div>
-    <span class="gd-cap">Currencies disponíveis</span>
+    <span class="gd-cap">${t('guides.ws.currencies')}</span>
     <div class="gd-orbs">${W.ORBS.map((o) => {
       const why = W.why(w, o.id);
       return `<button type="button" data-act="ws-use" data-id="${o.id}" ${why ? `disabled title="${esc(why)}"` : `title="${esc(o.name)}"`}>
         ${icon(o.name) ? `<img src="${esc(icon(o.name))}" alt="" referrerpolicy="no-referrer">` : '<i class="gd-ph"></i>'}
         <span>${esc(o.short)}</span><small>× ${w.used[o.id] || 0}</small></button>`;
     }).join('')}</div>
-    <div class="gd-log"><b>${esc(w.log || 'Clique numa currency para usá-la no item.')}</b><span>Currencies usadas: ${W.total(w.used)}</span></div>
+    <div class="gd-log"><b>${esc(w.log || t('guides.ws.hint'))}</b><span>${t('guides.ws.used')}: ${W.total(w.used)}</span></div>
   </div>`;
 }
 
@@ -128,17 +130,17 @@ function block(b) {
 function reader(g) {
   const c = g.chapters[S.chapter];
   const last = g.chapters.length - 1;
-  return `<button type="button" class="gd-back" data-act="back">${gi('arrowLeft', 16)} Biblioteca de guias</button>
+  return `<button type="button" class="gd-back" data-act="back">${gi('arrowLeft', 16)} ${t('guides.library')}</button>
     <h1 class="gd-title">${esc(g.title)}</h1>
     <div class="gd-reader">
-      <nav class="gd-toc" aria-label="Conteúdo"><span class="gd-cap">Conteúdo</span>
+      <nav class="gd-toc" aria-label="${t('guides.contents')}"><span class="gd-cap">${t('guides.contents')}</span>
         ${g.chapters.map((ch, i) => `<button type="button" data-act="go" data-i="${i}" ${i === S.chapter ? 'aria-current="true"' : ''}><i>${num(i)}</i> ${esc(ch.title)}</button>`).join('')}
       </nav>
       <article class="gd-chap"><h2>${esc(c.title)}</h2>${c.intro ? `<p class="gd-intro">${esc(c.intro)}</p>` : ''}
         ${c.blocks.map(block).join('')}
         <footer class="gd-pager">
-          <button type="button" class="gd-pill" data-act="go" data-i="${S.chapter - 1}" ${S.chapter === 0 ? 'disabled' : ''}>← Anterior</button>
-          <button type="button" class="gd-pill" data-act="go" data-i="${S.chapter + 1}" ${S.chapter === last ? 'disabled' : ''}>Próximo →</button>
+          <button type="button" class="gd-pill" data-act="go" data-i="${S.chapter - 1}" ${S.chapter === 0 ? 'disabled' : ''}>← ${t('guides.prev')}</button>
+          <button type="button" class="gd-pill" data-act="go" data-i="${S.chapter + 1}" ${S.chapter === last ? 'disabled' : ''}>${t('guides.next')} →</button>
         </footer></article>
     </div>`;
 }
@@ -150,7 +152,7 @@ function paint() {
   const focus = root.contains(a) && a.dataset.act ? `[data-act="${a.dataset.act}"]${a.dataset.id ? `[data-id="${a.dataset.id}"]` : ''}${a.dataset.i ? `[data-i="${a.dataset.i}"]` : ''}` : null;
   const top = root.scrollTop;
   const g = guide();
-  root.innerHTML = g ? reader(g) : `<div class="ev-head"><div><span class="eyebrow">Biblioteca de guias</span><h2>Guias</h2></div></div>${library()}`;
+  root.innerHTML = g ? reader(g) : `<div class="ev-head"><div><span class="eyebrow">${t('guides.library')}</span><h2>${t('nav.guides')}</h2></div></div>${library()}`;
   root.scrollTop = top;
   if (focus) root.querySelector(focus)?.focus({ preventScroll: true });
 }

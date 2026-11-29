@@ -1,7 +1,9 @@
 // Economia logic without DOM (ported from Guia do Exilado: pages/economy/economy.component.ts and
 // electron/trade.cjs ninja(), MIT). Kept apart so tools/gde_economy_check.mjs can test it in node.
+import { term, locale } from '../i18n.js';
 
-/** poe.ninja categories with exchange prices. slug = part of the item address on poe.ninja. */
+/** poe.ninja categories with exchange prices. slug = part of the item address on poe.ninja. label: pt-BR name (the
+ * shown name comes from i18n/terms.js 'kind.<id>', Portuguese only in mode 'pt'). */
 export const KINDS = [
   { id: 'Currency', label: 'Moedas', slug: 'currency' },
   { id: 'Fragments', label: 'Fragmentos', slug: 'fragments' },
@@ -17,7 +19,7 @@ export const KINDS = [
   { id: 'Delirium', label: 'Delírio', slug: 'delirium' },
   { id: 'Breach', label: 'Brecha', slug: 'breach' },
 ];
-export const kindLabel = (id) => KINDS.find((k) => k.id === id)?.label ?? id;
+export const kindLabel = (id) => term('kind.' + id, id);
 
 const NINJA = 'https://poe.ninja/poe2';
 const CDN = 'https://web.poecdn.com';
@@ -107,7 +109,7 @@ export function quotes(currency, rates) {
 
 export function fmt(n) {
   const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
-  return r.toLocaleString('pt-BR');
+  return r.toLocaleString(locale());
 }
 export const pctText = (c) => (c === null ? '—' : `${c > 0 ? '+' : ''}${c.toFixed(0)}%`);
 
@@ -136,7 +138,7 @@ export function chartModel(r, today = new Date()) {
   const day = (i) => {
     const d = new Date(today);
     d.setDate(d.getDate() - (s.length - 1 - i));
-    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+    return d.toLocaleDateString(locale(), { day: '2-digit', month: 'short' }).replace('.', '');
   };
   const labels = [0, Math.floor((s.length - 1) / 2), s.length - 1].map((i) => ({ x: x(i), text: day(i) }));
   return { W, H, padL, padR, line, area, grid, last: pts[pts.length - 1], labels, up: (r.change ?? 0) >= 0 };

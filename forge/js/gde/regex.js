@@ -2,30 +2,34 @@
 // to the clipboard; the player pastes in the game (Ctrl+F, Ctrl+V). Nothing is sent to the game.
 // Three views: Criar (builder in 3 columns), Biblioteca (ready-made searches + details, Personalizar) and Meus RegEx
 // (saved searches; favourites form the quick-access order that the in-game F6 menu will use in phase 2).
-// Dropped from GdE: the F6 quick menu and its Ajustes tab (needs the overlay and global hotkeys), the game-language
-// switch (game names stay English) and the gem-list tab GdE no longer shows.
+// Dropped from GdE: the F6 quick menu and its Ajustes tab (needs the overlay and global hotkeys) and the gem-list tab
+// GdE no longer shows. GdE's game-language switch is the app language mode: item classes and mods show pt only in 'pt'.
 import { SEARCH_LIMIT, VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex } from './vendor-regex.js';
 import { REGEX_LIBRARY } from './regex-library.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
+import { t, getLang } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
+// item class / modifier name as the game shows it in this language mode
+const nm = (o) => (getLang() === 'pt' ? o.pt : o.en);
 
 /** GdE ConfigService SEED_STRINGS: added once, on first use. */
-const SEED_STRINGS = [
-  { id: 'seed-ms', name: 'Botas com velocidade de movimento', category: 'Vendedor', variants: ['"movement speed"'] },
-  { id: 'seed-res', name: 'Resistências elementais', category: 'Vendedor', variants: ['"to (fire|cold|lightning) res"', '"all elemental res"'] },
-  { id: 'seed-life', name: 'Vida máxima', category: 'Vendedor', variants: ['"to maximum life"'] },
-  { id: 'seed-lvl', name: '+ nível de gemas', category: 'Vendedor', variants: ['"level of all"'] },
+// names in the UI language at seeding time (they become the player's own editable data)
+const SEED_STRINGS = () => [
+  { id: 'seed-ms', name: t('regex.x.bootsWithMovementSpeed'), category: t('camp.vendor'), variants: ['"movement speed"'] },
+  { id: 'seed-res', name: t('regex.x.elementalResistances'), category: t('camp.vendor'), variants: ['"to (fire|cold|lightning) res"', '"all elemental res"'] },
+  { id: 'seed-life', name: t('regex.x.maximumLife'), category: t('camp.vendor'), variants: ['"to maximum life"'] },
+  { id: 'seed-lvl', name: t('regex.x.levelOfGems'), category: t('camp.vendor'), variants: ['"level of all"'] },
 ];
 
 const GROUP_ICON = { armour: 'shirt', offhand: 'shield', weapon1h: 'sword', weapon2h: 'swords', jewellery: 'gem' };
 const MOVE_OPTIONS = [0, 10, 15, 20, 25, 30];
 const PROPS = ['rarity', 'defence', 'props'];
 const MOD_ORDER = ['damage', 'defmods', 'res', 'speed', 'skills', 'attr', 'other', 'rarity', 'defence', 'props'];
-const LIB_SECTIONS = [['favs', 'Favoritos'], ['all', 'Todos'], ['essentials', 'Essenciais'], ['class', 'Armas']];
+const LIB_SECTIONS = [['favs', 'eco.favorites'], ['all', 'atlas.all'], ['essentials', 'regex.libf.essentials'], ['class', 'regex.libf.class']];
 
 // Module state survives tab switches (renderRegex runs on every visit).
 const S = {
@@ -47,7 +51,7 @@ function getSaved() {
   savedList = Array.isArray(raw) ? raw.filter((s) => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.variants) && s.variants.every((v) => typeof v === 'string'))
     .map((s) => (typeof s.category === 'string' ? s : { ...s, category: '' })) : [];
   if (!load('regex.seeded', false)) {
-    savedList = [...SEED_STRINGS.map((s) => ({ ...s })), ...savedList];
+    savedList = [...SEED_STRINGS(), ...savedList];
     save('regex.saved', savedList);
     save('regex.seeded', true);
   }
@@ -55,7 +59,7 @@ function getSaved() {
 }
 function setSaved(list) {
   savedList = list;
-  if (!save('regex.saved', list)) ctx?.toast('Não foi possível salvar (armazenamento do navegador indisponível).', false, true);
+  if (!save('regex.saved', list)) ctx?.toast(t('regex.x.couldNotSaveBrowser'), false, true);
   paint();
 }
 const isQuick = (s) => s.fav && s.variants.length;
@@ -106,7 +110,7 @@ function modsFiltered() {
 }
 
 function picked() {
-  const pick = (groups, has, kind) => groups.flatMap((g) => g.options.filter((o) => has(g.id, o.id)).map((o) => ({ kind, group: g.id, id: o.id, name: o.en })));
+  const pick = (groups, has, kind) => groups.flatMap((g) => g.options.filter((o) => has(g.id, o.id)).map((o) => ({ kind, group: g.id, id: o.id, name: nm(o) })));
   const all = pick(VENDOR_GROUPS, isOn, 'm');
   return {
     classes: pick(VENDOR_CLASSES, (_g, id) => S.classes.has(id), 'c'),
@@ -115,7 +119,7 @@ function picked() {
   };
 }
 
-const moveText = (n) => `Velocidade de movimento ≥ ${n}%`;
+const moveText = (n) => t('regex.explain.move', { n });
 /** Suggested name: gear and the first picked modifiers. */
 function suggestedName() {
   const pk = picked();
@@ -151,7 +155,7 @@ function saveVendor(fav) {
   const name = (S.saveName.trim() || suggestedName()).trim();
   if (!text || !name) return;
   confirmBtn(fav ? 'star' : 'save');
-  setSaved([{ id: uid(), name, category: 'Vendedor', variants: [text], fav }, ...getSaved()]);
+  setSaved([{ id: uid(), name, category: t('camp.vendor'), variants: [text], fav }, ...getSaved()]);
 }
 
 // ---------------------------------------------------------------- library (Biblioteca)
@@ -168,9 +172,9 @@ function libItems() {
   return list.filter((e) => !q || e.name.toLowerCase().includes(q) || e.desc.toLowerCase().includes(q) || e.text.toLowerCase().includes(q));
 }
 function libDetail(e) {
-  const classes = VENDOR_CLASSES.flatMap((g) => g.options).filter((o) => e.sel.classes?.includes(o.id)).map((o) => o.en);
-  const mods = VENDOR_GROUPS.flatMap((g) => g.options.filter((o) => e.sel.mods?.includes(g.id + ':' + o.id)).map((o) => o.en));
-  if (e.sel.moveSpeed) mods.unshift('Velocidade de movimento');
+  const classes = VENDOR_CLASSES.flatMap((g) => g.options).filter((o) => e.sel.classes?.includes(o.id)).map(nm);
+  const mods = VENDOR_GROUPS.flatMap((g) => g.options.filter((o) => e.sel.mods?.includes(g.id + ':' + o.id)).map(nm));
+  if (e.sel.moveSpeed) mods.unshift(t('regex.vendor.move'));
   return { classes, mods };
 }
 /** "Personalizar": opens the builder filled with the search's criteria. */
@@ -184,8 +188,8 @@ function customize(e) {
 /** Library star: saves as a favourite in Meus RegEx, or removes the favourite. */
 function libStar(e) {
   if (!e.fav) {
-    setSaved([{ id: uid(), name: e.name, category: 'Biblioteca', variants: [e.text], fav: true }, ...getSaved()]);
-    ctx?.toast('Salva em Meus RegEx (favorita).');
+    setSaved([{ id: uid(), name: e.name, category: t('regex.tab.library'), variants: [e.text], fav: true }, ...getSaved()]);
+    ctx?.toast(t('regex.lib.savedOk'));
     return;
   }
   setSaved(getSaved().map((s) => (s.variants.includes(e.text) ? { ...s, fav: false } : s)));
@@ -230,7 +234,7 @@ function dropOn(targetId) {
 /** Whole collection as text (to share alongside build guides). Same format as GdE, so collections move between apps. */
 async function exportCollection() {
   const items = getSaved().map(({ name, category, variants, fav }) => ({ name, category, variants, fav: !!fav }));
-  if (await writeClip(JSON.stringify({ app: 'guia-do-exilado', kind: 'regex-collection', items }))) ctx?.toast('Coleção copiada. Cole onde quiser compartilhar.');
+  if (await writeClip(JSON.stringify({ app: 'guia-do-exilado', kind: 'regex-collection', items }))) ctx?.toast(t('regex.saved.exported'));
 }
 function importCollection() {
   try {
@@ -249,9 +253,9 @@ function importCollection() {
     if (!items.length) throw new Error();
     S.importing = null;
     setSaved([...items, ...getSaved()]);
-    ctx?.toast(`${items.length} buscas importadas.`);
+    ctx?.toast(t('regex.saved.imported', { n: items.length }));
   } catch {
-    ctx?.toast('Texto inválido: cole uma coleção exportada pelo Guia ou pelo Umbra.', false, true);
+    ctx?.toast(t('regex.x.invalidTextPasteA'), false, true);
   }
 }
 function saveEditing() {
@@ -276,12 +280,12 @@ function iconFor(name) {
 }
 
 async function copy(text) {
-  if (text && (await writeClip(text))) ctx?.toast('Copiado! No jogo: Ctrl+F e Ctrl+V.');
+  if (text && (await writeClip(text))) ctx?.toast(t('regex.copied'));
 }
 
 // ---------------------------------------------------------------- views
 const count = (n, over) => `<span class="rx-count num${over ? ' over' : ''}">${n}/${SEARCH_LIMIT}</span>`;
-const rmBtn = (act, extra = '') => `<button type="button" class="rx-x" data-act="${act}" ${extra} aria-label="Remover">×</button>`;
+const rmBtn = (act, extra = '') => `<button type="button" class="rx-x" data-act="${act}" ${extra} aria-label="${t('mp.remove')}">×</button>`;
 
 function vendorView() {
   const r = result();
@@ -291,56 +295,56 @@ function vendorView() {
   const groups = modsFiltered();
   const sug = suggestedName();
   const equip = VENDOR_CLASSES.map((g) => `
-    <div class="rx-grp"><h4>${gi(GROUP_ICON[g.id], 15)} ${esc(g.en)}</h4><div class="rx-grid3">
-      ${g.options.map((c) => `<button type="button" class="rx-eq" aria-pressed="${S.classes.has(c.id)}" data-act="class" data-id="${c.id}" title="${esc(c.pattern)}">${esc(c.en)}</button>`).join('')}
+    <div class="rx-grp"><h4>${gi(GROUP_ICON[g.id], 15)} ${esc(nm(g))}</h4><div class="rx-grid3">
+      ${g.options.map((c) => `<button type="button" class="rx-eq" aria-pressed="${S.classes.has(c.id)}" data-act="class" data-id="${c.id}" title="${esc(c.pattern)}">${esc(nm(c))}</button>`).join('')}
     </div></div>`).join('');
   const mods = groups.map((g) => `
-    <div class="rx-grp"><h4>${esc(g.en)} <button type="button" class="rx-all" data-act="all" data-g="${g.id}">${allOn('m', g) ? 'Limpar' : 'Marcar todas'}</button></h4><div class="rx-grid2">
-      ${g.options.map((op) => `<button type="button" class="rx-ck${hot.has(g.id + ':' + op.id) ? ' hot' : ''}${op.id === 'magic' && g.id === 'rarity' ? ' r-magic' : ''}${op.id === 'rare' && g.id === 'rarity' ? ' r-rare' : ''}" role="checkbox" aria-checked="${isOn(g.id, op.id)}" data-act="opt" data-g="${g.id}" data-id="${op.id}" title="${esc(op.pattern)}"><span class="rx-box">${isOn(g.id, op.id) ? gi('check', 12, 3) : ''}</span>${esc(op.en)}</button>`).join('')}
+    <div class="rx-grp"><h4>${esc(nm(g))} <button type="button" class="rx-all" data-act="all" data-g="${g.id}">${allOn('m', g) ? t('regex.none') : t('regex.all')}</button></h4><div class="rx-grid2">
+      ${g.options.map((op) => `<button type="button" class="rx-ck${hot.has(g.id + ':' + op.id) ? ' hot' : ''}${op.id === 'magic' && g.id === 'rarity' ? ' r-magic' : ''}${op.id === 'rare' && g.id === 'rarity' ? ' r-rare' : ''}" role="checkbox" aria-checked="${isOn(g.id, op.id)}" data-act="opt" data-g="${g.id}" data-id="${op.id}" title="${esc(op.pattern)}"><span class="rx-box">${isOn(g.id, op.id) ? gi('check', 12, 3) : ''}</span>${esc(nm(op))}</button>`).join('')}
     </div></div>`).join('');
   const extras = !q ? `
-    <div class="rx-grp"><h4>Velocidade de movimento ${hot.has('move') ? '<span class="rx-hot">sugerido</span>' : ''}</h4><div class="chips">
-      ${MOVE_OPTIONS.map((m) => `<button type="button" class="rx-eq sm" aria-pressed="${S.moveSpeed === m}" data-act="move" data-n="${m}">${m ? m + '%+' : 'Qualquer'}</button>`).join('')}
+    <div class="rx-grp"><h4>${t('regex.vendor.move')} ${hot.has('move') ? `<span class="rx-hot">${t('regex.hot')}</span>` : ''}</h4><div class="chips">
+      ${MOVE_OPTIONS.map((m) => `<button type="button" class="rx-eq sm" aria-pressed="${S.moveSpeed === m}" data-act="move" data-n="${m}">${m ? m + '%+' : t('regex.any')}</button>`).join('')}
     </div></div>
     <div class="rx-levels">
-      <label>Nível do item mínimo <input type="number" min="0" max="99" data-in="minItemLevel" value="${S.minItemLevel || ''}" placeholder="—"></label>
-      <label>Nível exigido máximo <input type="number" min="0" max="99" data-in="maxReqLevel" value="${S.maxReqLevel || ''}" placeholder="—"></label>
-    </div>` : !groups.length ? '<p class="muted">Nenhum modificador com esse filtro.</p>' : '';
+      <label>${t('regex.vendor.minIlvl')} <input type="number" min="0" max="99" data-in="minItemLevel" value="${S.minItemLevel || ''}" placeholder="—"></label>
+      <label>${t('regex.vendor.maxReq')} <input type="number" min="0" max="99" data-in="maxReqLevel" value="${S.maxReqLevel || ''}" placeholder="—"></label>
+    </div>` : !groups.length ? `<p class="muted">${t('map.noMatch')}</p>` : '';
   const anyMod = pk.props.length || pk.mods.length || S.moveSpeed || S.minItemLevel || S.maxReqLevel;
   const li = (text, act, extra = '') => `<li><span>✓ ${esc(text)}</span>${rmBtn(act, extra)}</li>`;
   return `<div class="rx-vendor">
-    <section class="rx-col" data-scroll="equip"><h3>Equipamentos</h3>${equip}</section>
+    <section class="rx-col" data-scroll="equip"><h3>${t('regex.sec.equip')}</h3>${equip}</section>
     <section class="rx-col" data-scroll="mods">
-      <div class="rx-col-head"><h3>Modificadores</h3>
-        <div class="seg" role="radiogroup" aria-label="Combinar modificadores">
-          <button type="button" role="radio" aria-checked="${S.modMode === 'any'}" data-act="mode" data-v="any">Qualquer um</button>
-          <button type="button" role="radio" aria-checked="${S.modMode === 'all'}" data-act="mode" data-v="all">Todos</button>
+      <div class="rx-col-head"><h3>${t('regex.sec.mods')}</h3>
+        <div class="seg" role="radiogroup" aria-label="${t('regex.x.combineModifiers')}">
+          <button type="button" role="radio" aria-checked="${S.modMode === 'any'}" data-act="mode" data-v="any">${t('regex.vendor.any')}</button>
+          <button type="button" role="radio" aria-checked="${S.modMode === 'all'}" data-act="mode" data-v="all">${t('atlas.all')}</button>
         </div></div>
-      <input class="rx-search" type="search" data-in="modQuery" placeholder="Pesquisar modificador…" value="${esc(S.modQuery)}" aria-label="Pesquisar modificador">
+      <input class="rx-search" type="search" data-in="modQuery" placeholder="${t('regex.modSearch')}" value="${esc(S.modQuery)}" aria-label="${t('regex.x.searchModifier')}">
       ${mods}${extras}
     </section>
     <section class="rx-col rx-summary" data-scroll="sum">
-      <div class="rx-col-head"><h3>Resumo da busca</h3>${r.text ? '<button type="button" class="linkish" data-act="reset">Limpar</button>' : ''}</div>
-      <p class="label">Equipamentos</p>
-      ${pk.classes.length ? `<div class="rx-tags">${pk.classes.map((c) => `<span class="rx-tag">${esc(c.name)} ${rmBtn('class', `data-id="${c.id}"`)}</span>`).join('')}</div>` : '<p class="muted">Qualquer equipamento</p>'}
-      <p class="label">${S.modMode === 'all' ? 'Todos os modificadores' : 'Pelo menos um dos modificadores'}</p>
+      <div class="rx-col-head"><h3>${t('mp.q.result')}</h3>${r.text ? `<button type="button" class="linkish" data-act="reset">${t('regex.none')}</button>` : ''}</div>
+      <p class="label">${t('regex.sec.equip')}</p>
+      ${pk.classes.length ? `<div class="rx-tags">${pk.classes.map((c) => `<span class="rx-tag">${esc(c.name)} ${rmBtn('class', `data-id="${c.id}"`)}</span>`).join('')}</div>` : `<p class="muted">${t('regex.anyEquip')}</p>`}
+      <p class="label">${S.modMode === 'all' ? t('regex.x.allTheModifiers') : t('regex.x.atLeastOneOf')}</p>
       ${anyMod ? `<ul class="rx-list">
         ${S.moveSpeed ? li(moveText(S.moveSpeed), 'move', 'data-n="0"') : ''}
         ${[...pk.props, ...pk.mods].map((m) => li(m.name, 'opt', `data-g="${m.group}" data-id="${m.id}"`)).join('')}
-        ${S.minItemLevel ? li(`Nível do item ≥ ${S.minItemLevel}.`, 'clear-ilvl') : ''}
-        ${S.maxReqLevel ? li(`Exige nível ≤ ${S.maxReqLevel}.`, 'clear-req') : ''}
-      </ul>` : '<p class="muted">Nenhum modificador escolhido.</p>'}
+        ${S.minItemLevel ? li(t('regex.explain.ilvl', { n: S.minItemLevel }), 'clear-ilvl') : ''}
+        ${S.maxReqLevel ? li(t('regex.explain.req', { n: S.maxReqLevel }), 'clear-req') : ''}
+      </ul>` : `<p class="muted">${t('regex.s.noMods')}</p>`}
       <div class="rx-block">
-        <div class="rx-top"><p class="label">Regex gerada</p>${count(r.text.length, r.over)}</div>
-        <div class="rx-out${r.text ? '' : ' empty'}">${esc(r.text || 'A busca aparece aqui')}</div>
-        ${r.over ? '<p class="rx-warn">Passa de 250 caracteres</p>' : ''}
+        <div class="rx-top"><p class="label">${t('regex.x.generatedRegex')}</p>${count(r.text.length, r.over)}</div>
+        <div class="rx-out${r.text ? '' : ' empty'}">${esc(r.text || t('regex.rxPlaceholder'))}</div>
+        ${r.over ? `<p class="rx-warn">${t('regex.tooLong')}</p>` : ''}
       </div>
-      <button type="button" class="btn primary rx-wide${S.done === 'copy' ? ' ok' : ''}" data-act="copy-now" ${r.text ? '' : 'disabled'}>${gi(S.done === 'copy' ? 'check' : 'copy', 17)} ${S.done === 'copy' ? 'Copiado' : 'Copiar Regex'}</button>
-      <p class="label">Nome da busca</p>
-      <input class="rx-name" data-in="saveName" maxlength="80" placeholder="${esc(sug || 'Nome')}" value="${esc(S.saveName)}" aria-label="Nome da busca">
+      <button type="button" class="btn primary rx-wide${S.done === 'copy' ? ' ok' : ''}" data-act="copy-now" ${r.text ? '' : 'disabled'}>${gi(S.done === 'copy' ? 'check' : 'copy', 17)} ${S.done === 'copy' ? t('set.obs.copied') : t('regex.copyRegex')}</button>
+      <p class="label">${t('regex.x.searchName')}</p>
+      <input class="rx-name" data-in="saveName" maxlength="80" placeholder="${esc(sug || t('common.name'))}" value="${esc(S.saveName)}" aria-label="${t('regex.x.searchName')}">
       <div class="rx-save">
-        <button type="button" class="btn${S.done === 'save' ? ' ok' : ''}" data-act="save" ${r.text ? '' : 'disabled'}>${gi(S.done === 'save' ? 'check' : 'bookmark', 17)} ${S.done === 'save' ? 'Salvo' : 'Salvar Regex'}</button>
-        <button type="button" class="btn rx-star${S.done === 'star' ? ' ok' : ''}" data-act="save-fav" ${r.text ? '' : 'disabled'} title="Salvar também como favorito (acesso rápido)" aria-label="Salvar como favorito">${gi(S.done === 'star' ? 'check' : 'star', 18)}</button>
+        <button type="button" class="btn${S.done === 'save' ? ' ok' : ''}" data-act="save" ${r.text ? '' : 'disabled'}>${gi(S.done === 'save' ? 'check' : 'bookmark', 17)} ${S.done === 'save' ? t('regex.savedBtn') : t('regex.saveRegex')}</button>
+        <button type="button" class="btn rx-star${S.done === 'star' ? ' ok' : ''}" data-act="save-fav" ${r.text ? '' : 'disabled'} title="${t('regex.x.alsoSaveAsA')}" aria-label="${t('regex.x.saveAsFavourite')}">${gi(S.done === 'star' ? 'check' : 'star', 18)}</button>
       </div>
     </section>
   </div>`;
@@ -349,38 +353,38 @@ function vendorView() {
 function libraryView() {
   const items = libItems();
   const e = items.find((x) => x.id === S.libSel) ?? items[0] ?? null;
-  const star = (x, size) => `<button type="button" class="icon-btn sm rx-fav" aria-pressed="${x.fav}" data-act="lib-star" data-id="${x.id}" title="Salvar em Meus RegEx" aria-label="Favorito">${gi('star', size)}</button>`;
+  const star = (x, size) => `<button type="button" class="icon-btn sm rx-fav" aria-pressed="${x.fav}" data-act="lib-star" data-id="${x.id}" title="${t('regex.lib.save')}" aria-label="${t('regex.x.favourite')}">${gi('star', size)}</button>`;
   let detail = '';
   if (e) {
     const d = libDetail(e);
-    detail = `<div class="rx-d-head"><span class="rx-ic big">${gi(e.icon, 26, 1.5)}</span><div><h3>${esc(e.name)}</h3><small>${e.section === 'class' ? 'Armas' : 'Essenciais'}</small></div>${star(e, 22)}</div>
+    detail = `<div class="rx-d-head"><span class="rx-ic big">${gi(e.icon, 26, 1.5)}</span><div><h3>${esc(e.name)}</h3><small>${e.section === 'class' ? t('regex.libf.class') : t('regex.libf.essentials')}</small></div>${star(e, 22)}</div>
       <p class="muted">${esc(e.desc)}</p>
-      <p class="label">Equipamento</p><p class="rx-d-eq">${esc(d.classes.length ? d.classes.join(', ') : 'Qualquer equipamento')}</p>
-      ${d.mods.length ? `<p class="label">Modificadores</p><ul class="rx-list">${d.mods.map((m) => `<li><span>✓ ${esc(m)}</span></li>`).join('')}</ul>` : ''}
+      <p class="label">${t('regex.x.equipment')}</p><p class="rx-d-eq">${esc(d.classes.length ? d.classes.join(', ') : t('regex.anyEquip'))}</p>
+      ${d.mods.length ? `<p class="label">${t('regex.sec.mods')}</p><ul class="rx-list">${d.mods.map((m) => `<li><span>✓ ${esc(m)}</span></li>`).join('')}</ul>` : ''}
       <div class="rx-block"><div class="rx-top"><p class="label">Regex</p>${count(e.text.length, e.text.length > SEARCH_LIMIT)}</div><div class="rx-out">${esc(e.text)}</div></div>
       <div class="rx-d-btns">
-        <button type="button" class="btn primary" data-act="copy-lib" data-id="${e.id}">${gi('copy', 17)} Copiar</button>
-        <button type="button" class="btn" data-act="customize" data-id="${e.id}">${gi('edit', 16)} Personalizar</button>
+        <button type="button" class="btn primary" data-act="copy-lib" data-id="${e.id}">${gi('copy', 17)} ${t('regex.copy')}</button>
+        <button type="button" class="btn" data-act="customize" data-id="${e.id}">${gi('edit', 16)} ${t('regex.lib.customize')}</button>
       </div>
-      <p class="rx-d-fav${e.fav ? ' on' : ''}">${gi('star', 15)} ${e.fav ? 'Favorita: aparece no Acesso rápido de Meus RegEx' : 'Favorite para pôr no Acesso rápido'}</p>`;
+      <p class="rx-d-fav${e.fav ? ' on' : ''}">${gi('star', 15)} ${e.fav ? t('regex.x.favouriteShowsInMy') : t('regex.x.favouriteItToPut')}</p>`;
   }
   return `<div class="rx-lib">
     <div class="rx-lib-top">
-      <div class="seg" role="radiogroup" aria-label="Seção">${LIB_SECTIONS.map(([k, label]) => `<button type="button" role="radio" aria-checked="${S.libSection === k}" data-act="lib-sec" data-v="${k}">${k === 'favs' ? gi('star', 14) + ' ' : ''}${label}</button>`).join('')}</div>
-      <input class="rx-search" type="search" data-in="libFilter" placeholder="Pesquisar na biblioteca…" value="${esc(S.libFilter)}" aria-label="Pesquisar na biblioteca">
+      <div class="seg" role="radiogroup" aria-label="${t('regex.x.section')}">${LIB_SECTIONS.map(([k, key]) => `<button type="button" role="radio" aria-checked="${S.libSection === k}" data-act="lib-sec" data-v="${k}">${k === 'favs' ? gi('star', 14) + ' ' : ''}${t(key)}</button>`).join('')}</div>
+      <input class="rx-search" type="search" data-in="libFilter" placeholder="${t('regex.lib.filter')}" value="${esc(S.libFilter)}" aria-label="${t('regex.x.searchTheLibrary')}">
     </div>
     <div class="rx-lib-body">
       <div class="panel rx-lib-list">
-        <div class="rx-lib-cols label"><span>Nome da busca</span><span>Ações</span></div>
+        <div class="rx-lib-cols label"><span>${t('regex.x.searchName')}</span><span>${t('regex.x.actions')}</span></div>
         <div class="rx-lib-scroll" data-scroll="lib">
           ${items.map((x) => `<div class="rx-lib-row${e?.id === x.id ? ' sel' : ''}" data-act="lib-sel" data-id="${x.id}">
             <span class="rx-ic">${gi(x.icon, 20)}</span><b>${esc(x.name)}</b>${star(x, 18)}
-            <button type="button" class="icon-btn sm" data-act="copy-lib" data-id="${x.id}" title="Copiar" aria-label="Copiar">${gi('copy', 18)}</button>
-          </div>`).join('') || '<p class="muted">Nenhuma busca com esse filtro.</p>'}
+            <button type="button" class="icon-btn sm" data-act="copy-lib" data-id="${x.id}" title="${t('regex.copy')}" aria-label="${t('regex.copy')}">${gi('copy', 18)}</button>
+          </div>`).join('') || `<p class="muted">${t('regex.x.noSearchMatchesThis')}</p>`}
         </div>
-        <p class="rx-lib-count muted">${items.length} buscas disponíveis</p>
+        <p class="rx-lib-count muted">${t('regex.lib.count', { n: items.length })}</p>
       </div>
-      <aside class="panel rx-lib-detail">${detail || '<p class="muted">Nada para mostrar.</p>'}</aside>
+      <aside class="panel rx-lib-detail">${detail || `<p class="muted">${t('regex.x.nothingToShow')}</p>`}</aside>
     </div>
   </div>`;
 }
@@ -391,62 +395,62 @@ function savedView() {
   const cats = categories();
   const ed = S.editing;
   const codes = (s) => (S.savedOpen.has(s.id) ? s.variants.map((v) => `<code>${esc(v)}</code>`).join('') : '');
-  const rxBtn = (s) => `<button type="button" class="icon-btn sm rx-code" aria-pressed="${S.savedOpen.has(s.id)}" data-act="show-rx" data-id="${s.id}" title="Mostrar/ocultar a regex" aria-label="Mostrar a regex">&lt;/&gt;</button>`;
+  const rxBtn = (s) => `<button type="button" class="icon-btn sm rx-code" aria-pressed="${S.savedOpen.has(s.id)}" data-act="show-rx" data-id="${s.id}" title="${t('regex.showRx')}" aria-label="${t('regex.x.showTheRegex')}">&lt;/&gt;</button>`;
   const actions = (s, del) => `${rxBtn(s)}
-    <button type="button" class="icon-btn sm rx-fav" aria-pressed="${!!s.fav}" data-act="fav" data-id="${s.id}" title="Favorita (acesso rápido)" aria-label="Favorita">${gi('star', 19)}</button>
-    <button type="button" class="icon-btn sm" data-act="copy-saved" data-id="${s.id}" title="Copiar" aria-label="Copiar">${gi('copy', 18)}</button>
-    <button type="button" class="icon-btn sm" data-act="edit" data-id="${s.id}" title="Editar" aria-label="Editar">${gi('edit', 17)}</button>
-    ${del ? `<button type="button" class="icon-btn sm rx-del" data-act="del" data-id="${s.id}" title="Excluir" aria-label="Excluir">${gi('trash', 17)}</button>` : ''}`;
+    <button type="button" class="icon-btn sm rx-fav" aria-pressed="${!!s.fav}" data-act="fav" data-id="${s.id}" title="${t('regex.x.favouriteQuickAccess')}" aria-label="${t('regex.x.favourite2')}">${gi('star', 19)}</button>
+    <button type="button" class="icon-btn sm" data-act="copy-saved" data-id="${s.id}" title="${t('regex.copy')}" aria-label="${t('regex.copy')}">${gi('copy', 18)}</button>
+    <button type="button" class="icon-btn sm" data-act="edit" data-id="${s.id}" title="${t('tools.edit')}" aria-label="${t('tools.edit')}">${gi('edit', 17)}</button>
+    ${del ? `<button type="button" class="icon-btn sm rx-del" data-act="del" data-id="${s.id}" title="${t('regex.delete')}" aria-label="${t('regex.delete')}">${gi('trash', 17)}</button>` : ''}`;
   const lines = S.editVariants.split(/\r?\n/);
   return `<div class="rx-saved">
     <div class="rx-toolbar">
       <div class="rx-s-search">${gi('search', 18)}
-        <input type="search" data-in="savedFilter" placeholder="Buscar ou filtrar por nome, conteúdo, tipo…" value="${esc(S.savedFilter)}" aria-label="Filtrar buscas salvas">
+        <input type="search" data-in="savedFilter" placeholder="${t('regex.saved.filterLong')}" value="${esc(S.savedFilter)}" aria-label="${t('regex.x.filterSavedSearches')}">
         <span class="sep"></span>
         <div class="rx-filt">
-          <button type="button" class="btn ghost sm${S.catFilter ? ' on' : ''}" data-act="filters" aria-expanded="${S.filtersOpen}">${gi('sliders', 16)} ${esc(S.catFilter || 'Filtros')} ${gi('chevronDown', 14)}</button>
+          <button type="button" class="btn ghost sm${S.catFilter ? ' on' : ''}" data-act="filters" aria-expanded="${S.filtersOpen}">${gi('sliders', 16)} ${esc(S.catFilter || t('regex.filters'))} ${gi('chevronDown', 14)}</button>
           ${S.filtersOpen ? `<div class="rx-filt-menu" role="menu">
-            <button type="button" role="menuitemradio" aria-checked="${!S.catFilter}" data-act="cat" data-v="">Todas as categorias</button>
+            <button type="button" role="menuitemradio" aria-checked="${!S.catFilter}" data-act="cat" data-v="">${t('regex.allCats')}</button>
             ${cats.map((c) => `<button type="button" role="menuitemradio" aria-checked="${S.catFilter === c}" data-act="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}
           </div>` : ''}
         </div>
       </div>
-      <button type="button" class="btn" data-act="export">${gi('download', 17).replace('class="ico"', 'class="ico rx-up"')} Exportar</button>
-      <button type="button" class="btn" data-act="import-open">${gi('download', 17)} Importar</button>
-      <button type="button" class="btn primary" data-act="new">${gi('plus', 17)} Nova string</button>
+      <button type="button" class="btn" data-act="export">${gi('download', 17).replace('class="ico"', 'class="ico rx-up"')} ${t('map.profile.export')}</button>
+      <button type="button" class="btn" data-act="import-open">${gi('download', 17)} ${t('map.profile.import')}</button>
+      <button type="button" class="btn primary" data-act="new">${gi('plus', 17)} ${t('regex.saved.new')}</button>
     </div>
     ${S.importing !== null ? `<div class="panel rx-editor">
-      <label>Cole aqui a coleção exportada<textarea rows="3" data-in="importing">${esc(S.importing)}</textarea></label>
-      <div class="rx-ed-actions"><button type="button" class="btn sm" data-act="import-cancel">Cancelar</button><button type="button" class="btn sm primary" data-act="import">Importar</button></div>
+      <label>${t('regex.saved.importPh')}<textarea rows="3" data-in="importing">${esc(S.importing)}</textarea></label>
+      <div class="rx-ed-actions"><button type="button" class="btn sm" data-act="import-cancel">${t('common.cancel')}</button><button type="button" class="btn sm primary" data-act="import">${t('map.profile.import')}</button></div>
     </div>` : ''}
     ${ed ? `<div class="panel rx-editor">
-      <div class="rx-row2"><label>Nome<input data-in="edit.name" value="${esc(ed.name)}"></label><label>Categoria<input data-in="edit.category" value="${esc(ed.category)}"></label></div>
-      <label>Variações (uma por linha)<textarea rows="4" data-in="editVariants">${esc(S.editVariants)}</textarea></label>
+      <div class="rx-row2"><label>${t('common.name')}<input data-in="edit.name" value="${esc(ed.name)}"></label><label>${t('regex.saved.category')}<input data-in="edit.category" value="${esc(ed.category)}"></label></div>
+      <label>${t('regex.saved.variants')}<textarea rows="4" data-in="editVariants">${esc(S.editVariants)}</textarea></label>
       <div class="rx-var-counts">${lines.map((v, i) => (v.trim() ? `<span class="rx-count num${v.trim().length > SEARCH_LIMIT ? ' over' : ''}">${i + 1}: ${v.trim().length}/${SEARCH_LIMIT}</span>` : '')).join('')}</div>
-      <div class="rx-ed-actions"><button type="button" class="btn sm" data-act="edit-cancel">Cancelar</button><button type="button" class="btn sm primary" data-act="edit-save" ${ed.name.trim() ? '' : 'disabled'}>Salvar</button></div>
+      <div class="rx-ed-actions"><button type="button" class="btn sm" data-act="edit-cancel">${t('common.cancel')}</button><button type="button" class="btn sm primary" data-act="edit-save" ${ed.name.trim() ? '' : 'disabled'}>${t('common.save')}</button></div>
     </div>` : ''}
-    <div class="rx-sec">${gi('star', 22)}<h3>Acesso rápido</h3><span class="muted">${quick.length} itens</span><i></i></div>
-    <p class="rx-sec-sub muted">Suas favoritas, na ordem do menu rápido do jogo (que chega numa próxima versão) · arraste para reordenar</p>
+    <div class="rx-sec">${gi('star', 22)}<h3>${t('regex.quick.title')}</h3><span class="muted">${t('regex.items', { n: quick.length })}</span><i></i></div>
+    <p class="rx-sec-sub muted">${t('regex.x.yourFavouritesInThe')}</p>
     <div class="rx-rows">
       ${quick.map((s, i) => `<div class="rx-row${S.dragId === s.id ? ' drag' : ''}" draggable="true" data-drag="${s.id}">
-        <span class="rx-grab" title="Arraste para reordenar"><svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></svg></span>
+        <span class="rx-grab" title="${t('regex.x.dragToReorder')}"><svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></svg></span>
         <span class="rx-no num${s.no > 9 ? ' off' : ''}">${s.no <= 9 ? s.no : '·'}</span>
         <span class="rx-ic">${gi(iconFor(s.name), 20)}</span>
-        <div class="rx-txt"><b>${esc(s.name)}</b>${s.variants.length > 1 ? `<small>${s.variants.length} buscas (submenu)</small>` : ''}${codes(s)}</div>
+        <div class="rx-txt"><b>${esc(s.name)}</b>${s.variants.length > 1 ? `<small>${t('regex.quick.variants', { n: s.variants.length })}</small>` : ''}${codes(s)}</div>
         <span class="rx-mv">
-          <button type="button" data-act="up" data-id="${s.id}" ${i === 0 ? 'disabled' : ''} title="Subir" aria-label="Subir">▲</button>
-          <button type="button" data-act="down" data-id="${s.id}" ${i === quick.length - 1 ? 'disabled' : ''} title="Descer" aria-label="Descer">▼</button>
+          <button type="button" data-act="up" data-id="${s.id}" ${i === 0 ? 'disabled' : ''} title="${t('regex.quick.up')}" aria-label="${t('regex.quick.up')}">▲</button>
+          <button type="button" data-act="down" data-id="${s.id}" ${i === quick.length - 1 ? 'disabled' : ''} title="${t('regex.quick.down')}" aria-label="${t('regex.quick.down')}">▼</button>
         </span>
         ${actions(s, false)}
-      </div>`).join('') || '<p class="muted">Marque a estrela de uma busca para ela aparecer no acesso rápido.</p>'}
+      </div>`).join('') || `<p class="muted">${t('regex.x.starASearchTo')}</p>`}
     </div>
-    <div class="rx-sec">${gi('layers', 22)}<h3>Demais buscas</h3><span class="muted">${others.length} itens</span><i></i></div>
+    <div class="rx-sec">${gi('layers', 22)}<h3>${t('regex.others.title')}</h3><span class="muted">${t('regex.items', { n: others.length })}</span><i></i></div>
     <div class="rx-rows">
       ${others.map((s) => `<div class="rx-row">
         <span class="rx-ic">${gi('bookmark', 20)}</span>
         <div class="rx-txt"><b>${esc(s.name)}</b>${s.category ? `<span class="rx-cat">${esc(s.category)}</span>` : ''}${codes(s)}</div>
         ${actions(s, true)}
-      </div>`).join('') || '<p class="muted">Nenhuma string salva ainda.</p>'}
+      </div>`).join('') || `<p class="muted">${t('regex.saved.empty')}</p>`}
     </div>
   </div>`;
 }
@@ -459,8 +463,8 @@ function paint() {
   const scroll = Object.fromEntries([...root.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]));
   const top = root.scrollTop;
   const tab = (k, ic, label) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-v="${k}">${gi(ic, 17)} ${label}</button>`;
-  root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">Buscas para o vendedor e o baú · Ctrl+F e Ctrl+V no jogo</span><h2>Regex</h2></div>
-      <nav class="rx-tabs" role="tablist" aria-label="Regex">${tab('vendor', 'sliders', 'Criar Regex')}${tab('library', 'library', 'Biblioteca')}${tab('saved', 'bookmark', 'Meus RegEx')}</nav></div>
+  root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('regex.x.vendorAndStashSearches')}</span><h2>Regex</h2></div>
+      <nav class="rx-tabs" role="tablist" aria-label="Regex">${tab('vendor', 'sliders', t('regex.tab.create'))}${tab('library', 'library', t('regex.tab.library'))}${tab('saved', 'bookmark', t('regex.tab.saved'))}</nav></div>
     ${S.tab === 'vendor' ? vendorView() : S.tab === 'library' ? libraryView() : savedView()}`;
   root.scrollTop = top;
   for (const x of root.querySelectorAll('[data-scroll]')) x.scrollTop = scroll[x.dataset.scroll] ?? 0;

@@ -1,6 +1,7 @@
 // Pure logic of the Ferramentas tab (ported from Guia do Exilado: src/app/core/tools.service.ts and
 // pages/tools/{alarms,notes,trades}.component.ts, MIT). No DOM, no timers: every function takes `now` (epoch ms)
 // and returns new values, so tools/gde_tools_check.mjs can test it in node.
+import { t } from '../i18n.js';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -27,25 +28,32 @@ export function short(secs) {
 export const PRESET_ICONS = ['coffee', 'bag', 'swords', 'moon', 'flame', 'timer', 'gem', 'heart', 'star', 'map'];
 export const NOTE_ICONS = ['target', 'shield', 'map', 'hammer', 'edit', 'gem', 'skull', 'swords', 'flame', 'star', 'book', 'bag'];
 
-const DEFAULT_PRESETS = [
-  { id: 'p1', label: 'Pausa rápida', secs: 300, icon: 'coffee' },
-  { id: 'p2', label: 'Verificar trade', secs: 900, icon: 'bag' },
-  { id: 'p3', label: 'Sessão de farm', secs: 3600, icon: 'swords' },
-  { id: 'p4', label: 'Hora de descansar', secs: 7200, icon: 'moon' },
+// labels in the UI language at first run (they become the player's own editable data)
+const DEFAULT_PRESETS = () => [
+  { id: 'p1', label: t('tools.x.quickBreak'), secs: 300, icon: 'coffee' },
+  { id: 'p2', label: t('tools.x.checkTrade'), secs: 900, icon: 'bag' },
+  { id: 'p3', label: t('tools.x.farmingSession'), secs: 3600, icon: 'swords' },
+  { id: 'p4', label: t('tools.x.timeToRest'), secs: 7200, icon: 'moon' },
 ];
 
-/** Note templates made for PoE. */
+/** Note templates made for PoE. Text is read in the UI language when a note is created from it. */
+const tpl = (id, icon, title, text, tasks) => ({
+  id, icon,
+  get title() { return title ? t(title) : ''; },
+  get text() { return text ? t(text) : ''; },
+  get tasks() { return tasks.map((k) => t(k)); },
+});
 export const NOTE_TEMPLATES = [
-  { id: 'league', icon: 'target', title: 'Objetivos da liga', text: '', tasks: ['Completar a campanha', 'Comprar uma arma melhor', 'Completar os mapas Tier 15', 'Juntar 50 Divine Orbs'] },
-  { id: 'build', icon: 'shield', title: 'Upgrades da build', text: '', tasks: ['Resistências no máximo', 'Mais vida', 'Melhorar a arma'] },
-  { id: 'farm', icon: 'map', title: 'Estratégia de farm', text: 'Mapa, mecânica e o que vale guardar.', tasks: [] },
-  { id: 'craft', icon: 'hammer', title: 'Etapas de crafting', text: '', tasks: ['Comprar a base', 'Primeiro passo', 'Segundo passo'] },
-  { id: 'blank', icon: 'edit', title: '', text: '', tasks: [] },
+  tpl('league', 'target', 'tools.x.leagueGoals', '', ['tools.x.finishTheCampaign', 'tools.x.buyABetterWeapon', 'tools.x.clearTier15Maps', 'tools.x.saveUp50Divine']),
+  tpl('build', 'shield', 'tools.x.buildUpgrades', '', ['tools.x.cappedResistances', 'tools.x.moreLife', 'tools.x.upgradeTheWeapon']),
+  tpl('farm', 'map', 'tools.x.farmingStrategy', 'tools.x.mapMechanicAndWhat', []),
+  tpl('craft', 'hammer', 'tools.x.craftingSteps', '', ['tools.x.buyTheBase', 'tools.x.firstStep', 'tools.x.secondStep']),
+  tpl('blank', 'edit', '', '', []),
 ];
 
 /** GdE defaults. `overlay` (alarm window over the game) and notes' `pinned` are kept for phase 2; nothing reads them yet. */
 export function defaults() {
-  return { alarms: [], notes: [], sound: true, volume: 0.6, overlay: true, presets: DEFAULT_PRESETS.map((p) => ({ ...p })), sw: { acc: 0, since: null } };
+  return { alarms: [], notes: [], sound: true, volume: 0.6, overlay: true, presets: DEFAULT_PRESETS(), sw: { acc: 0, since: null } };
 }
 
 /** Saved data merged over the defaults; anything malformed falls back. */

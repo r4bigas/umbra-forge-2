@@ -8,11 +8,14 @@ import { json } from './net.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
+import { t, gameName, locale } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // engine errors arrive as "runtime error: api.lua:123: message + stack traceback": keep only the message
 const msg = (e) => String(e?.message || e).split(/\n\s*stack traceback/)[0].replace(/^(runtime error: )?([\w./-]+\.lua:\d+: )*/, '');
 const TTL = 5 * 60 * 1000;
+// poe.ninja names are the English client's: pt names only in mode 'pt' (names-pt.json)
+const gn = (s) => gameName(s);
 const cache = new Map(); // url -> { at, j }
 
 // Module state survives tab switches (renderEconomy runs on every visit).
@@ -91,7 +94,7 @@ async function loadAll() {
 const isFav = (r) => S.favs.some((f) => f.k === r.kind && f.id === r.id);
 function toggleFav(kind, id) {
   S.favs = S.favs.some((f) => f.k === kind && f.id === id) ? S.favs.filter((f) => !(f.k === kind && f.id === id)) : [...S.favs, { k: kind, id }];
-  if (!save('econ.fav.v1', S.favs)) ctx.toast('Não foi possível salvar (armazenamento do navegador indisponível).', false, true);
+  if (!save('econ.fav.v1', S.favs)) ctx.toast(t('eco.x.couldNotSaveBrowser'), false, true);
   paint();
 }
 const detail = () => (S.selected ? (S.data[S.selected.kind] ?? []).find((r) => r.id === S.selected.id) ?? null : null);
@@ -99,13 +102,13 @@ const leagueUrl = () => S.leagues.find((l) => l.id === S.league)?.url ?? '';
 
 // ---------------------------------------------------------------- pieces
 const img = (src, cls = '') => (src ? `<img class="${cls}" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<i class="ec-ph ${cls}"></i>`);
-const star = (r, cls = '') => `<button type="button" class="ec-star ${cls}" aria-pressed="${isFav(r)}" data-act="fav" data-k="${r.kind}" data-id="${esc(r.id)}" title="Favoritar" aria-label="Favoritar ${esc(r.name)}">${isFav(r) ? '★' : '☆'}</button>`;
+const star = (r, cls = '') => `<button type="button" class="ec-star ${cls}" aria-pressed="${isFav(r)}" data-act="fav" data-k="${r.kind}" data-id="${esc(r.id)}" title="${t('eco.favorite')}" aria-label="${esc(t('eco.x.favourite', { name: gn(r.name) }))}">${isFav(r) ? '★' : '☆'}</button>`;
 const tone = (c) => (c > 0 ? 'up' : c < 0 ? 'down' : '');
 
 function controls() {
   return `<div class="ec-ctl">
-    ${S.leagues.length ? `<select data-league aria-label="Liga" title="Liga">${S.leagues.map((l) => `<option value="${esc(l.id)}" ${l.id === S.league ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select>` : ''}
-    <button type="button" class="btn sm ghost ec-refresh${S.busy ? ' spin' : ''}" data-act="refresh" ${S.busy ? 'disabled' : ''} title="Atualizar" aria-label="Atualizar">${gi('reset', 18)}</button></div>`;
+    ${S.leagues.length ? `<select data-league aria-label="${t('eco.league')}" title="${t('eco.league')}">${S.leagues.map((l) => `<option value="${esc(l.id)}" ${l.id === S.league ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select>` : ''}
+    <button type="button" class="btn sm ghost ec-refresh${S.busy ? ' spin' : ''}" data-act="refresh" ${S.busy ? 'disabled' : ''} title="${t('prices.refresh')}" aria-label="${t('prices.refresh')}">${gi('reset', 18)}</button></div>`;
 }
 
 function table() {
@@ -115,16 +118,16 @@ function table() {
   const head = (k, label, num = true) => `<button type="button" class="${num ? 'num' : ''}" data-act="sort" data-k="${k}" aria-sort="${S.sort.key === k ? (S.sort.desc ? 'descending' : 'ascending') : 'none'}">${label}${arrow(k)}</button>`;
   const sel = S.selected;
   const body = rows.map((r) => `<div class="ec-r ec-row${sel?.kind === r.kind && sel?.id === r.id ? ' on' : ''}" data-act="pick" data-k="${r.kind}" data-id="${esc(r.id)}" tabindex="0">
-      <span class="ec-n">${star(r)}${img(r.icon)}<span class="ec-nm">${esc(r.name)}${searching ? ` <small>${esc(E.kindLabel(r.kind))}</small>` : ''}</span></span>
+      <span class="ec-n">${star(r)}${img(r.icon)}<span class="ec-nm">${esc(gn(r.name))}${searching ? ` <small>${esc(E.kindLabel(r.kind))}</small>` : ''}</span></span>
       <span class="num gold">${E.fmt(r.div)}</span>
       <span class="num">${r.ex === null ? '—' : E.fmt(r.ex)}</span>
       <span class="num">${E.sparkPath(r.series) ? `<svg width="70" height="22" viewBox="0 0 70 22" aria-hidden="true"><path d="${E.sparkPath(r.series)}" class="${(r.change ?? 0) >= 0 ? 'up' : 'down'}" fill="none" stroke-width="1.6" stroke-linejoin="round"/></svg>` : ''}</span>
       <span class="num ${tone(r.change)}">${E.pctText(r.change)}</span></div>`).join('');
-  const empty = S.busy ? 'Carregando do poe.ninja…' : S.view === 'fav' && !searching ? 'Nenhum favorito ainda. Clique na estrela de um item para guardar aqui.' : 'Nenhum item encontrado.';
+  const empty = S.busy ? t('eco.x.loadingFromPoeNinja') : S.view === 'fav' && !searching ? t('eco.noFav') : t('eco.none');
   return `<section class="ec-content">
-    <h3>${searching ? 'Resultados da busca' : S.view === 'fav' ? 'Favoritos' : esc(E.kindLabel(S.view))}</h3>
+    <h3>${searching ? t('eco.results') : S.view === 'fav' ? t('eco.favorites') : esc(E.kindLabel(S.view))}</h3>
     <div class="ec-table" data-scroll="table">
-      <div class="ec-r ec-head">${head('name', 'Item', false)}${head('div', 'Divine')}${head('ex', 'Exalted')}<span class="num">Gráfico</span>${head('change', '7 dias')}</div>
+      <div class="ec-r ec-head">${head('name', t('prices.name'), false)}${head('div', 'Divine')}${head('ex', 'Exalted')}<span class="num">${t('eco.chart')}</span>${head('change', t('prices.week'))}</div>
       ${body || `<p class="muted ec-pad">${empty}</p>`}
     </div></section>`;
 }
@@ -132,33 +135,33 @@ function table() {
 function detailPanel(d) {
   const c = E.chartModel(d);
   const href = leagueUrl() && d.detailsId ? E.itemUrl(leagueUrl(), d.kind, d.detailsId) : '';
-  const chart = c ? `<div class="ec-var"><span>Variação nos últimos 7 dias</span><b class="${c.up ? 'up' : 'down'}">${E.pctText(d.change ?? 0)}</b></div>
+  const chart = c ? `<div class="ec-var"><span>${t('eco.variation')}</span><b class="${c.up ? 'up' : 'down'}">${E.pctText(d.change ?? 0)}</b></div>
       <svg class="ec-chart ${c.up ? 'up' : 'down'}" viewBox="0 0 ${c.W} ${c.H + 22}" aria-hidden="true">
         ${c.grid.map((g) => `<line x1="${c.padL}" x2="${c.W - c.padR}" y1="${g.y}" y2="${g.y}" class="grid"/><text x="${c.W - 48}" y="${g.y + 4}">${g.label}</text>`).join('')}
         <path d="${c.area}" class="area"/><path d="${c.line}" class="line" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
         <circle cx="${c.last[0]}" cy="${c.last[1]}" r="4.5" class="dot"/>
         ${c.labels.map((l) => `<text x="${l.x}" y="${c.H + 14}" text-anchor="middle">${l.text}</text>`).join('')}
-      </svg>` : '<p class="muted">Sem histórico de 7 dias para este item.</p>';
-  return `<aside class="ec-detail" aria-label="Detalhes">
-    <div class="ec-dhead">${img(d.icon, 'big')}<div class="ec-dtitle"><h3>${esc(d.name)}</h3><span>${esc(E.kindLabel(d.kind))} · ${esc(S.league)}</span></div>
-      ${star(d, 'big')}<button type="button" class="ec-x" data-act="close" title="Fechar" aria-label="Fechar">×</button></div>
+      </svg>` : `<p class="muted">${t('eco.noChart')}</p>`;
+  return `<aside class="ec-detail" aria-label="${t('eco.x.details')}">
+    <div class="ec-dhead">${img(d.icon, 'big')}<div class="ec-dtitle"><h3>${esc(gn(d.name))}</h3><span>${esc(E.kindLabel(d.kind))} · ${esc(S.league)}</span></div>
+      ${star(d, 'big')}<button type="button" class="ec-x" data-act="close" title="${t('common.close')}" aria-label="${t('common.close')}">×</button></div>
     <div class="ec-vals"><div><b>${E.fmt(d.div)}</b><span>Divine Orbs</span></div><div><b>${d.ex === null ? '—' : E.fmt(d.ex)}</b><span>Exalted Orbs</span></div></div>
     ${chart}
-    ${href ? `<div class="ec-links"><a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Consultar no poe.ninja ↗</a>
-      <button type="button" class="btn sm ghost" data-act="copy-link" data-href="${esc(href)}" title="Copiar link">${gi('copy', 16)} Copiar link</button></div>` : ''}
+    ${href ? `<div class="ec-links"><a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t('eco.x.checkOnPoeNinja')}</a>
+      <button type="button" class="btn sm ghost" data-act="copy-link" data-href="${esc(href)}" title="${t('settings.obsCopy')}">${gi('copy', 16)} ${t('settings.obsCopy')}</button></div>` : ''}
   </aside>`;
 }
 
 function pricesView() {
   const q = E.quotes(S.data.Currency ?? [], S.rates);
   const d = detail();
-  return `${q.length ? `<div class="ec-quotes">${q.map((x) => `<div class="ec-quote">${img(x.icon)}<div><span>${esc(x.name)}</span><b>${x.text}</b></div></div>`).join('')}</div>` : ''}
-    <div class="ec-srch"><input type="search" class="rx-search" data-in="filter" placeholder="Pesquisar item…" aria-label="Pesquisar item em todas as categorias" value="${esc(S.filter)}">
-      <button type="button" class="btn ec-favbtn" aria-pressed="${S.view === 'fav'}" data-act="view" data-v="${S.view === 'fav' ? 'Currency' : 'fav'}"><span class="ec-gold">${S.view === 'fav' ? '★' : '☆'}</span> Favoritos</button></div>
+  return `${q.length ? `<div class="ec-quotes">${q.map((x) => `<div class="ec-quote">${img(x.icon)}<div><span>${esc(gn(x.name))}</span><b>${x.text}</b></div></div>`).join('')}</div>` : ''}
+    <div class="ec-srch"><input type="search" class="rx-search" data-in="filter" placeholder="${t('eco.x.searchItem')}" aria-label="${t('eco.x.searchItemInAll')}" value="${esc(S.filter)}">
+      <button type="button" class="btn ec-favbtn" aria-pressed="${S.view === 'fav'}" data-act="view" data-v="${S.view === 'fav' ? 'Currency' : 'fav'}"><span class="ec-gold">${S.view === 'fav' ? '★' : '☆'}</span> ${t('eco.favorites')}</button></div>
     <div class="ec-main${d ? ' with-detail' : ''}">
-      <nav class="ec-cats" aria-label="Categorias"><span class="ec-cap">Categorias</span>
-        <button type="button" aria-pressed="${S.view === 'fav'}" data-act="view" data-v="fav"><span class="ec-gold">★</span> Favoritos <small>${S.favs.length}</small></button>
-        ${E.KINDS.map((k) => `<button type="button" aria-pressed="${S.view === k.id}" data-act="view" data-v="${k.id}">${k.label}</button>`).join('')}
+      <nav class="ec-cats" aria-label="${t('eco.categories')}"><span class="ec-cap">${t('eco.categories')}</span>
+        <button type="button" aria-pressed="${S.view === 'fav'}" data-act="view" data-v="fav"><span class="ec-gold">★</span> ${t('eco.favorites')} <small>${S.favs.length}</small></button>
+        ${E.KINDS.map((k) => `<button type="button" aria-pressed="${S.view === k.id}" data-act="view" data-v="${k.id}">${esc(E.kindLabel(k.id))}</button>`).join('')}
       </nav>
       ${table()}
       ${d ? detailPanel(d) : ''}
@@ -167,16 +170,16 @@ function pricesView() {
 
 function converterView() {
   const cur = S.data.Currency ?? [];
-  if (!cur.length) return `<p class="muted">${S.busy ? 'Carregando do poe.ninja…' : 'Sem cotações carregadas.'}</p>`;
+  if (!cur.length) return `<p class="muted">${S.busy ? t('eco.x.loadingFromPoeNinja') : t('eco.x.noQuotesLoaded')}</p>`;
   const c = S.conv;
   const icon = (id) => cur.find((r) => r.id === id)?.icon ?? '';
-  const opts = (v) => cur.map((r) => `<option value="${esc(r.id)}" ${r.id === v ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  const opts = (v) => cur.map((r) => `<option value="${esc(r.id)}" ${r.id === v ? 'selected' : ''}>${esc(gn(r.name))}</option>`).join('');
   const res = E.convert(cur, c.from, c.to, c.amount);
-  return `<section class="ec-conv"><h3>Conversor de moedas</h3><div class="ec-conv-row">
-    <div class="ec-side">${img(icon(c.from))}<select data-conv="from" aria-label="De">${opts(c.from)}</select>
-      <input type="number" min="0" step="any" data-in="amount" aria-label="Quantidade" value="${c.amount}"></div>
-    <button type="button" class="btn ec-swap" data-act="swap" title="Inverter" aria-label="Inverter">${gi('swap', 20)}</button>
-    <div class="ec-side">${img(icon(c.to))}<select data-conv="to" aria-label="Para">${opts(c.to)}</select>
+  return `<section class="ec-conv"><h3>${t('eco.x.currencyConverter')}</h3><div class="ec-conv-row">
+    <div class="ec-side">${img(icon(c.from))}<select data-conv="from" aria-label="${t('eco.x.from')}">${opts(c.from)}</select>
+      <input type="number" min="0" step="any" data-in="amount" aria-label="${t('eco.x.amount')}" value="${c.amount}"></div>
+    <button type="button" class="btn ec-swap" data-act="swap" title="${t('eco.swap')}" aria-label="${t('eco.swap')}">${gi('swap', 20)}</button>
+    <div class="ec-side">${img(icon(c.to))}<select data-conv="to" aria-label="${t('eco.x.to')}">${opts(c.to)}</select>
       <output aria-live="polite">${res === null ? '—' : E.fmt(res)}</output></div>
   </div></section>`;
 }
@@ -188,19 +191,19 @@ function paint() {
   const focus = root.contains(a) && a.dataset.in ? { k: a.dataset.in, s: a.selectionStart, e: a.selectionEnd } : null;
   const scroll = Object.fromEntries([...root.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]));
   const top = root.scrollTop;
-  const head = `<div class="ev-head"><div><span class="eyebrow">Preços da liga (poe.ninja)</span><h2>Economia</h2></div>
-    <nav class="rx-tabs" role="tablist" aria-label="Economia">
-      <button type="button" role="tab" aria-selected="${S.mode === 'prices'}" data-act="mode" data-v="prices">${gi('coins', 17)} Preços</button>
-      <button type="button" role="tab" aria-selected="${S.mode === 'converter'}" data-act="mode" data-v="converter">${gi('swap', 17)} Conversor</button></nav>
+  const head = `<div class="ev-head"><div><span class="eyebrow">${t('eco.x.leaguePricesPoeNinja')}</span><h2>${t('nav.economy')}</h2></div>
+    <nav class="rx-tabs" role="tablist" aria-label="${t('nav.economy')}">
+      <button type="button" role="tab" aria-selected="${S.mode === 'prices'}" data-act="mode" data-v="prices">${gi('coins', 17)} ${t('tools.prices')}</button>
+      <button type="button" role="tab" aria-selected="${S.mode === 'converter'}" data-act="mode" data-v="converter">${gi('swap', 17)} ${t('eco.tab.converter')}</button></nav>
     ${ctx.engine ? controls() : ''}</div>`;
   if (!ctx.engine) {
-    root.innerHTML = `${head}<p class="ec-off">${gi('globe', 20)} A Economia busca preços no poe.ninja e precisa de internet pelo app. Abra o Umbra Forge 2 (aplicativo) para usar esta aba.</p>`;
+    root.innerHTML = `${head}<p class="ec-off">${gi('globe', 20)} ${t('eco.x.economyFetchesPricesFrom')}</p>`;
     return;
   }
-  const time = S.updated ? S.updated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const time = S.updated ? S.updated.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
   root.innerHTML = `${head}${S.error ? `<p class="ec-err" role="alert">${esc(S.error)}</p>` : ''}
     ${S.mode === 'prices' ? pricesView() : converterView()}
-    <footer class="ec-foot"><span><i class="ec-dot"></i> Fonte: poe.ninja</span><span class="muted">Preços guardados por 5 min${time ? ` · atualizado às ${time}` : ''}</span></footer>`;
+    <footer class="ec-foot"><span><i class="ec-dot"></i> ${t('eco.source')}</span><span class="muted">${t('eco.x.pricesKeptFor5')}${time ? ' · ' + t('eco.x.updatedAt', { time }) : ''}</span></footer>`;
   root.scrollTop = top;
   for (const x of root.querySelectorAll('[data-scroll]')) x.scrollTop = scroll[x.dataset.scroll] ?? 0;
   if (focus) {
@@ -222,28 +225,28 @@ async function onClick(e) {
     else if (act === 'close') { S.selected = null; paint(); }
     else if (act === 'refresh') await loadView(true);
     else if (act === 'swap') { S.conv = { ...S.conv, from: S.conv.to, to: S.conv.from }; paint(); }
-    else if (act === 'copy-link') { if (await copyText(b.dataset.href, ctx.toast)) ctx.toast('Link do poe.ninja copiado.'); }
+    else if (act === 'copy-link') { if (await copyText(b.dataset.href, ctx.toast)) ctx.toast(t('eco.x.poeNinjaLinkCopied')); }
   } catch (er) { ctx.toast(msg(er), false, true); }
 }
 function onInput(e) {
-  const t = e.target;
-  if (t.dataset.in === 'filter') { S.filter = t.value; paint(); if (S.filter.trim()) loadAll(); }
-  else if (t.dataset.in === 'amount') { S.conv = { ...S.conv, amount: Number(t.value) || 0 }; paint(); }
+  const el = e.target;
+  if (el.dataset.in === 'filter') { S.filter = el.value; paint(); if (S.filter.trim()) loadAll(); }
+  else if (el.dataset.in === 'amount') { S.conv = { ...S.conv, amount: Number(el.value) || 0 }; paint(); }
 }
 async function onChange(e) {
-  const t = e.target;
-  if (t.dataset.conv) { S.conv = { ...S.conv, [t.dataset.conv]: t.value }; paint(); }
-  else if (t.dataset.league !== undefined) {
-    S.league = t.value;
-    save('econ.league', t.value);
+  const el = e.target;
+  if (el.dataset.conv) { S.conv = { ...S.conv, [el.dataset.conv]: el.value }; paint(); }
+  else if (el.dataset.league !== undefined) {
+    S.league = el.value;
+    save('econ.league', el.value);
     S.data = {}; S.rates = {}; S.selected = null;
     await loadView();
     if (S.filter.trim()) loadAll();
   }
 }
 function onKey(e) {
-  const t = e.target;
-  if ((e.key === 'Enter' || e.key === ' ') && t.dataset.act === 'pick') { e.preventDefault(); onClick(e); }
+  const el = e.target;
+  if ((e.key === 'Enter' || e.key === ' ') && el.dataset.act === 'pick') { e.preventDefault(); onClick(e); }
   else if (e.key === 'Escape' && S.selected) { S.selected = null; paint(); }
 }
 
