@@ -832,7 +832,7 @@ body.engine .web-only { display: none !important; }
 #chart-tip { position: fixed; z-index: 60; max-width: 320px; padding: 6px 9px; border-radius: var(--r-sm); background: var(--surface-3); border: 1px solid var(--line-2); color: var(--text); font-size: 12px; pointer-events: none; box-shadow: var(--shadow-1); }
 @media (max-width: 560px) { .cbar { grid-template-columns: 96px minmax(0, 1fr) auto; } }
 
-/* Mapas tab (js/maps.js): severity is shown as a labelled chip, never colour alone */
+/* Mapas tab, PoB2 build section (js/gde/maps.js): severity is shown as a labelled chip, never colour alone */
 .maps-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; align-items: start; margin-bottom: 14px; }
 .maps-layout textarea { width: 100%; min-height: 220px; font: 12.5px/1.5 var(--font-mono); resize: vertical; }
 .maps-layout .row { margin-top: 10px; }
@@ -855,18 +855,9 @@ body.engine .web-only { display: none !important; }
 .map-mods li { display: flex; gap: 10px; align-items: flex-start; padding: 6px 4px; border-top: 1px solid var(--line); }
 .mm-text { display: grid; gap: 2px; font-size: 13px; min-width: 0; }
 .mm-text small { color: var(--text-3); font-size: 11.5px; }
-.map-unknown, .map-all { margin-top: 12px; font-size: 13px; }
-.map-unknown summary, .map-all summary { cursor: pointer; color: var(--text-2); }
+.map-unknown { margin-top: 12px; font-size: 13px; }
+.map-unknown summary { cursor: pointer; color: var(--text-2); }
 .map-unknown ul { margin: 6px 0; padding-left: 18px; color: var(--text-2); }
-.map-rank-panel .spread { justify-content: space-between; align-items: flex-start; gap: 16px; }
-.map-rank-panel p { margin: 4px 0 0; max-width: 70ch; }
-.map-regex { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 14px; }
-.rx { border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 12px; display: grid; gap: 8px; align-content: start; }
-.rx h4 { margin: 0; font-size: 14px; }
-.rx header small { color: var(--text-3); font-size: 11.5px; }
-.rx-row { display: flex; gap: 8px; align-items: flex-start; }
-.rx-row code { flex: 1; min-width: 0; padding: 8px; border-radius: var(--r-sm); background: var(--bg-2); border: 1px solid var(--line); font: 12px/1.45 var(--font-mono); word-break: break-all; user-select: all; }
-.warn-note { margin: 0; font-size: 12px; color: var(--ember); }
 @media (max-width: 900px) { .maps-layout { grid-template-columns: 1fr; } }
 
 /* PoE2 weapon set allocation (PoB2 colours: set I colorCodes.NEGATIVE, set II colorCodes.POSITIVE) */

@@ -3,7 +3,7 @@ import { Renderer } from './renderer.js';
 import { summarize, nodeStats, aggregate, CAT_LABEL, ATTRS, attrStats } from './stats.js';
 import { decodeCode, encodeCode, parseBuild, serializeBuild, packShare, unpackShare } from './pob.js';
 import { engine } from './engine.js';
-import { renderMaps, mapsBuildChanged } from './maps.js';
+import { renderMaps, mapsBuildChanged } from './gde/maps.js';
 import { renderRegex } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
@@ -823,7 +823,7 @@ function setGroup(g) {
   const v = usable(nav[g]) ? nav[g] : $$('.tabs [data-goto]').map((b) => b.dataset.goto).find((x) => groupOf(x) === g && usable(x));
   if (v) setView(v);
 }
-const GDE_VIEWS = { regex: renderRegex, economy: renderEconomy, guides: renderGuides, tools: renderTools };
+const GDE_VIEWS = { regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, tools: renderTools };
 
 function setView(v) {
   ui.view = v;
@@ -841,7 +841,6 @@ function setView(v) {
   document.body.dataset.view = v;
   if (v === 'build') renderBuild();
   if (v === 'tree') { renderer.resize(); requestDraw(); }
-  if (v === 'maps' && engine) renderMaps($('#view-maps'), { toast });
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));

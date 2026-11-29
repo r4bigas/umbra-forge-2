@@ -8,6 +8,7 @@ import { SEARCH_LIMIT, VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex } from '.
 import { REGEX_LIBRARY } from './regex-library.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
+import { copyText } from './clip.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => crypto.randomUUID();
@@ -136,24 +137,7 @@ function confirmBtn(which) {
   setTimeout(() => { if (S.done === which) { S.done = ''; paint(); } }, 1800);
 }
 
-async function writeClip(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // clipboard permission denied (some webviews): fall back to the legacy copy command, still inside the click
-    const t = document.createElement('textarea');
-    t.value = text;
-    t.style.cssText = 'position:fixed;opacity:0';
-    document.body.append(t);
-    t.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { /* not supported */ }
-    t.remove();
-    if (!ok) ctx?.toast('Não foi possível copiar para a área de transferência.', false, true);
-    return ok;
-  }
-}
+const writeClip = (text) => copyText(text, ctx?.toast);
 
 async function copyNow() {
   const { text } = result();
