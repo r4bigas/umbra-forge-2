@@ -50,7 +50,7 @@ export function parseOverview(kind, j) {
   const names = new Map((j.items || []).map((i) => [i.id, i]));
   const exRate = j.core?.rates?.exalted;
   const row = (id, it, value, change, spark) => ({
-    kind, id, name: it?.name || id, icon: it?.image ? CDN + it.image : '', div: value,
+    kind, id, name: it?.name || id, icon: typeof it?.image === 'string' && it.image.startsWith('/') ? CDN + it.image : '', div: value,
     ex: exRate ? value * exRate : null, change, series: series(value, change, spark), detailsId: it?.detailsId || '',
   });
   const rows = (j.lines || []).map((l) => row(l.id, names.get(l.id), l.primaryValue, l.sparkline?.totalChange ?? null, Array.isArray(l.sparkline?.data) ? l.sparkline.data : []));

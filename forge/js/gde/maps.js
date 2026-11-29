@@ -39,7 +39,12 @@ const S = {
   atlasQ: '', atlasSel: null,
 };
 let defs = null; let tokens = null; let atlas = null;
-let mi = { ...M.DEFAULT_MAPINFO(), ...load('mapinfo', {}) };
+let mi = (() => {
+  const def = M.DEFAULT_MAPINFO(), saved = load('mapinfo', {});
+  // keep a saved field only when it has the default's shape (null ranks would break rankOf)
+  for (const [k, v] of Object.entries(saved)) if (typeof v === typeof def[k] && (v === null) === (def[k] === null)) def[k] = v;
+  return def;
+})();
 let root = null; let ctx = null;
 
 function setMi(next) {

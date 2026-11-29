@@ -1849,7 +1849,7 @@ function api.http_get(a)
 	-- the host must end at "/", "?", "#" or the end: no port, no userinfo ("https://poe.ninja@evil/")
 	local host = url:match("^https://([%w%.%-]+)[/?#]") or url:match("^https://([%w%.%-]+)$")
 	if not host or not httpHosts[host:lower()] then error("host não permitido: " .. url, 0) end
-	local code, body, err = __host_http(url)
+	local code, body, err = __host_http(url, nil, nil, true) -- no redirects: a 3xx could leave the allow-list
 	if err and code == 0 then error("falha de rede: " .. tostring(err), 0) end
 	return { status = code, body = body }
 end

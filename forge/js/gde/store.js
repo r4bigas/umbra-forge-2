@@ -6,7 +6,11 @@ const PREFIX = 'gde.';
 export function load(key, fallback) {
   try {
     const raw = localStorage.getItem(PREFIX + key);
-    return raw === null ? fallback : JSON.parse(raw);
+    if (raw === null) return fallback;
+    const v = JSON.parse(raw);
+    // corrupt or old data of another shape falls back instead of breaking the tab
+    const kind = (x) => (x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x);
+    return fallback == null || kind(v) === kind(fallback) ? v : fallback;
   } catch {
     return fallback;
   }

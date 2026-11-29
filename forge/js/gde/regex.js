@@ -44,7 +44,8 @@ let savedList = null;
 function getSaved() {
   if (savedList) return savedList;
   const raw = load('regex.saved', []);
-  savedList = Array.isArray(raw) ? raw.filter((s) => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.variants)) : [];
+  savedList = Array.isArray(raw) ? raw.filter((s) => s && typeof s.id === 'string' && typeof s.name === 'string' && Array.isArray(s.variants) && s.variants.every((v) => typeof v === 'string'))
+    .map((s) => (typeof s.category === 'string' ? s : { ...s, category: '' })) : [];
   if (!load('regex.seeded', false)) {
     savedList = [...SEED_STRINGS.map((s) => ({ ...s })), ...savedList];
     save('regex.saved', savedList);

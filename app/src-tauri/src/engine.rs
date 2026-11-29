@@ -318,7 +318,8 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
     // Returns (status, body, error); a generic User-Agent, never anything about the user.
     g.set(
         "__host_http",
-        lua.create_function(|lua, (url, header, body): (String, Option<String>, Option<mlua::String>)| {
+        // no_redirect: api.http_get checks its host allow-list on the first URL only, so it must not follow redirects
+        lua.create_function(|lua, (url, header, body, no_redirect): (String, Option<String>, Option<mlua::String>, Option<bool>)| {
             // tests (api_sweep) run with UMBRA_OFFLINE: every download fails here, nothing leaves the machine
             if std::env::var_os("UMBRA_OFFLINE").is_some() {
                 eprintln!("[offline] {} {url}", if body.is_some() { "POST" } else { "GET" });
@@ -326,6 +327,7 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
             }
             let agent = ureq::AgentBuilder::new()
                 .timeout(std::time::Duration::from_secs(30))
+                .redirects(if no_redirect == Some(true) { 0 } else { 5 })
                 .user_agent(concat!("UmbraForge/", env!("CARGO_PKG_VERSION"), " (Path of Building engine)"))
                 .build();
             let mut req = match &body { Some(_) => agent.post(&url), None => agent.get(&url) };

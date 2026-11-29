@@ -54,8 +54,9 @@ function commit(mutator) {
 // in Itens/Skills/Config the buttons drive PoB's history, so they stay enabled there
 function syncUndoButtons() {
   const pob = engine && POB_UNDO[ui.view];
-  $('#undo').disabled = !pob && !undoStack.past.length;
-  $('#redo').disabled = !pob && !undoStack.future.length;
+  const gde = document.body.dataset.group === 'gde'; // Exilado tabs have no undo history
+  $('#undo').disabled = gde || (!pob && !undoStack.past.length);
+  $('#redo').disabled = gde || (!pob && !undoStack.future.length);
 }
 // Undo/redo follow the open tab: the tree keeps the planner's own history; Itens, Skills and Config use PoB's.
 const POB_UNDO = { items: 'items', skills: 'skills', config: 'config' };
@@ -898,6 +899,7 @@ function bindShell() {
   $('#import-cancel').addEventListener('click', () => $('#import-dialog').close());
   document.addEventListener('keydown', (e) => {
     const typing = e.target.matches?.('input, textarea, select');
+    if (document.body.dataset.group === 'gde') return; // planner shortcuts must not act from the Exilado tabs
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); }
     else if (e.key === 'Escape') { closeMastery(); hideHover(); document.body.classList.remove('side-open'); }
