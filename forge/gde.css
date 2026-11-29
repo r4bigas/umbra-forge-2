@@ -1,0 +1,30 @@
+/* Exilado tools (ported from Guia do Exilado). Umbra tokens only (forge.css :root); one section per module. */
+
+/* ---------- shell: Build | Exilado switch ---------- */
+.tabs .tab-groups {
+  flex: none; display: inline-flex; gap: 2px; padding: 2px; margin-right: 6px;
+  border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface);
+}
+.tabs .tab-groups button {
+  height: 26px; padding: 0 10px; border-radius: 5px;
+  font: 600 11px/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3);
+}
+.tabs .tab-groups button[aria-pressed='true'] { background: var(--surface-3); color: var(--brass-hi); }
+.tabs .tab-groups button:hover { color: var(--text); }
+
+/* each group shows only its own tabs */
+body:not([data-group='gde']) .tabs [data-goto][data-g='gde'],
+body[data-group='gde'] .tabs [data-goto]:not([data-g='gde']) { display: none; }
+
+/* Exilado views use the full width: no character sidebar */
+body[data-group='gde'] .stage { grid-template-columns: 1fr; }
+body[data-group='gde'] #side,
+body[data-group='gde'] .side-toggle { display: none; }
+
+@media (max-width: 600px) {
+  /* the switch keeps its words: tab labels collapse to icons there, these have none */
+  .tabs .tab-groups button { font-size: 11px; padding: 0 8px; }
+}
+
+/* ---------- placeholders ---------- */
+.gde-soon { color: var(--text-2); }

@@ -636,6 +636,16 @@ fn main() {
     s.check("guard", g["user_path"].as_str() == Some(&format!("{user_dir}Path of Building (PoE2)/")),
         &format!("main.userPath {} not {user_dir}Path of Building (PoE2)/ (Settings.xml outside the engine user dir)", g["user_path"]));
 
+    // http_get allow-list: other hosts, http and host tricks are refused before any request
+    for url in ["https://example.com/", "http://poe.ninja/", "https://poe.ninja@example.com/", "https://poe.ninja.example.com/", "https://poe.ninja:8080/"] {
+        let r = s.engine.call("http_get", &json!({ "url": url }).to_string());
+        println!("[http] {url}: {r:?}");
+        s.check("http", r.as_ref().err().map_or(false, |e| e.to_string().contains("host não permitido")), &format!("http_get({url}) not refused"));
+    }
+    // an allowed host passes the check and reaches the host, which is offline here
+    let r = s.engine.call("http_get", &json!({ "url": "https://poe.ninja/" }).to_string());
+    s.check("http", r.as_ref().err().map_or(false, |e| e.to_string().contains("offline")), &format!("http_get(poe.ninja) did not reach the host: {r:?}"));
+
     s.call("new", "new_build", Value::Null);
     let side = s.call("new", "sidebar", Value::Null);
     println!("sidebar (new build): {}", side["rows"].as_array().map(|r| r.iter().filter_map(|x| x["label"]["text"].as_str()).collect::<Vec<_>>().join(" | ")).unwrap_or_default());

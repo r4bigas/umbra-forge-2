@@ -10,9 +10,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="forge.css">
+  <link rel="stylesheet" href="gde.css">
   <link rel="preload" href="../assets/tree/tree.json" as="fetch" crossorigin>
 </head>
-<body data-view="tree">
+<body data-view="tree" data-group="build">
   <a class="skip" href="#main">Pular para o conteúdo</a>
 
   <header class="bar">
@@ -22,6 +23,10 @@
       <span>Umbra<em>Forge</em></span>
     </a>
     <nav class="tabs" aria-label="Seções">
+      <span class="tab-groups" role="group" aria-label="Grupo de abas">
+        <button type="button" data-tabgroup="build" aria-pressed="true">Build</button>
+        <button type="button" data-tabgroup="gde" aria-pressed="false" title="Ferramentas do Guia do Exilado">Exilado</button>
+      </span>
       <button type="button" data-goto="tree" aria-current="page" data-icon="tree" data-size="16">Árvore</button>
       <button type="button" class="web-only" data-goto="build" aria-current="false" data-icon="import" data-size="16">Build</button>
       <button type="button" class="engine-only" data-goto="skills" aria-current="false" data-icon="gem" data-size="16">Skills</button>
@@ -32,7 +37,12 @@
       <button type="button" class="engine-only" data-goto="import" aria-current="false" data-icon="import" data-size="16">Conta</button>
       <button type="button" class="engine-only" data-goto="party" aria-current="false" data-icon="users" data-size="16">Party</button>
       <button type="button" class="engine-only" data-goto="compare" aria-current="false" data-icon="compare" data-size="16">Comparar</button>
-      <button type="button" class="engine-only" data-goto="maps" aria-current="false" data-icon="fit" data-size="16">Mapas</button>
+      <!-- Exilado group (Guia do Exilado tools): data-g="gde" -->
+      <button type="button" data-g="gde" data-goto="regex" aria-current="false" data-icon="search" data-size="16">Regex</button>
+      <button type="button" class="engine-only" data-g="gde" data-goto="maps" aria-current="false" data-icon="fit" data-size="16">Mapas</button>
+      <button type="button" data-g="gde" data-goto="economy" aria-current="false" data-icon="coin" data-size="16">Economia</button>
+      <button type="button" data-g="gde" data-goto="guides" aria-current="false" data-icon="book" data-size="16">Guias</button>
+      <button type="button" data-g="gde" data-goto="tools" aria-current="false" data-icon="wrench" data-size="16">Ferramentas</button>
       <!-- no Atlas tab: the atlas tree is deferred in Umbra Forge 2 -->
       <!-- no meta tab: Umbra 1's league view is PoE1 data. The game version is a label, not a link -->
       <span class="game-version" id="game-version" title="Versão do jogo (árvore mais recente do PoB2)">PoE2</span>
@@ -142,6 +152,10 @@
       <section class="view ev" id="view-party" aria-label="Party" hidden></section>
       <section class="view ev" id="view-compare" aria-label="Comparar builds" hidden></section>
       <section class="view ev" id="view-maps" aria-label="Mapas" hidden></section>
+      <section class="view ev gde" id="view-regex" aria-label="Regex" hidden></section>
+      <section class="view ev gde" id="view-economy" aria-label="Economia" hidden></section>
+      <section class="view ev gde" id="view-guides" aria-label="Guias" hidden></section>
+      <section class="view ev gde" id="view-tools" aria-label="Ferramentas" hidden></section>
     </main>
   </div>
 

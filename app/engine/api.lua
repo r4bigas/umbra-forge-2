@@ -1840,6 +1840,20 @@ end
 if main.buildPath == main.defaultBuildPath then main.buildPath = pob2BuildsDir end
 main.defaultBuildPath = pob2BuildsDir
 
+-- ------------------------------------------------------------------ http (Guia do Exilado tools)
+-- GET for the in-window tools (poe.ninja prices, GGG pages). Only these hosts, https only; the host sends a
+-- generic User-Agent and honours UMBRA_OFFLINE.
+local httpHosts = { ["poe.ninja"] = true, ["www.pathofexile.com"] = true, ["web.poecdn.com"] = true }
+function api.http_get(a)
+	local url = type(a.url) == "string" and a.url or ""
+	-- the host must end at "/", "?", "#" or the end: no port, no userinfo ("https://poe.ninja@evil/")
+	local host = url:match("^https://([%w%.%-]+)[/?#]") or url:match("^https://([%w%.%-]+)$")
+	if not host or not httpHosts[host:lower()] then error("host não permitido: " .. url, 0) end
+	local code, body, err = __host_http(url)
+	if err and code == 0 then error("falha de rede: " .. tostring(err), 0) end
+	return { status = code, body = body }
+end
+
 pob.api = api
 -- Start on an empty build, like PoB's "New" button (the launcher boots into the build list).
 api.new_build()

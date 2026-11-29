@@ -20,6 +20,7 @@ O Umbra Forge original (PoE1) continua em `E:\Path of noob\Umbra Forge\` e não 
   - aba Mapas (`forge/js/maps.js`, `api.map_*`): cola o texto de uma waystone e o PoB2 aplica os mods que conhece;
   - Cálculos tem a opção "Gráficos" (`api.charts`).
 - A UI é `../forge/`. No navegador comum ela funciona sem o motor, com estimativa só da árvore.
+- Grupo de abas "Exilado" (`forge/js/gde/`, dados em `assets/gde/`): ferramentas portadas do Guia do Exilado (MIT); créditos e licenças em `../NOTICE-GDE.md`. Rede só por `api.http_get` (poe.ninja, www.pathofexile.com, web.poecdn.com).
 - A árvore da UI (`assets/tree`) é gerada da TreeData do PoB2 com `tools/build_tree_data.py --poe2 <versão>`.
 
 ### Rede

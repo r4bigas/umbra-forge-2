@@ -4,6 +4,10 @@ import { summarize, nodeStats, aggregate, CAT_LABEL, ATTRS, attrStats } from './
 import { decodeCode, encodeCode, parseBuild, serializeBuild, packShare, unpackShare } from './pob.js';
 import { engine } from './engine.js';
 import { renderMaps, mapsBuildChanged } from './maps.js';
+import { renderRegex } from './gde/regex.js';
+import { renderEconomy } from './gde/economy.js';
+import { renderGuides } from './gde/guides.js';
+import { renderTools } from './gde/tools.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -788,6 +792,9 @@ const ICONS = {
   note: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h6"/>',
   folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>',
   save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v6h8V3M7 21v-7h10v7"/>',
+  coin: '<circle cx="12" cy="12" r="8"/><path d="M14 9.5h-3a1.5 1.5 0 0 0 0 3h2a1.5 1.5 0 0 1 0 3h-3M12 7.5v1.8M12 15.5v1.8"/>',
+  book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/>',
+  wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 6.3 17 4l3 3-2.3 2.3"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
 };
 export function icon(name, size = 18) {
@@ -804,8 +811,27 @@ function toast(msg, withUndo = false, isError = false) {
   toastTimer = setTimeout(() => t.classList.remove('show'), withUndo ? 5000 : 3200);
 }
 
+// Tab groups: "Build" (planner tabs) and "Exilado" (Guia do Exilado tools, data-g="gde"). A view's group comes from
+// its tab button; each group remembers its last view, and both survive reloads.
+const NAV = STORE + ':nav';
+const nav = { build: 'tree', gde: 'regex' };
+const tabFor = (v) => $(`.tabs [data-goto="${v}"]`);
+const groupOf = (v) => tabFor(v)?.dataset.g || 'build';
+// a tab hidden in this mode (engine-only without the engine, web-only with it) is not a valid target
+const usable = (v) => { const b = tabFor(v); return !!b && !(b.classList.contains('engine-only') && !engine) && !(b.classList.contains('web-only') && engine); };
+function setGroup(g) {
+  const v = usable(nav[g]) ? nav[g] : $$('.tabs [data-goto]').map((b) => b.dataset.goto).find((x) => groupOf(x) === g && usable(x));
+  if (v) setView(v);
+}
+const GDE_VIEWS = { regex: renderRegex, economy: renderEconomy, guides: renderGuides, tools: renderTools };
+
 function setView(v) {
   ui.view = v;
+  const g = groupOf(v);
+  nav[g] = v;
+  document.body.dataset.group = g;
+  for (const b of $$('[data-tabgroup]')) b.setAttribute('aria-pressed', String(b.dataset.tabgroup === g));
+  try { localStorage.setItem(NAV, JSON.stringify({ group: g, ...nav })); } catch { /* storage unavailable */ }
   syncUndoButtons();
   for (const b of $$('[data-goto]').filter((b) => b.closest('.tabs'))) {
     b.setAttribute('aria-current', b.dataset.goto === v ? 'page' : 'false');
@@ -819,6 +845,7 @@ function setView(v) {
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));
+  GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine
   $('#main').focus({ preventScroll: true });
 }
 
@@ -826,6 +853,8 @@ function bindShell() {
   document.addEventListener('click', (e) => {
     const g = e.target.closest('[data-goto]');
     if (g) { setView(g.dataset.goto); return; }
+    const tg = e.target.closest('[data-tabgroup]');
+    if (tg) { setGroup(tg.dataset.tabgroup); return; }
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
@@ -931,6 +960,14 @@ async function boot() {
   } else changed();
   status.remove();
   document.body.classList.add('ready');
+  // reopen the last tab, and keep the other group's last tab for the switch
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAV) || 'null');
+    if (saved) {
+      for (const k of ['build', 'gde']) if (usable(saved[k]) && groupOf(saved[k]) === k) nav[k] = saved[k];
+      if (saved.group === 'gde' || nav.build !== 'tree') setGroup(saved.group === 'gde' ? 'gde' : 'build');
+    }
+  } catch { /* storage unavailable or bad value */ }
   const home = tree.classStart.get(state.classIndex);
   flyTo(home.x, home.y, 0.2);
 }

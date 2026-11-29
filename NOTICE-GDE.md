@@ -1,0 +1,110 @@
+# Guia do Exilado: notices and credits
+
+The "Exilado" tab group of Umbra Forge 2 (`forge/js/gde/`, `forge/gde.css`) ports features of
+[Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (Angular + Electron, v0.5.3), and `assets/gde/` holds data and icons copied
+from its `public/data/` and `public/icons/game/`. Its license and the third-party notices that apply to the copied
+data follow.
+
+## Guia do Exilado
+
+```
+MIT License
+
+Copyright (c) 2026 Guia do Exilado contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Exile-UI
+
+Guia do Exilado reimplements ideas and features of [Exile-UI](https://github.com/Lailloken/Exile-UI)
+(Act-Tracker and search strings). `areas.json` and `gems.json` are derived from Exile-UI data, and the map
+modifier patterns in `map-mods.json` are derived from its `map-info 2.txt`.
+
+```
+MIT License
+
+Copyright (c) 2022 Lailloken
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Exiled Exchange 2 and Awakened PoE Trade
+
+`augments.json` (runes, soul cores and idols by equipment type) is derived from
+[Exiled Exchange 2](https://github.com/kvan7/Exiled-Exchange-2) (kvan7), a fork of
+[Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) (SnosMe). Guia do Exilado's price check
+follows their model. Both are MIT licensed:
+
+```
+MIT License
+
+Copyright (c) 2020 Alexander Drozdov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## poe2db
+
+`quests.json` (quests and rewards) was generated from the [poe2db](https://poe2db.tw/us/Quest) Quest page, and the
+area data and levels used by Exile-UI come from poedb / poe2db. Gem data used by Exile-UI comes from
+[Path of Building (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
+
+`guide.json` was written from scratch by the Guia do Exilado project.
+
+## Game art
+
+The minimap and item icons in `assets/gde/icons/` (waypoint, portal, checkpoint, quest NPC, area entrance, arena,
+gems, ring, rune, flasks...) are **Path of Exile 2 © Grinding Gear Games** art, used as visual reference in a free
+fan tool, as in Exile-UI (where Guia do Exilado copied them from).
+
+Path of Exile is a registered trademark of Grinding Gear Games. Umbra Forge 2 and Guia do Exilado are not affiliated
+with, endorsed or sponsored by Grinding Gear Games.

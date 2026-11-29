@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
-for (const p of ['forge', 'assets/tree', 'assets/web', 'assets/icons']) cpSync(join(root, p), join(dist, p), { recursive: true });
+for (const p of ['forge', 'assets/tree', 'assets/web', 'assets/icons', 'assets/gde']) cpSync(join(root, p), join(dist, p), { recursive: true });
 console.log('staged UI into', dist);
 // Patch-day overrides ship only when active-capable (a VERSION file). Staged to app/overrides (git-ignored);
 // the portable/release must place that folder beside umbra-forge-2.exe, where default_overrides_dir looks.
