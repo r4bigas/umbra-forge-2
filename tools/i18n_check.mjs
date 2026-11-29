@@ -21,7 +21,7 @@ for (const k of pk) assert.equal(vars(PT[k]), vars(EN[k]), 'placeholders differ 
 // every literal key the shell, the planner views and the Exilado tabs use is defined
 const GDE = ['regex', 'regex-library', 'vendor-regex', 'maps', 'map-core', 'economy', 'econ-core', 'guides', 'tools', 'tools-core', 'net', 'clip'].map((f) => `forge/js/gde/${f}.js`);
 const used = new Set();
-for (const f of ['forge/js/main.js', 'forge/js/views.js', 'forge/js/charts.js', 'forge/js/pob.js', 'forge/js/tree.js', 'forge/js/stats.js', 'forge/js/settings.js', 'forge/js/overlay.js', 'forge/js/overlay/probe.js', 'forge/js/overlay/hud.js', 'forge/js/gde/campaign.js', ...GDE]) {
+for (const f of ['forge/js/main.js', 'forge/js/views.js', 'forge/js/charts.js', 'forge/js/pob.js', 'forge/js/tree.js', 'forge/js/stats.js', 'forge/js/settings.js', 'forge/js/overlay.js', 'forge/js/overlay/probe.js', 'forge/js/overlay/hud.js', 'forge/js/gde/campaign.js', 'forge/js/overlay/price.js', ...GDE]) {
   const src = read(f);
   for (const m of src.matchAll(/'(v\.[\w.]+|[a-z]+\.x\.\w+)'/g)) used.add(m[1]); // keys held in tables (SET_KINDS, TABS...)
   for (const m of src.matchAll(/\bt\(\s*'([\w.]+)'/g)) used.add(m[1]);

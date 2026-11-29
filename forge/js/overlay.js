@@ -48,4 +48,6 @@ const mod = await import(`./overlay/${kind}.js`).catch((e) => { console.error('o
 if (mod) view = mod.mount(root, { send, t, kind, native });
 applyI18n();
 native.on('native:overlay', (p) => view?.update(p));
+// a payload sent while this page was still loading: ask for the last one
+native.call('overlay_last', { kind }).then((p) => { if (p) view?.update(p); }).catch(() => {});
 reportRects();

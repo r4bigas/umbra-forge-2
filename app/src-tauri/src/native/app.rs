@@ -14,7 +14,7 @@
 // ESC (action "esc", config hotkeys.escMenu): held 250 ms opens the app over the game and the game gets nothing (no
 // pause); a quick tap is handed back to the game as ONE Escape (GdE onEscHotkey / passEscToGame), unless one of our
 // overlays asked to be closed by it first (`esc_capture`).
-use super::{win, Core};
+use super::{price, trade::Trade, win, Core};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -56,6 +56,8 @@ struct State {
     reg_key: String,
     overlays: HashMap<String, Overlay>,
     game: Option<(isize, Instant)>,
+    /// last foreground window that is not one of our overlays (the game, usually)
+    last_other: isize,
     /// last hit test per overlay (overlay_debug)
     dbg: serde_json::Map<String, Value>,
 }
@@ -70,6 +72,11 @@ pub struct Native {
     st: Arc<Mutex<State>>,
     reg: Registered,
     moves: Moves,
+    /// price check window session (price.rs) and the trade site / poe.ninja client (trade.rs)
+    pub price: Arc<Mutex<price::PriceSt>>,
+    trade: Trade,
+    /// last payload sent to each overlay: a page that (re)loads asks for it (`overlay_last`)
+    last: Mutex<HashMap<String, Value>>,
 }
 
 fn label(kind: &str) -> String { format!("overlay-{kind}") }
@@ -77,12 +84,15 @@ fn label(kind: &str) -> String { format!("overlay-{kind}") }
 impl Native {
     pub fn start<R: Runtime>(app: &AppHandle<R>, user_dir: std::path::PathBuf) -> Self {
         let h = app.clone();
-        let core = Core::start(user_dir, Arc::new(move |name, ev| { let _ = h.emit(name, ev); }));
-        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default() };
-        let (h, st, core, reg, moves) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone());
+        let core = Core::start(user_dir.clone(), Arc::new(move |name, ev| { let _ = h.emit(name, ev); }));
+        let trade = Trade::new(user_dir.join("price-data"));
+        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), trade, last: Mutex::default() };
+        let (h, st, core, reg, moves, pr) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone(), native.price.clone());
         std::thread::Builder::new().name("umbra-focus".into()).spawn(move || loop {
             tick(&h, &st, &core, &reg, &moves);
-            std::thread::sleep(Duration::from_millis(if st.lock().unwrap().overlays.values().any(|o| o.shown && !o.rects.is_empty()) { 25 } else { 250 }));
+            price::watch(&h);
+            let fast = pr.lock().unwrap().visible || st.lock().unwrap().overlays.values().any(|o| o.shown && !o.rects.is_empty());
+            std::thread::sleep(Duration::from_millis(if fast { 25 } else { 250 }));
         }).expect("focus thread");
         native
     }
@@ -105,16 +115,8 @@ impl Native {
                 let reg = self.reg.lock().unwrap();
                 json!({ "active": !reg.is_empty(), "registered": reg.iter().map(|r| json!({ "action": r.0, "accel": r.1 })).collect::<Vec<_>>(), "used": used })
             }
-            "overlay_show" => {
-                let kind = s("kind");
-                let (w, h) = OVERLAYS.iter().find(|o| o.0 == kind).map(|o| (o.1, o.2)).ok_or("unknown overlay")?;
-                ensure_overlay(app, &self.core, &self.moves, &kind, w, h)?;
-                let mut st = self.st.lock().unwrap();
-                let o = st.overlays.entry(kind).or_default();
-                o.want = args["show"].as_bool().unwrap_or(true);
-                o.force = args["force"].as_bool().unwrap_or(false);
-                Value::Null
-            }
+            "overlay_show" => { self.show_overlay(app, &s("kind"), args["show"].as_bool().unwrap_or(true), args["force"].as_bool().unwrap_or(false))?; Value::Null }
+            "overlay_last" => self.last.lock().unwrap().get(&s("kind")).cloned().unwrap_or(Value::Null),
             "overlay_rects" => {
                 let rects = args["rects"].as_array().map(|a| a.iter().filter_map(|r| {
                     let v: Vec<f64> = r.as_array()?.iter().filter_map(Value::as_f64).collect();
@@ -129,10 +131,31 @@ impl Native {
                 w.set_size(tauri::LogicalSize::new(x.clamp(40.0, 2000.0), y.clamp(30.0, 2000.0))).map_err(|e| e.to_string())?;
                 Value::Null
             }
-            "overlay_send" => {
-                app.emit_to(label(&s("kind")), "native:overlay", args["payload"].clone()).map_err(|e| e.to_string())?;
+            "overlay_send" => { self.send_overlay(app, &s("kind"), args["payload"].clone()); Value::Null }
+            // price check window (price.rs) and its network (trade.rs); trade errors come back as JSON { tradeError, retry }
+            "price_hide" => { price::hide(app); Value::Null }
+            // opens the window with an item text (settings test, development): the same window a hotkey opens
+            "price_show" => { price::show_text(app, s("text"), args["locked"].as_bool().unwrap_or(true)); Value::Null }
+            "price_focus" => price::focus(app, args["on"].as_bool().unwrap_or(false)),
+            "price_tip" => {
+                if args["tip"].is_null() || !price::visible(app) { let _ = self.show_overlay(app, "price-tip", false, false); }
+                else {
+                    self.show_overlay(app, "price-tip", true, true)?;
+                    self.send_overlay(app, "price-tip", args["tip"].clone());
+                    price::place_tip(app, args["rowTop"].as_f64().unwrap_or(0.0), args["height"].as_f64().unwrap_or(260.0));
+                }
                 Value::Null
             }
+            "open_url" => { price::open_url(&s("url"))?; Value::Null }
+            "price_leagues" => self.trade.leagues().map_err(|e| e.to_json())?,
+            "price_data" => self.trade.data().map_err(|e| e.to_json())?,
+            "price_search" => self.trade.search(&s("league"), &args["query"]).map_err(|e| e.to_json())?,
+            "price_fetch" => {
+                let ids: Vec<String> = args["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                self.trade.fetch(&ids, &s("queryId")).map_err(|e| e.to_json())?
+            }
+            "price_exchange" => self.trade.exchange(&s("league"), &args["query"]).map_err(|e| e.to_json())?,
+            "price_ninja" => self.trade.ninja(&s("league"), &s("kind")).map_err(|e| e.to_json())?,
             "overlay_debug" => {
                 let st = self.st.lock().unwrap();
                 json!({ "hit": st.dbg, "overlays": st.overlays.iter().map(|(k, o)| (k.clone(), json!({ "want": o.want, "force": o.force, "shown": o.shown, "hit": o.hit, "rects": o.rects }))).collect::<serde_json::Map<_, _>>() })
@@ -190,6 +213,31 @@ impl Native {
             _ => self.core.call(cmd, args)?,
         })
     }
+}
+
+impl Native {
+    /// Creates the overlay window once and sets whether it should show (`force`: even without PoE2 in front).
+    pub fn show_overlay<R: Runtime>(&self, app: &AppHandle<R>, kind: &str, show: bool, force: bool) -> Result<(), String> {
+        let (w, h) = OVERLAYS.iter().find(|o| o.0 == kind).map(|o| (o.1, o.2)).ok_or("unknown overlay")?;
+        if show || app.get_webview_window(&label(kind)).is_some() { ensure_overlay(app, &self.core, &self.moves, kind, w, h)?; }
+        let mut st = self.st.lock().unwrap();
+        let o = st.overlays.entry(kind.to_string()).or_default();
+        o.want = show;
+        o.force = force;
+        Ok(())
+    }
+    /// Payload for one overlay, kept as its last state for a page that loads later.
+    pub fn send_overlay<R: Runtime>(&self, app: &AppHandle<R>, kind: &str, payload: Value) {
+        self.last.lock().unwrap().insert(kind.to_string(), payload.clone());
+        let _ = app.emit_to(label(kind), "native:overlay", payload);
+    }
+}
+
+/// Gives the foreground back to `before` when one of our overlays took it (WS_EX_NOACTIVATE is not always enough).
+pub fn keep_foreground(before: isize) {
+    if before == 0 { return; }
+    let now = win::foreground_handle();
+    if now != before && win::foreground_is_ours() { win::restore_foreground(before); }
 }
 
 fn default_pos<R: Runtime>(app: &AppHandle<R>) -> PhysicalPosition<i32> {
@@ -256,13 +304,25 @@ fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, r
     sync_hotkeys(app, &mut st, core, reg, !available || poe);
     let cursor = app.cursor_position().ok();
     let mouse_down = win::is_key_down(0x01);
+    // an overlay must never keep the foreground (a new webview takes it while loading): give it back, except to the
+    // price window while the player types in it
+    let fg = win::foreground_handle();
+    let overlay_fg = st.overlays.keys().find(|k| app.get_webview_window(&label(k)).and_then(|w| w.hwnd().ok()).is_some_and(|h| h.0 as isize == fg)).cloned();
+    match overlay_fg {
+        Some(k) if !(k == "price" && price::typing(app)) => { if st.last_other != 0 { win::restore_foreground(st.last_other); } }
+        Some(_) => {}
+        None => { if fg != 0 { st.last_other = fg; } }
+    }
     let mut dbg = Vec::new();
     for (kind, o) in st.overlays.iter_mut() {
         let Some(w) = app.get_webview_window(&label(kind)) else { continue };
         let visible = o.want && (o.force || poe || !available);
         if visible != o.shown {
             o.shown = visible;
+            // an overlay must never take the foreground (the game keeps its focus): give it back if showing took it
+            let before = win::foreground_handle();
             let _ = if visible { w.show() } else { w.hide() };
+            keep_foreground(before);
             if visible { o.hit = false; let _ = w.set_ignore_cursor_events(true); }
         }
         if visible && poe {
@@ -338,6 +398,7 @@ pub fn on_shortcut<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut, ev: ShortcutEv
     // omnikey: one player key = one Ctrl+Alt+C, sent right away
     if action == "omnikey" { win::send_advanced_copy(); }
     if action == "esc" { esc_pressed(app); return; }
+    if action == "priceCheck" || action == "priceLocked" { price::pressed(app, action == "priceLocked", accel); return; }
     let _ = app.emit("native:hotkey", json!({ "action": action, "accel": accel }));
 }
 
@@ -367,6 +428,8 @@ fn esc_pressed<R: Runtime>(app: &AppHandle<R>) {
         }
         ESC_WATCH.store(false, Ordering::SeqCst);
         if opened { return; }
+        // a quick tap closes our price window first (GdE onEscHotkey)
+        if price::visible(&app) { price::hide(&app); return; }
         if ESC_CAPTURE.load(Ordering::SeqCst) { let _ = app.emit("native:hotkey", json!({ "action": "escTap" })); return; }
         pass_esc(&app);
     });

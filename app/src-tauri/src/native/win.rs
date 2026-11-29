@@ -66,7 +66,7 @@ mod sys {
     use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetAsyncKeyState, GetLastInputInfo, MapVirtualKeyW, KEYEVENTF_KEYUP, LASTINPUTINFO, MAPVK_VK_TO_VSC};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, SetForegroundWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetForegroundWindow};
 
     fn wide(f: unsafe extern "system" fn(HWND, *mut u16, i32) -> i32, h: HWND) -> String {
         let mut buf = [0u16; 256];
@@ -84,6 +84,12 @@ mod sys {
         Some((poe, class, h as isize))
     }
     pub fn restore(h: isize) -> bool { h != 0 && unsafe { SetForegroundWindow(h as HWND) } != 0 }
+    pub fn foreground_pid() -> u32 {
+        let h = unsafe { GetForegroundWindow() };
+        let mut pid = 0u32;
+        if !h.is_null() { unsafe { GetWindowThreadProcessId(h, &mut pid) }; }
+        pid
+    }
     pub fn key_down(vk: u16) -> bool { (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0 }
     /// Presses or releases a key with its virtual code AND scancode, like a real keyboard.
     pub fn kb(vk: u16, up: bool) {
@@ -103,6 +109,7 @@ mod sys {
 mod sys {
     pub fn foreground() -> Option<(bool, String, isize)> { None }
     pub fn restore(_h: isize) -> bool { false }
+    pub fn foreground_pid() -> u32 { 0 }
     pub fn key_down(_vk: u16) -> bool { false }
     pub fn kb(_vk: u16, _up: bool) {}
     pub fn clip_seq() -> u32 { 0 }
@@ -124,6 +131,8 @@ pub fn poe_focused() -> bool { !AVAILABLE || sys::foreground().is_some_and(|f| f
 pub fn foreground_handle() -> isize { sys::foreground().map_or(0, |f| f.2) }
 /// Gives the foreground back to a saved window (like an Alt+Tab back to the game).
 pub fn restore_foreground(h: isize) -> bool { sys::restore(h) }
+/// The foreground window belongs to this process (one of our overlays or the main window).
+pub fn foreground_is_ours() -> bool { sys::foreground_pid() == std::process::id() }
 /// Reads whether a key is down now (does not capture it: the game still gets it).
 pub fn is_key_down(vk: u16) -> bool { sys::key_down(vk) }
 /// Windows bumps this on every copy (detects even the same text copied again).

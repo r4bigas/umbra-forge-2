@@ -4,6 +4,8 @@
 // Client.txt part works, in a plain browser nothing does, and the dialog says so.
 import { native } from './native.js';
 import { t } from './i18n.js';
+import { load, save } from './gde/store.js';
+import { PRICE_DEFAULTS } from './overlay/price.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,6 +19,37 @@ let env = null;
 let cands = [];
 let hk = null;
 let subs = [];
+let leagues = null;
+
+// ---------------------------------------------------------------- price check settings (GdE Configurações → Preço)
+// Shared with the price window through localStorage ('gde.price.cfg'). The app registers Ctrl+D / Ctrl+Alt+D only
+// while the price check is on (and only with PoE2 in front).
+const priceCfg = () => ({ ...PRICE_DEFAULTS, ...load('price.cfg', {}) });
+/** Declares the price hotkeys at boot and after a change (main.js). */
+export function startPrice() { native.useHotkeys('price', priceCfg().enabled ? ['priceCheck', 'priceLocked'] : []); }
+
+function priceSection() {
+  const p = priceCfg();
+  const full = native.full();
+  const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  return `<section class="nat-sec"><h3>${t('price.x.settings')}</h3>
+    <p class="nat-note">${t('set.price.sub')} ${t('price.x.network')}</p>
+    <div class="nat-row"><label><input type="checkbox" data-price="enabled" ${p.enabled ? 'checked' : ''} ${full ? '' : 'disabled'}> ${t('set.price.enable')}</label></div>
+    <p class="nat-note">${t('set.price.key1')} (${esc(cfg?.hotkeys?.priceCheck || '—')}): ${t('set.price.key1.d')} · ${t('set.price.key2')} (${esc(cfg?.hotkeys?.priceLocked || '—')}): ${t('set.price.key2.d')}</p>
+    <div class="nat-keys">
+      <span>${t('set.price.league')}</span><select data-price="league">${opt('', p.league, t('set.price.league.auto'))}${(leagues ?? (p.league ? [{ id: p.league, text: p.league }] : [])).map((l) => opt(l.id, p.league, l.text)).join('')}</select><small class="muted">${t('set.price.league.d')}</small>
+      <span>${t('set.price.listing')}</span><select data-price="listing">${['securable', 'available', 'online', 'any'].map((l) => opt(l, p.listing, t('price.listing.' + l))).join('')}</select><small class="muted">${t('set.price.listing.d')}</small>
+      <span>${t('set.price.range')}</span><select data-price="statRange">${[0, 5, 10, 15, 20, 30].map((n) => opt(String(n), String(p.statRange), n + '%')).join('')}</select><small class="muted">${t('set.price.range.d')}</small>
+      <span>${t('set.price.core')}</span><select data-price="coreCurrency">${opt('exalted', p.coreCurrency, 'Exalted Orb')}${opt('chaos', p.coreCurrency, 'Chaos Orb')}</select><small class="muted">${t('set.price.core.d')}</small>
+      <span>${t('set.price.seller')}</span><input type="checkbox" data-price="showSeller" ${p.showSeller ? 'checked' : ''}><small class="muted">${t('set.price.seller.d')}</small>
+    </div>
+  </section>`;
+}
+function setPrice(key, value) {
+  save('price.cfg', { ...priceCfg(), [key]: value });
+  if (key === 'enabled') startPrice();
+  ctx.toast(t('nat.saved'));
+}
 
 /** Accelerator text of a keydown ("Ctrl+Alt+D", "F6", "CapsLock"); null while only modifiers are down. */
 export function accelOf(e) {
@@ -96,7 +129,7 @@ function paint() {
   }
   if (!cfg) { body.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
   body.innerHTML = `${native.mode === 'dev' ? `<p class="nat-note">${t('nat.devMode')}</p>` : ''}
-    ${logSection()}${keysSection()}${overlaySection()}
+    ${logSection()}${keysSection()}${priceSection()}${overlaySection()}
     <section class="nat-sec"><h3>${t('nat.rules.title')}</h3><p class="nat-note">${t('nat.rules.text')}</p></section>`;
 }
 
@@ -104,6 +137,7 @@ async function refresh() {
   try {
     [cfg, log, cands] = await Promise.all([native.call('config_get'), native.call('log_state'), native.call('log_candidates')]);
     if (native.full()) [hk, env] = await Promise.all([native.call('hotkeys_state'), native.call('env')]);
+    if (native.full() && !leagues) native.call('price_leagues').then((r) => { leagues = r.list; paint(); }).catch(() => {});
   } catch (e) { ctx.toast(String(e?.message || e), false, true); }
   paint();
 }
@@ -132,6 +166,8 @@ function bind(d) {
     } else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
   };
   d.onchange = (e) => {
+    const pk = e.target.dataset.price;
+    if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : pk === 'statRange' ? Number(e.target.value) : e.target.value); return; }
     if (e.target.name === 'nat-mode' && e.target.value === 'auto') saveCfg({ ...cfg, log: { ...cfg.log, file: null } });
     if (e.target.dataset.nat === 'omnikey') saveCfg({ ...cfg, omnikey: e.target.checked });
   };

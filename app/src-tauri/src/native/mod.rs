@@ -1,11 +1,15 @@
 // Game integration (phase 2 of the Guia do Exilado merge). Split by concern:
 //   log.rs     Client.txt finder and tail (read only)
 //   win.rs     PoE2 focus check (read only), keys with GdE's safeguards, clipboard sequence
+//   trade.rs   price check network (trade site, poe.ninja) with the server's rate limits
+//   price.rs   price check window session (copy, show, place, close by itself)
 //   app.rs     Tauri glue: `native` command, `native:*` events, focus loop, global hotkeys, overlay windows
 // `Core` (config + log follower) has no Tauri dependency, so the browser dev server (examples/serve.rs) runs the same
 // watcher and hands its events to the UI through a poll endpoint.
 pub mod app;
 pub mod log;
+pub mod price;
+pub mod trade;
 pub mod win;
 
 use serde_json::{json, Value};

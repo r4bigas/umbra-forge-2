@@ -44,6 +44,11 @@ Porta a camada nativa do Guia do Exilado (MIT), com as mesmas regras (`docs/SEGU
   cronômetro por ato (pausa fora do jogo, AFK pela inatividade do Windows, hideout e login; CSV em `exports/` na pasta de
   dados do app) e HUD sobre o jogo. Segurar ESC no jogo abre o app por cima (um toque rápido vai para o jogo); ESC no app
   volta para o jogo. Check: `node tools/gde_campaign_check.mjs` (repete uma sessão de jogo no GuideEngine).
+- Checagem de preço (Ctrl+D fecha sozinho, Ctrl+Alt+D fixa; ligada em Integração com o jogo): uma tecla = um Ctrl+Alt+C no item e
+  uma busca. Janela `forge/js/overlay/price.js` (filtros, editor de qualidade e de runas, estimativa, câmbio com poe.ninja,
+  prévia do anúncio), lógica em `forge/js/gde/{item-parser,price-core}.js`, rede em `src-tauri/src/native/trade.rs` (só
+  www.pathofexile.com e poe.ninja, limites `X-Rate-Limit-*`/`Retry-After` por família, cache, dados do site em disco por 12 h).
+  Check: `node tools/gde_price_check.mjs`. As overlays nunca ficam com o foco, salvo a de preço enquanto se digita nela.
 
 ### Rede
 
