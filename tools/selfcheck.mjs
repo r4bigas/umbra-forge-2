@@ -114,3 +114,6 @@ await import('./gde_tools_check.mjs');
 // vendor search builder (Regex tab) and poe.ninja price logic (Economia tab)
 await import('./gde_regex_check.mjs');
 await import('./gde_economy_check.mjs');
+
+// app languages (en / pt / pt-en): dictionaries, t() fallback, game names
+await import('./i18n_check.mjs');

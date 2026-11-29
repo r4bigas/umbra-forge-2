@@ -98,6 +98,10 @@ SOFTWARE.
 area data and levels used by Exile-UI come from poedb / poe2db. Gem data used by Exile-UI comes from
 [Path of Building (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
 
+`names-pt.json` (official pt-BR names of classes, bases, uniques, areas, items and monsters, used by the `pt` language
+mode in `forge/js/i18n.js`) was extracted by Guia do Exilado from [poe2db](https://poe2db.tw/pt/), which takes them from
+the game data. Path of Exile 2 names are © Grinding Gear Games.
+
 `guide.json` was written from scratch by the Guia do Exilado project, as were the Guias tab content
 (`forge/js/gde/guides-data.js`, from poe2db pages) and its cover `assets/gde/guides/craft-basico.webp` (made for Guia do
 Exilado, not taken from the game).

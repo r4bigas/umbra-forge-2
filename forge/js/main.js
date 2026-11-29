@@ -8,20 +8,20 @@ import { renderRegex } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
 import { renderTools, startAlarms } from './gde/tools.js';
+import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmt = (v, d = 0) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const fmt = (v, d = 0) => Number(v).toLocaleString(locale(), { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const STORE = 'umbra-forge:v1';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// PoE2 classes (tree.classes names) in pt-BR
-const CLASS_PT = { Witch: 'Bruxa', Ranger: 'Patrulheira', Warrior: 'Guerreiro', Sorceress: 'Feiticeira', Huntress: 'Caçadora', Mercenary: 'Mercenário', Monk: 'Monge', Druid: 'Druida' };
+// PoE2 class name (tree.classes names) in the game language of the current mode
+const className = (n) => term('class.' + n, n);
 // a class's attributes: the ones its base exceeds the lowest base in ('all' when equal)
 const classAttr = (c) => { const b = { str: c.base_str, dex: c.base_dex, int: c.base_int }, lo = Math.min(...Object.values(b)); return Object.keys(b).filter((k) => b[k] > lo).join(' ') || 'all'; };
-const TYPE_LABEL = { normal: 'Passiva', notable: 'Notável', keystone: 'Keystone', mastery: 'Maestria', socket: 'Encaixe de Joia', ascStart: 'Ascendância', classStart: 'Início de classe' };
 
 let tree, renderer, gamedata = { gems: {}, displayStats: [] };
 // ws: PoE2 weapon set (1|2) of allocated nodes; attr: chosen attribute ('Str'|'Dex'|'Int') of attribute nodes
@@ -64,20 +64,20 @@ async function pobUndo(redo) {
   const tab = POB_UNDO[ui.view];
   try {
     const st = await engine.call('undo_state');
-    if (!st[tab][redo ? 'redo' : 'undo']) { toast(redo ? 'Nada para refazer' : 'Nada para desfazer', true); return; }
+    if (!st[tab][redo ? 'redo' : 'undo']) { toast(t(redo ? 'toast.nothingRedo' : 'toast.nothingUndo'), true); return; }
     await engine.call('undo', { tab, redo });
   } catch (e) { toast(String(e), false, true); return; }
   setView(ui.view);
   refreshEngine(tab);
-  toast(redo ? 'Refeito' : 'Desfeito', true);
+  toast(t(redo ? 'toast.redone' : 'toast.undone'), true);
 }
 function undo() {
   if (engine && POB_UNDO[ui.view]) return pobUndo(false);
-  if (!undoStack.past.length) return; undoStack.future.push(snapshot()); restore(undoStack.past.pop()); changed(); toast('Desfeito');
+  if (!undoStack.past.length) return; undoStack.future.push(snapshot()); restore(undoStack.past.pop()); changed(); toast(t('toast.undone'));
 }
 function redo() {
   if (engine && POB_UNDO[ui.view]) return pobUndo(true);
-  if (!undoStack.future.length) return; undoStack.past.push(snapshot()); restore(undoStack.future.pop()); changed(); toast('Refeito');
+  if (!undoStack.future.length) return; undoStack.past.push(snapshot()); restore(undoStack.future.pop()); changed(); toast(t('toast.redone'));
 }
 
 function changed() {
@@ -152,13 +152,13 @@ async function refreshEngine(kind) {
   // an older tree version (imported build, old save): PoB offers to convert it; the planner draws the latest tree only
   const mm = treeMismatch(tree.version, info.latestTreeVersion), tm = $('#tree-mismatch');
   tm.hidden = !mm;
-  if (mm) tm.innerHTML = `<span>A árvore da interface é <b>${esc(mm.ui)}</b>, o PoB2 usa <b>${esc(mm.pob)}</b>. Rode <code>tools/build_tree_data.py --poe2 ${esc(mm.pob.replace('.', '_'))}</code> e recompile.</span>`;
+  if (mm) tm.innerHTML = `<span>${t('tree.mismatch', { ui: esc(mm.ui), pob: esc(mm.pob), cmd: esc('tools/build_tree_data.py --poe2 ' + mm.pob.replace('.', '_')) })}</span>`;
   const tc = $('#tree-convert');
   tc.hidden = !info.treeOld;
   if (info.treeOld) {
-    tc.innerHTML = `<span>Esta árvore é da versão <b>${esc(info.treeVersionLabel)}</b>; o desenho usa a ${esc(info.latestTreeLabel)} e nós que mudaram podem não aparecer.</span>
-      <button type="button" class="btn sm primary" data-convert="one">Converter para ${esc(info.latestTreeLabel)}…</button>
-      <button type="button" class="btn sm" data-convert="all">Converter todas</button>`;
+    tc.innerHTML = `<span>${t('tree.old', { old: esc(info.treeVersionLabel), latest: esc(info.latestTreeLabel) })}</span>
+      <button type="button" class="btn sm primary" data-convert="one">${t('tree.convertOne', { v: esc(info.latestTreeLabel) })}</button>
+      <button type="button" class="btn sm" data-convert="all">${t('tree.convertAll')}</button>`;
     tc.onclick = (e) => { const b = e.target.closest('[data-convert]'); if (b) openPobPopup('tree_convert_open', { all: b.dataset.convert === 'all' }); };
   }
   if (['skills', 'items', 'config', 'main'].includes(kind) && ui.view === 'calcs') renderCalcs($('#view-calcs'));
@@ -174,13 +174,13 @@ async function refreshEngine(kind) {
 async function engineAction(act) {
   try {
     if (act === 'new-build') {
-      if (!confirm('Começar uma build nova? Itens, gemas e árvore atuais serão descartados (salve antes, se quiser).')) return;
+      if (!confirm(t('toast.newConfirm'))) return;
       await engine.call('new_build');
       await pullTree();
       goClass();
-      toast('Build nova — escolha a classe e comece pela árvore');
+      toast(t('toast.newBuild'));
     } else if (act === 'open-build') {
-      openBuildsDialog(async (name) => { await pullTree(); goClass(); toast(`"${name}" aberto`); });
+      openBuildsDialog(async (name) => { await pullTree(); goClass(); toast(t('toast.opened', { name })); });
     } else if (act === 'save-build') {
       const d = $('#save-dialog');
       $('#save-name').value = $('#build-name').textContent && $('#build-name').textContent !== 'Nova build' ? $('#build-name').textContent : '';
@@ -188,7 +188,7 @@ async function engineAction(act) {
       $('#save-form').onsubmit = async () => {
         const r = await engine.call('save_build', { name: $('#save-name').value.trim() });
         $('#build-name').textContent = r.name;
-        toast(`Salvo como "${r.name}" — abre também no Path of Building`);
+        toast(t('toast.saved', { name: r.name }));
       };
     }
   } catch (e) { toast(String(e), false, true); }
@@ -255,7 +255,7 @@ function zoomBy(f, ax = renderer.w / 2, ay = renderer.h / 2) {
 }
 function fitAll() { const b = tree.bounds; flyTo((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, minScale() / 0.8 * 0.95); }
 function goClass() { const n = tree.classStart.get(state.classIndex); if (n) flyTo(n.x, n.y, 0.28); }
-function goAsc() { const n = state.ascId && tree.ascStart.get(state.ascId); if (n) flyTo(n.groupRef.x, n.groupRef.y, 0.32); else toast('Escolha uma ascendância primeiro'); }
+function goAsc() { const n = state.ascId && tree.ascStart.get(state.ascId); if (n) flyTo(n.groupRef.x, n.groupRef.y, 0.32); else toast(t('toast.chooseAsc')); }
 
 function viewState() {
   return { alloc: state.alloc, mastery: state.mastery, ws: state.ws, attr: state.attr, classIndex: state.classIndex, ascId: state.ascId, hover: ui.hover, preview: ui.preview, matches: ui.matches, focus: ui.focus, heat: ui.heat, jewels: ui.jewels, tattoos: ui.tattoos };
@@ -287,21 +287,21 @@ function activate(node) {
   if (state.alloc.has(node.id)) {
     const orphans = tree.orphansOf(node, state);
     commit(() => orphans.forEach((n) => state.alloc.delete(n.id)));
-    toast(orphans.length > 1 ? `${orphans.length} passivas removidas` : `${node.name} removida`, true);
+    toast(orphans.length > 1 ? t('toast.removedMany', { n: orphans.length }) : t('toast.removedOne', { name: node.name }), true);
     return;
   }
   const path = tree.pathTo(node, state);
   if (!path) {
-    if (node.ascendancyName && node.ascendancyName !== state.ascId) toast('Este nó pertence a outra ascendância');
-    else if (node.type === 'classStart') toast('Troque de classe no painel lateral');
-    else toast('Sem caminho até este nó');
+    if (node.ascendancyName && node.ascendancyName !== state.ascId) toast(t('toast.otherAsc'));
+    else if (node.type === 'classStart') toast(t('toast.changeClass'));
+    else toast(t('toast.noPath'));
     return;
   }
   if (node.type === 'mastery') { openMastery(node, path); return; }
   if (node.isAttribute) { openAttr(node, path); return; }
   commit(() => allocPath(path));
   const pts = tree.countPoints(state);
-  if (pts.main > pts.mainMax || pts.asc > pts.ascMax) toast('Acima do limite de pontos', true);
+  if (pts.main > pts.mainMax || pts.asc > pts.ascMax) toast(t('toast.overLimit'), true);
 }
 
 function allocPath(path) { for (const n of path) state.alloc.add(n.id); }
@@ -328,20 +328,19 @@ function enginePreview(node) {
     ui.preview = { add: new Set(p.add || []), remove: new Set(p.remove || []) };
     const foot = $('#tip footer'), n = (p.add || p.remove).length;
     if (foot && p.blocked) foot.innerHTML = `<span class="tip-blocked">${esc(p.blocked)}</span>`;
-    else if (foot?.querySelector('.tip-cost')) foot.querySelector('.tip-cost').textContent = `${p.remove ? '−' : '+'}${n} ${n === 1 ? 'ponto' : 'pontos'}`;
+    else if (foot?.querySelector('.tip-cost')) foot.querySelector('.tip-cost').textContent = (p.remove ? '−' : '+') + tp('tip.points', n);
     requestDraw();
   }).catch(() => {});
 }
 
 // PoE2 attribute node: choose Strength, Dexterity or Intelligence (on allocation, or right click to change)
-const ATTR_PT = { Str: 'Força', Dex: 'Destreza', Int: 'Inteligência' };
 function openAttr(node, path) {
   const pop = $('#mastery');
   $('#tip').hidden = true;
   const cur = state.attr.get(node.id);
-  pop.innerHTML = `<header><span class="eyebrow">Atributo</span><h3>${esc(node.name)}</h3></header>
-    <ul role="listbox" aria-label="Escolha o atributo">${ATTRS.map((a) => `
-      <li><button type="button" role="option" class="attr-opt attr-${a.toLowerCase()}" data-attr="${a}" aria-selected="${a === cur}"><span class="eyebrow">${ATTR_PT[a]}</span><br>${attrStats(node, a).map(statHTML).join('<br>')}</button></li>`).join('')}
+  pop.innerHTML = `<header><span class="eyebrow">${t('pop.attr')}</span><h3>${esc(node.name)}</h3></header>
+    <ul role="listbox" aria-label="${t('pop.attrList')}">${ATTRS.map((a) => `
+      <li><button type="button" role="option" class="attr-opt attr-${a.toLowerCase()}" data-attr="${a}" aria-selected="${a === cur}"><span class="eyebrow">${term('attr.' + a)}</span><br>${attrStats(node, a).map(statHTML).join('<br>')}</button></li>`).join('')}
     </ul>`;
   const [sx, sy] = renderer.toScreen(node.x, node.y);
   placeFloating(pop, sx, sy);
@@ -361,16 +360,16 @@ function openAttr(node, path) {
 function setAllocMode(m) {
   ui.allocMode = ui.allocMode === m ? 0 : m;
   for (const b of $$('[data-action^="ws-"]')) b.setAttribute('aria-pressed', String(b.dataset.action === 'ws-' + ui.allocMode));
-  toast(ui.allocMode ? `Alocando no conjunto de armas ${ui.allocMode === 1 ? 'I' : 'II'}` : 'Alocação normal');
+  toast(ui.allocMode ? t('toast.wsMode', { s: ui.allocMode === 1 ? 'I' : 'II' }) : t('toast.wsNormal'));
 }
 
 function openMastery(node, path) {
   const pop = $('#mastery');
   $('#tip').hidden = true;
   const taken = new Set([...state.mastery].filter(([id]) => state.alloc.has(id) && tree.nodes.get(id)?.name === node.name && id !== node.id).map(([, e]) => String(e)));
-  pop.innerHTML = `<header><span class="eyebrow">Maestria</span><h3>${esc(node.name)}</h3></header>
-    <ul role="listbox" aria-label="Efeitos de ${esc(node.name)}">${node.masteryEffects.map((e) => `
-      <li><button type="button" role="option" data-effect="${e.effect}" ${taken.has(String(e.effect)) ? 'disabled title="Já escolhido em outra maestria igual"' : ''}>${e.stats.map(statHTML).join('<br>')}</button></li>`).join('')}
+  pop.innerHTML = `<header><span class="eyebrow">${term('node.mastery')}</span><h3>${esc(node.name)}</h3></header>
+    <ul role="listbox" aria-label="${t('pop.masteryList', { name: esc(node.name) })}">${node.masteryEffects.map((e) => `
+      <li><button type="button" role="option" data-effect="${e.effect}" ${taken.has(String(e.effect)) ? `disabled title="${t('pop.taken')}"` : ''}>${e.stats.map(statHTML).join('<br>')}</button></li>`).join('')}
     </ul>`;
   const [sx, sy] = renderer.toScreen(node.x, node.y);
   placeFloating(pop, sx, sy);
@@ -412,27 +411,27 @@ function showTip(node, sx, sy, info) {
   } else {
     body = `<ul class="tip-stats">${nodeStats(node, state).map((s) => `<li>${statHTML(s)}</li>`).join('')}</ul>`;
     const ws = state.ws.get(node.id);
-    if (ws) body += `<p class="tip-ws ws-${ws}">Conjunto de armas ${ws === 1 ? 'I' : 'II'}</p>`;
+    if (ws) body += `<p class="tip-ws ws-${ws}">${t('tip.weaponSet', { s: ws === 1 ? 'I' : 'II' })}</p>`;
     if (node.reminderText?.length) body += `<p class="tip-reminder">${node.reminderText.map(esc).join('<br>')}</p>`;
     if (node.flavourText) body += `<p class="tip-flavour">${esc(node.flavourText)}</p>`;
   }
   let foot = '';
   if (alloc) {
     const n = info?.remove?.length || 1;
-    foot = `<span class="tip-cost remove">−${n} ${n === 1 ? 'ponto' : 'pontos'}</span><span>${n > 1 ? 'Remove este nó e os desconectados' : 'Clique para remover'}</span>`;
+    foot = `<span class="tip-cost remove">−${tp('tip.points', n)}</span><span>${t(n > 1 ? 'tip.removeMany' : 'tip.clickRemove')}</span>`;
   } else if (info?.path) {
     const n = info.path.length;
     const extra = info.path.length > 1 ? aggregate(info.path.slice(0, -1).flatMap((p) => p.stats || [])) : [];
-    if (extra.length) body += `<div class="tip-path"><span class="eyebrow">No caminho (${n - 1})</span><ul>${extra.slice(0, 6).map((e) => `<li>${statHTML(e.text)}</li>`).join('')}${extra.length > 6 ? `<li class="more">+${extra.length - 6} outros</li>` : ''}</ul></div>`;
-    foot = `<span class="tip-cost">+${n} ${n === 1 ? 'ponto' : 'pontos'}</span><span>${ui.touchArmed === node ? 'Toque de novo para alocar' : 'Clique para alocar'}</span>`;
+    if (extra.length) body += `<div class="tip-path"><span class="eyebrow">${t('tip.onPath', { n: n - 1 })}</span><ul>${extra.slice(0, 6).map((e) => `<li>${statHTML(e.text)}</li>`).join('')}${extra.length > 6 ? `<li class="more">${t('tip.more', { n: extra.length - 6 })}</li>` : ''}</ul></div>`;
+    foot = `<span class="tip-cost">+${tp('tip.points', n)}</span><span>${t(ui.touchArmed === node ? 'tip.tapAgain' : 'tip.clickAlloc')}</span>`;
   } else if (!tree.usable(node, state)) {
-    foot = `<span>${node.ascendancyName ? 'Outra ascendância' : 'Indisponível para esta classe'}</span>`;
-  } else foot = '<span>Sem caminho disponível</span>';
+    foot = `<span>${t(node.ascendancyName ? 'tip.otherAsc' : 'tip.unavailable')}</span>`;
+  } else foot = `<span>${t('tip.noPath')}</span>`;
   tip.className = 'tip t-' + node.type + (alloc ? ' is-alloc' : '');
   const tattoo = ui.tattoos?.[node.id];
-  if (tattoo) body = `<p class="tip-tattoo">Tatuagem em ${esc(node.name)}</p><ul class="tip-stats">${(tattoo.stats || []).map((x) => `<li>${statHTML(x)}</li>`).join('')}</ul>`;
-  if (node.isAttribute && alloc) foot += '<span class="tip-hint">Botão direito: trocar atributo</span>';
-  tip.innerHTML = `<header><span class="eyebrow">${TYPE_LABEL[node.type]}${asc ? ' · ' + esc(asc) : ''}</span><h3>${esc(tattoo?.name || node.name)}</h3></header>${body}<div class="tip-pob"></div><footer>${foot}</footer>`;
+  if (tattoo) body = `<p class="tip-tattoo">${t('tip.tattoo', { name: esc(node.name) })}</p><ul class="tip-stats">${(tattoo.stats || []).map((x) => `<li>${statHTML(x)}</li>`).join('')}</ul>`;
+  if (node.isAttribute && alloc) foot += `<span class="tip-hint">${t('tip.swapAttr')}</span>`;
+  tip.innerHTML = `<header><span class="eyebrow">${term('node.' + node.type)}${asc ? ' · ' + esc(asc) : ''}</span><h3>${esc(tattoo?.name || node.name)}</h3></header>${body}<div class="tip-pob"></div><footer>${foot}</footer>`;
   placeFloating(tip, sx, sy);
   if (engine) pobDiff(node, sx, sy);
 }
@@ -453,7 +452,7 @@ function pobDiff(node, sx, sy) {
     box.innerHTML = `<span class="eyebrow">${esc(text(lines[start]).replace(/:$/, ''))}</span>`
       + (rows.length ? `<ul>${rows.map((l) => /^(Allocating|Unallocating|Removing)/.test(text(l))
         ? `<li class="eyebrow sub">${esc(text(l).replace(/:$/, ''))}</li>`
-        : `<li>${l.runs.map(([t, c]) => `<span style="color:${c}">${esc(t)}</span>`).join('')}</li>`).join('')}</ul>` : '<p class="muted">Sem mudança nos números exibidos.</p>');
+        : `<li>${l.runs.map(([t, c]) => `<span style="color:${c}">${esc(t)}</span>`).join('')}</li>`).join('')}</ul>` : `<p class="muted">${t('tip.noChange')}</p>`);
     placeFloating($('#tip'), sx, sy);
   }, 140);
 }
@@ -560,7 +559,7 @@ function runSearch(q) {
   ui.matches = new Set(list.map((n) => n.id));
   ui.focus = null;
   const out = $('#search-count');
-  out.textContent = q.trim().length < 2 ? '' : list.length ? `${list.length} ${list.length === 1 ? 'nó' : 'nós'}` : 'nenhum';
+  out.textContent = q.trim().length < 2 ? '' : list.length ? tp('tree.count', list.length) : t('tree.countNone');
   $('#search-nav').hidden = !list.length;
   requestDraw();
 }
@@ -570,7 +569,7 @@ function stepSearch(dir) {
   let i = L.findIndex((n) => n.id === ui.focus);
   i = (i + dir + L.length) % L.length;
   ui.focus = L[i].id;
-  $('#search-count').textContent = `${i + 1} de ${L.length}`;
+  $('#search-count').textContent = t('tree.countPos', { i: i + 1, n: L.length });
   flyTo(L[i].x, L[i].y, Math.max(renderer.cam.s, 0.3));
 }
 
@@ -579,7 +578,7 @@ function renderCharacter() {
   const cls = tree.classes[state.classIndex];
   $('#class-grid').innerHTML = tree.classes.map((c, i) => `
     <button type="button" class="class-btn a-${classAttr(c).replace(' ', '-')}" aria-pressed="${i === state.classIndex}" data-class="${i}">
-      <span class="attr-dots" aria-hidden="true">${classAttr(c).split(' ').map((a) => `<i class="d-${a}"></i>`).join('')}</span>${esc(CLASS_PT[c.name] || c.name)}
+      <span class="attr-dots" aria-hidden="true">${classAttr(c).split(' ').map((a) => `<i class="d-${a}"></i>`).join('')}</span>${esc(className(c.name))}
     </button>`).join('');
   const asc = tree.ascendancyList(state.classIndex);
   $('#asc-grid').innerHTML = asc.map((a, i) => `
@@ -587,8 +586,8 @@ function renderCharacter() {
       <span class="asc-art" style="${ascArtStyle(a.id, 46)}" aria-hidden="true"></span>
       <span class="asc-name">${esc(a.name)}</span>
     </button>`).join('');
-  $('#char-title').textContent = state.ascIndex ? asc[state.ascIndex - 1].name : cls.name;
-  $('#char-sub').textContent = `${CLASS_PT[cls.name] || cls.name} · nível ${state.level}`;
+  $('#char-title').textContent = state.ascIndex ? asc[state.ascIndex - 1].name : className(cls.name);
+  $('#char-sub').textContent = t('side.levelSub', { cls: className(cls.name), n: state.level });
   $('#level').value = state.level;
   $('#level-out').textContent = state.level;
   $('#go-asc').disabled = !state.ascId;
@@ -606,22 +605,22 @@ function renderSide() {
   const pts = tree.countPoints(state);
   const meter = (v, max) => `<div class="meter ${v > max ? 'over' : ''}" role="meter" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${v}"><i style="--p:${Math.min(1, v / max)}"></i></div>`;
   $('#points').innerHTML = `
-    <div class="pt"><div class="pt-row"><span>Passivas</span><b class="num">${pts.main}<small>/${pts.mainMax}</small></b></div>${meter(pts.main, pts.mainMax)}</div>
-    <div class="pt"><div class="pt-row"><span>Ascendância</span><b class="num">${pts.asc}<small>/${pts.ascMax}</small></b></div>${meter(pts.asc, pts.ascMax)}</div>
-    ${pts.ws1 || pts.ws2 ? `<p class="pt-ws">Conjuntos de armas: <b class="ws-1 num">I ${pts.ws1}</b> · <b class="ws-2 num">II ${pts.ws2}</b></p>` : ''}`;
+    <div class="pt"><div class="pt-row"><span>${t('side.passives')}</span><b class="num">${pts.main}<small>/${pts.mainMax}</small></b></div>${meter(pts.main, pts.mainMax)}</div>
+    <div class="pt"><div class="pt-row"><span>${t('side.asc')}</span><b class="num">${pts.asc}<small>/${pts.ascMax}</small></b></div>${meter(pts.asc, pts.ascMax)}</div>
+    ${pts.ws1 || pts.ws2 ? `<p class="pt-ws">${t('side.weaponSets')} <b class="ws-1 num">I ${pts.ws1}</b> · <b class="ws-2 num">II ${pts.ws2}</b></p>` : ''}`;
   $('#core').innerHTML = `
-    <div class="pool life"><span>Vida</span><b class="num">${sum.ci ? '1 <small>CI</small>' : fmt(sum.life)}</b><small>${sum.incLife ? `+${sum.incLife}% aumentada` : 'sem % da árvore'}</small></div>
-    <div class="pool mana"><span>Mana</span><b class="num">${fmt(sum.mana)}</b><small>base + Int</small></div>
+    <div class="pool life"><span>${term('stat.life')}</span><b class="num">${sum.ci ? '1 <small>CI</small>' : fmt(sum.life)}</b><small>${sum.incLife ? t('side.incLife', { n: sum.incLife }) : t('side.noIncLife')}</small></div>
+    <div class="pool mana"><span>${term('stat.mana')}</span><b class="num">${fmt(sum.mana)}</b><small>${t('side.manaSub')}</small></div>
     <div class="attrs">
-      <div class="attr str"><span>For</span><b class="num">${sum.str}</b></div>
-      <div class="attr dex"><span>Des</span><b class="num">${sum.dex}</b></div>
-      <div class="attr int"><span>Int</span><b class="num">${sum.int}</b></div>
+      <div class="attr str"><span>${term('attr.short.Str')}</span><b class="num">${sum.str}</b></div>
+      <div class="attr dex"><span>${term('attr.short.Dex')}</span><b class="num">${sum.dex}</b></div>
+      <div class="attr int"><span>${term('attr.short.Int')}</span><b class="num">${sum.int}</b></div>
     </div>
-    <div class="res">${['Fire', 'Cold', 'Lightning', 'Chaos'].map((el) => `<div class="r r-${el.toLowerCase()}"><span>${{ Fire: 'Fogo', Cold: 'Gelo', Lightning: 'Raio', Chaos: 'Caos' }[el]}</span><b class="num">+${sum.res[el]}%</b></div>`).join('')}</div>
-    <p class="hint">Estimativa só da árvore (sem equipamento). Números completos do PoB aparecem em <button type="button" class="linkish" data-goto="build">Build</button> ao importar.</p>`;
+    <div class="res">${['Fire', 'Cold', 'Lightning', 'Chaos'].map((el) => `<div class="r r-${el.toLowerCase()}"><span>${term('element.' + el)}</span><b class="num">+${sum.res[el]}%</b></div>`).join('')}</div>
+    <p class="hint">${t('side.hint', { link: `<button type="button" class="linkish" data-goto="build">${t('nav.build')}</button>` })}</p>`;
   $('#keystones').innerHTML = sum.keystones.length
     ? sum.keystones.map((k) => `<button type="button" class="chip" data-focus="${k.id}">${esc(k.name)}</button>`).join('')
-    : '<span class="muted">Nenhuma keystone alocada</span>';
+    : `<span class="muted">${t('side.noKeystones')}</span>`;
   const byCat = {};
   for (const e of sum.agg) (byCat[e.cat] ||= []).push(e);
   const order = ['off', 'def', 'life', 'attr', 'misc'];
@@ -631,7 +630,7 @@ function renderSide() {
     if (!rows.length) return '';
     return `<details open><summary><span>${CAT_LABEL[c]}</span><small class="num">${rows.length}</small></summary><ul>${rows.map((e) => `<li>${statHTML(e.text)}</li>`).join('')}</ul></details>`;
   }).join('');
-  $('#stat-list').innerHTML = body || `<div class="empty"><p>${state.alloc.size ? 'Nada corresponde ao filtro.' : 'Clique em qualquer passiva para traçar o caminho a partir da classe.'}</p></div>`;
+  $('#stat-list').innerHTML = body || `<div class="empty"><p>${t(state.alloc.size ? 'side.noMatch' : 'side.empty')}</p></div>`;
 }
 
 // ---------------------------------------------------------------- import / export
@@ -647,24 +646,24 @@ async function doImport(ev) {
   const btn = $('#import-go');
   const err = $('#import-error');
   const code = $('#import-code').value;
-  if (!code.trim()) { err.textContent = 'Cole um código de build do Path of Building.'; err.hidden = false; return; }
-  btn.disabled = true; btn.textContent = 'Importando…';
+  if (!code.trim()) { err.textContent = t('import.empty'); err.hidden = false; return; }
+  btn.disabled = true; btn.textContent = t('import.going');
   if (engine) {
     try {
       await engine.call('load_code', { code: code.trim() });
       $('#import-dialog').close();
       await pullTree();
       goClass();
-      toast('Build importado — calculado pelo motor do Path of Building');
+      toast(t('toast.imported'));
     } catch (e) { err.textContent = String(e).replace(/^.*?error: /i, ''); err.hidden = false; }
-    finally { btn.disabled = false; btn.textContent = 'Importar build'; }
+    finally { btn.disabled = false; btn.textContent = t('import.go'); }
     return;
   }
   try {
     const xml = await decodeCode(code);
     const b = parseBuild(xml);
     b.classIndex = tree.classIndexOf(b.classIndex); // the build stores PoB2's classId
-    if (b.classIndex < 0 || b.classIndex >= tree.classes.length) throw new Error('Classe desconhecida no build.');
+    if (b.classIndex < 0 || b.classIndex >= tree.classes.length) throw new Error(t('import.badClass'));
     ui.imported = b;
     commit(() => {
       state.classIndex = b.classIndex; state.ascIndex = b.ascIndex; state.ascId = tree.ascendancyId(b.classIndex, b.ascIndex);
@@ -676,21 +675,22 @@ async function doImport(ev) {
     $('#import-dialog').close();
     renderBuild();
     goClass();
-    toast(`Build importado${b.treeVersion && b.treeVersion !== tree.version.replace('.', '_') ? ` (árvore ${b.treeVersion.replace('_', '.')} → ${tree.version})` : ''}${missing ? ` · ${missing} nós de cluster jewel mantidos na exportação` : ''}`);
+    toast(t('toast.importedWeb', { tree: b.treeVersion && b.treeVersion !== tree.version.replace('.', '_') ? t('toast.importTree', { from: b.treeVersion.replace('_', '.'), to: tree.version }) : '',
+      missing: missing ? t('toast.importMissing', { n: missing }) : '' }));
   } catch (e) {
     err.textContent = e.message; err.hidden = false;
-  } finally { btn.disabled = false; btn.textContent = 'Importar build'; }
+  } finally { btn.disabled = false; btn.textContent = t('import.go'); }
 }
 async function doExport() {
   try {
     const code = engine ? (await engine.call('export')).code : await encodeCode(serializeBuild(ui.imported, state, tree));
     await navigator.clipboard.writeText(code);
-    toast('Código PoB copiado — cole em Import/Export Build no Path of Building');
-  } catch (e) { toast('Não consegui copiar: ' + e.message, false, true); }
+    toast(t('toast.exported'));
+  } catch (e) { toast(t('toast.copyFail', { err: e.message }), false, true); }
 }
 async function doShare() {
-  try { await navigator.clipboard.writeText(location.href); toast('Link da árvore copiado'); }
-  catch { toast('Copie o endereço da barra do navegador', false, true); }
+  try { await navigator.clipboard.writeText(location.href); toast(t('toast.shared')); }
+  catch { toast(t('toast.shareFail'), false, true); }
 }
 
 // ---------------------------------------------------------------- build view
@@ -707,9 +707,9 @@ function renderBuild() {
   if (!b) {
     root.innerHTML = `<div class="empty-state">
       <div class="glyph" aria-hidden="true">${icon('import', 28)}</div>
-      <h2>Nenhum build importado</h2>
-      <p>Cole um código do Path of Building para ver os números calculados pelo PoB, as gemas e o equipamento, lado a lado com a árvore.</p>
-      <button type="button" class="btn primary" data-action="import">${icon('import')}Importar código PoB</button>
+      <h2>${t('build.emptyTitle')}</h2>
+      <p>${t('build.emptyText')}</p>
+      <button type="button" class="btn primary" data-action="import">${icon('import')}${t('build.emptyCta')}</button>
     </div>`;
     return;
   }
@@ -718,11 +718,11 @@ function renderBuild() {
   const dpsKey = ['FullDPS', 'CombinedDPS', 'TotalDPS', 'TotalDotDPS'].find((k) => has(k) && S[k] > 0);
   const tiles = [
     dpsKey && ['DPS', S[dpsKey], dpsKey === 'FullDPS' ? 'Full DPS' : dpsKey === 'CombinedDPS' ? 'Combined DPS' : 'Hit DPS', 'dps'],
-    has('Life') && ['Vida', S.Life, has('LifeUnreserved') ? `${fmt(S.LifeUnreserved)} livre` : '', 'life'],
-    has('EnergyShield') && S.EnergyShield > 0 && ['Escudo de Energia', S.EnergyShield, '', 'es'],
-    has('Mana') && ['Mana', S.Mana, has('ManaUnreserved') ? `${fmt(S.ManaUnreserved)} livre` : '', 'mana'],
+    has('Life') && [term('stat.life'), S.Life, has('LifeUnreserved') ? t('build.free', { n: fmt(S.LifeUnreserved) }) : '', 'life'],
+    has('EnergyShield') && S.EnergyShield > 0 && [term('stat.es'), S.EnergyShield, '', 'es'],
+    has('Mana') && [term('stat.mana'), S.Mana, has('ManaUnreserved') ? t('build.free', { n: fmt(S.ManaUnreserved) }) : '', 'mana'],
     has('TotalEHP') && ['EHP', S.TotalEHP, 'Effective Hit Pool', 'ehp'],
-    has('PhysicalMaximumHitTaken') && ['Max hit físico', S.PhysicalMaximumHitTaken, '', 'phys'],
+    has('PhysicalMaximumHitTaken') && [t('build.maxPhys'), S.PhysicalMaximumHitTaken, '', 'phys'],
   ].filter(Boolean);
   const res = ['Fire', 'Cold', 'Lightning', 'Chaos'].filter((el) => has(el + 'Resist'));
   const known = new Set(['Life', 'EnergyShield', 'Mana', 'TotalEHP', 'PhysicalMaximumHitTaken', 'FireResist', 'ColdResist', 'LightningResist', 'ChaosResist', dpsKey]);
@@ -736,31 +736,31 @@ function renderBuild() {
   const loose = groups.filter((s) => !s.slot || !equipped.has(s.slot));
   const skillGroup = (s) => `
         <div class="sk ${s.enabled ? '' : 'off'} ${s.index === b.mainGroup ? 'main' : ''}">
-          <div class="sk-head"><span>${esc(s.label || s.gems.find((g) => !g.support && !/Support$/.test(g.name))?.name || 'Grupo ' + s.index)}</span>${s.index === b.mainGroup ? '<em>principal</em>' : s.enabled ? '' : '<em class="dim">desativado</em>'}</div>
+          <div class="sk-head"><span>${esc(s.label || s.gems.find((g) => !g.support && !/Support$/.test(g.name))?.name || t('build.group', { n: s.index }))}</span>${s.index === b.mainGroup ? `<em>${t('build.main')}</em>` : s.enabled ? '' : `<em class="dim">${t('build.disabled')}</em>`}</div>
           <ul>${s.gems.map((g) => `<li class="${g.enabled ? '' : 'off'}"><i class="gem g-${gemColor(g)}" aria-hidden="true"></i><span>${esc(g.name)}</span><small class="num">${g.level}${g.quality ? '/' + g.quality : ''}</small></li>`).join('')}</ul>
         </div>`;
   root.innerHTML = `
     <header class="build-head">
       <div class="build-id">
         ${asc ? `<span class="asc-art lg" style="${ascArtStyle(asc.id, 84)}" aria-hidden="true"></span>` : ''}
-        <div><span class="eyebrow">Build importado · árvore ${esc((b.treeVersion || tree.version).replace('_', '.'))}</span>
-        <h2>${esc(asc ? asc.name : tree.classes[state.classIndex].name)} <small>nível ${b.level}</small></h2>
-        <p class="muted">${esc(b.skills[b.mainGroup - 1]?.gems.find((g) => !g.support)?.name || 'Skill principal não definida')}</p></div>
+        <div><span class="eyebrow">${t('build.eyebrow', { v: esc((b.treeVersion || tree.version).replace('_', '.')) })}</span>
+        <h2>${esc(asc ? asc.name : className(tree.classes[state.classIndex].name))} <small>${t('build.level', { n: b.level })}</small></h2>
+        <p class="muted">${esc(b.skills[b.mainGroup - 1]?.gems.find((g) => !g.support)?.name || t('build.noMain'))}</p></div>
       </div>
-      <div class="build-actions"><button type="button" class="btn" data-goto="tree">${icon('tree')}Ver na árvore</button><button type="button" class="btn primary" data-action="export">${icon('copy')}Copiar código</button></div>
+      <div class="build-actions"><button type="button" class="btn" data-goto="tree">${icon('tree')}${t('build.viewTree')}</button><button type="button" class="btn primary" data-action="export">${icon('copy')}${t('build.copyCode')}</button></div>
     </header>
-    <section class="tiles" aria-label="Números do PoB">${tiles.map(([l, v, sub, cls]) => `<div class="tile ${cls}"><span>${l}</span><b class="num">${fmt(v, v < 100 ? 1 : 0)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`).join('')}
-      ${res.length ? `<div class="tile res-tile"><span>Resistências</span><div class="res">${res.map((el) => `<div class="r r-${el.toLowerCase()}"><span>${{ Fire: 'Fogo', Cold: 'Gelo', Lightning: 'Raio', Chaos: 'Caos' }[el]}</span><b class="num ${S[el + 'Resist'] < (el === 'Chaos' ? 0 : 75) ? 'low' : ''}">${fmt(S[el + 'Resist'])}%</b></div>`).join('')}</div></div>` : ''}
+    <section class="tiles" aria-label="${t('build.tiles')}">${tiles.map(([l, v, sub, cls]) => `<div class="tile ${cls}"><span>${l}</span><b class="num">${fmt(v, v < 100 ? 1 : 0)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`).join('')}
+      ${res.length ? `<div class="tile res-tile"><span>${term('stat.resists')}</span><div class="res">${res.map((el) => `<div class="r r-${el.toLowerCase()}"><span>${term('element.' + el)}</span><b class="num ${S[el + 'Resist'] < (el === 'Chaos' ? 0 : 75) ? 'low' : ''}">${fmt(S[el + 'Resist'])}%</b></div>`).join('')}</div></div>` : ''}
     </section>
     <div class="build-cols">
-      <section class="panel"><h3>Equipamento e gemas</h3><div class="items">${b.slots.map(({ slot, item }) => `
+      <section class="panel"><h3>${t('build.gear')}</h3><div class="items">${b.slots.map(({ slot, item }) => `
         <article class="item r-${item.rarity.toLowerCase()}"><header><span class="slot">${esc(slotPt(slot))}</span><h4>${esc(item.name)}</h4>${item.base ? `<p>${esc(item.base)}</p>` : ''}${socketPips(item.sockets)}</header>
         ${groupsFor(slot).map(skillGroup).join('')}
         ${item.implicits.length ? `<ul class="impl">${item.implicits.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
-        <ul>${item.mods.slice(0, 10).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${item.flags?.length ? `<p class="flags">${item.flags.map(esc).join(' · ')}</p>` : ''}</article>`).join('') || '<p class="muted">Sem itens equipados.</p>'}
-        ${loose.length ? `<article class="item loose"><header><span class="slot">Sem item</span><h4>Gemas fora de slot</h4><p>Concedidas por itens ou sem slot definido</p></header>${loose.map(skillGroup).join('')}</article>` : ''}</div></section>
-      <section class="panel"><h3>Todos os números</h3>${rows.length ? `<table class="stat-table"><tbody>${rows.map(([k, label, f]) => `<tr><th scope="row">${esc(label)}</th><td class="num">${fmt(S[k], /\.\d/.test(f) ? 2 : 0)}${f.includes('%%') ? '%' : f.endsWith('s') ? 's' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">O código não trouxe PlayerStats — salve o build no PoB antes de exportar.</p>'}
-      ${b.notes ? `<h3>Notas</h3><pre class="notes">${esc(b.notes.replace(/\^x?[0-9A-Fa-f]{1,6}/g, ''))}</pre>` : ''}</section>
+        <ul>${item.mods.slice(0, 10).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${item.flags?.length ? `<p class="flags">${item.flags.map(esc).join(' · ')}</p>` : ''}</article>`).join('') || `<p class="muted">${t('build.noItems')}</p>`}
+        ${loose.length ? `<article class="item loose"><header><span class="slot">${t('build.noSlot')}</span><h4>${t('build.looseGems')}</h4><p>${t('build.looseHint')}</p></header>${loose.map(skillGroup).join('')}</article>` : ''}</div></section>
+      <section class="panel"><h3>${t('build.allNumbers')}</h3>${rows.length ? `<table class="stat-table"><tbody>${rows.map(([k, label, f]) => `<tr><th scope="row">${esc(label)}</th><td class="num">${fmt(S[k], /\.\d/.test(f) ? 2 : 0)}${f.includes('%%') ? '%' : f.endsWith('s') ? 's' : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${t('build.noStats')}</p>`}
+      ${b.notes ? `<h3>${t('build.notes')}</h3><pre class="notes">${esc(b.notes.replace(/\^x?[0-9A-Fa-f]{1,6}/g, ''))}</pre>` : ''}</section>
     </div>`;
 }
 
@@ -797,6 +797,7 @@ const ICONS = {
   book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/>',
   wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 6.3 17 4l3 3-2.3 2.3"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 };
 export function icon(name, size = 18) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -804,12 +805,51 @@ export function icon(name, size = 18) {
 
 let toastTimer;
 function toast(msg, withUndo = false, isError = false) {
-  const t = $('#toast');
-  t.innerHTML = `<span>${esc(msg)}</span>${withUndo ? '<button type="button" data-action="undo">Desfazer</button>' : ''}`;
-  t.classList.toggle('err', isError);
-  t.classList.add('show');
+  const el = $('#toast');
+  el.innerHTML = `<span>${esc(msg)}</span>${withUndo ? `<button type="button" data-action="undo">${t('toast.undo')}</button>` : ''}`;
+  el.classList.toggle('err', isError);
+  el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), withUndo ? 5000 : 3200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), withUndo ? 5000 : 3200);
+}
+
+// ---------------------------------------------------------------- language (header globe button, every tab)
+function renderVersions() {
+  $('#tree-version').textContent = t('side.treeBadge', { v: tree.version });
+  // game version from PoB2's tree data (latest tree), never a hardcoded league
+  $('#game-version').textContent = 'PoE2 ' + tree.version;
+}
+function renderLangMenu() {
+  const cur = getLang(), m = $('#lang-menu');
+  m.setAttribute('aria-label', t('lang.menu'));
+  m.innerHTML = LANGS.map((l) => `<button type="button" role="menuitemradio" aria-checked="${l === cur}" data-lang="${l}" lang="${l === 'en' ? 'en' : 'pt-BR'}">${esc(LANG_NAMES[l])}</button>`).join('')
+    + `<p>${esc(t('lang.note'))}</p>`;
+}
+function langMenu(open) {
+  const m = $('#lang-menu'), b = $('#lang-btn');
+  if (open === undefined) open = m.hidden;
+  if (open) renderLangMenu();
+  m.hidden = !open;
+  b.setAttribute('aria-expanded', String(open));
+  if (open) (m.querySelector('[aria-checked="true"]') || m.querySelector('button'))?.focus();
+}
+function langMenuKeys(e) {
+  const items = $$('#lang-menu button'), i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); langMenu(false); $('#lang-btn').focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
+  else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1]?.focus(); }
+  else if (e.key === 'Tab') langMenu(false);
+}
+// a mode change re-renders the open view and the shell; static [data-i18n] text is refilled by setLang itself
+function langChanged() {
+  if (!tree) return;
+  renderVersions();
+  renderSide();
+  renderCharacter();
+  if (!$('#lang-menu').hidden) renderLangMenu();
+  const f = document.activeElement;
+  setView(ui.view);
+  f?.focus?.({ preventScroll: true }); // setView moves focus to #main; keep it on the language button
 }
 
 // Tab groups: "Build" (planner tabs) and "Exilado" (Guia do Exilado tools, data-g="gde"). A view's group comes from
@@ -851,6 +891,9 @@ function setView(v) {
 
 function bindShell() {
   document.addEventListener('click', (e) => {
+    if (!$('#lang-menu').hidden && !e.target.closest('.lang-wrap')) langMenu(false);
+    const lb = e.target.closest('[data-lang]');
+    if (lb) { langMenu(false); $('#lang-btn').focus(); if (lb.dataset.lang !== getLang()) setLang(lb.dataset.lang); return; }
     const g = e.target.closest('[data-goto]');
     if (g) { setView(g.dataset.goto); return; }
     const tg = e.target.closest('[data-tabgroup]');
@@ -858,8 +901,8 @@ function bindShell() {
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
-      ({ import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
-        reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast('Árvore limpa', true); },
+      ({ lang: () => langMenu(), import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
+        reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast(t('toast.treeReset'), true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),
         timeless: () => engine && openPobPopup('timeless_open'),
@@ -873,7 +916,7 @@ function bindShell() {
       const had = state.alloc.size;
       commit(() => { state.classIndex = ci; state.ascIndex = 0; state.ascId = null; state.alloc = new Set(); state.mastery = new Map(); });
       goClass();
-      if (had) toast(`Classe trocada para ${CLASS_PT[tree.classes[ci].name] || tree.classes[ci].name}`, true);
+      if (had) toast(t('toast.classChanged', { name: className(tree.classes[ci].name) }), true);
       return;
     }
     const as = e.target.closest('[data-asc]');
@@ -888,12 +931,14 @@ function bindShell() {
     const f = e.target.closest('[data-focus]');
     if (f) { const n = tree.nodes.get(f.dataset.focus); if (n) { setView('tree'); ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); } }
   });
-  $('#level').addEventListener('input', (e) => { state.level = Number(e.target.value); $('#level-out').textContent = state.level; renderSide(); $('#char-sub').textContent = `${CLASS_PT[tree.classes[state.classIndex].name] || tree.classes[state.classIndex].name} · nível ${state.level}`; });
+  $('#level').addEventListener('input', (e) => { state.level = Number(e.target.value); $('#level-out').textContent = state.level; renderSide(); $('#char-sub').textContent = t('side.levelSub', { cls: className(tree.classes[state.classIndex].name), n: state.level }); });
   $('#level').addEventListener('change', () => { save(); if (engine) engine.call('set_level', { level: state.level }).then(() => refreshEngine('level')); });
   $('#stat-filter').addEventListener('input', renderSide);
   const si = $('#search');
   si.addEventListener('input', () => runSearch(si.value));
   si.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stepSearch(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { si.value = ''; runSearch(''); si.blur(); } });
+  $('#lang-menu').addEventListener('keydown', langMenuKeys);
+  onLangChange(langChanged);
   $('#import-form').addEventListener('submit', doImport);
   $('#import-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   $('#import-cancel').addEventListener('click', () => $('#import-dialog').close());
@@ -918,19 +963,18 @@ function bindShell() {
 }
 
 async function boot() {
+  applyI18n(); // index.html ships the pt text; 'en' mode swaps it before the tree loads
   const status = $('#boot');
   try {
     [tree, gamedata] = await Promise.all([loadTree('../assets/tree/tree.json'), fetch('../assets/tree/gamedata.json').then((r) => r.json()).catch(() => gamedata)]);
   } catch (e) {
-    status.innerHTML = `<p>Não foi possível carregar os dados da árvore.</p><p class="muted">${esc(e.message)} — rode <code>python tools/build_tree_data.py</code> e sirva a pasta por HTTP.</p>`;
+    status.innerHTML = `<p>${t('boot.fail')}</p><p class="muted">${t('boot.failHint', { err: esc(e.message) })}</p>`;
     return;
   }
   renderer = new Renderer($('#tree'), tree);
   renderer.onNeedsDraw = requestDraw;
   window.__forge = { renderer, tree, state }; // debug handle for devtools
-  $('#tree-version').textContent = 'Árvore ' + tree.version;
-  // game version from PoB2's tree data (latest tree), never a hardcoded league
-  $('#game-version').textContent = 'PoE2 ' + tree.version;
+  renderVersions();
   bindShell();
   bindCanvas();
   let restored = false;

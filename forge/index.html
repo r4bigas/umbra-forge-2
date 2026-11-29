@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Umbra Forge 2 — Planejador de Builds</title>
-  <meta name="description" content="Umbra Forge 2: planejador de builds de Path of Exile 2 com o motor do Path of Building (PoE2), a árvore passiva real e importação de códigos PoB2.">
+  <title data-i18n="app.title">Umbra Forge 2 — Planejador de Builds</title>
+  <meta name="description" data-i18n-content="app.description" content="Umbra Forge 2: planejador de builds de Path of Exile 2 com o motor do Path of Building (PoE2), a árvore passiva real e importação de códigos PoB2.">
   <meta name="theme-color" content="#0b0a09">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,55 +14,60 @@
   <link rel="preload" href="../assets/tree/tree.json" as="fetch" crossorigin>
 </head>
 <body data-view="tree" data-group="build">
-  <a class="skip" href="#main">Pular para o conteúdo</a>
+  <a class="skip" href="#main" data-i18n="app.skip">Pular para o conteúdo</a>
 
   <header class="bar">
-    <button type="button" class="icon-btn side-toggle" data-action="toggle-side" aria-label="Painel do personagem" data-icon="panel"></button>
-    <a class="brand" href="./" aria-label="Umbra Forge — início">
+    <button type="button" class="icon-btn side-toggle" data-action="toggle-side" aria-label="Painel do personagem" data-i18n-aria="bar.panel" data-icon="panel"></button>
+    <a class="brand" href="./" aria-label="Umbra Forge — início" data-i18n-aria="bar.home">
       <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 8v16M9.5 12 16 16l6.5-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/></svg>
       <span>Umbra<em>Forge</em></span>
     </a>
-    <nav class="tabs" aria-label="Seções">
-      <span class="tab-groups" role="group" aria-label="Grupo de abas">
-        <button type="button" data-tabgroup="build" aria-pressed="true">Build</button>
-        <button type="button" data-tabgroup="gde" aria-pressed="false" title="Ferramentas do Guia do Exilado">Exilado</button>
+    <nav class="tabs" aria-label="Seções" data-i18n-aria="nav.sections">
+      <span class="tab-groups" role="group" aria-label="Grupo de abas" data-i18n-aria="nav.groups">
+        <button type="button" data-tabgroup="build" aria-pressed="true" data-i18n="nav.build">Build</button>
+        <button type="button" data-tabgroup="gde" aria-pressed="false" title="Ferramentas do Guia do Exilado" data-i18n-title="nav.gdeTitle" data-i18n="nav.gde">Exilado</button>
       </span>
-      <button type="button" data-goto="tree" aria-current="page" data-icon="tree" data-size="16">Árvore</button>
-      <button type="button" class="web-only" data-goto="build" aria-current="false" data-icon="import" data-size="16">Build</button>
-      <button type="button" class="engine-only" data-goto="skills" aria-current="false" data-icon="gem" data-size="16">Skills</button>
-      <button type="button" class="engine-only" data-goto="items" aria-current="false" data-icon="shield" data-size="16">Itens</button>
-      <button type="button" class="engine-only" data-goto="calcs" aria-current="false" data-icon="calc" data-size="16">Cálculos</button>
-      <button type="button" class="engine-only" data-goto="config" aria-current="false" data-icon="sliders" data-size="16">Config</button>
-      <button type="button" class="engine-only" data-goto="notes" aria-current="false" data-icon="note" data-size="16">Notas</button>
-      <button type="button" class="engine-only" data-goto="import" aria-current="false" data-icon="import" data-size="16">Conta</button>
-      <button type="button" class="engine-only" data-goto="party" aria-current="false" data-icon="users" data-size="16">Party</button>
-      <button type="button" class="engine-only" data-goto="compare" aria-current="false" data-icon="compare" data-size="16">Comparar</button>
+      <button type="button" data-goto="tree" aria-current="page" data-icon="tree" data-size="16" data-i18n="nav.tree">Árvore</button>
+      <button type="button" class="web-only" data-goto="build" aria-current="false" data-icon="import" data-size="16" data-i18n="nav.build">Build</button>
+      <button type="button" class="engine-only" data-goto="skills" aria-current="false" data-icon="gem" data-size="16" data-i18n="nav.skills">Skills</button>
+      <button type="button" class="engine-only" data-goto="items" aria-current="false" data-icon="shield" data-size="16" data-i18n="nav.items">Itens</button>
+      <button type="button" class="engine-only" data-goto="calcs" aria-current="false" data-icon="calc" data-size="16" data-i18n="nav.calcs">Cálculos</button>
+      <button type="button" class="engine-only" data-goto="config" aria-current="false" data-icon="sliders" data-size="16" data-i18n="nav.config">Config</button>
+      <button type="button" class="engine-only" data-goto="notes" aria-current="false" data-icon="note" data-size="16" data-i18n="nav.notes">Notas</button>
+      <button type="button" class="engine-only" data-goto="import" aria-current="false" data-icon="import" data-size="16" data-i18n="nav.import">Conta</button>
+      <button type="button" class="engine-only" data-goto="party" aria-current="false" data-icon="users" data-size="16" data-i18n="nav.party">Party</button>
+      <button type="button" class="engine-only" data-goto="compare" aria-current="false" data-icon="compare" data-size="16" data-i18n="nav.compare">Comparar</button>
       <!-- Exilado group (Guia do Exilado tools): data-g="gde" -->
-      <button type="button" data-g="gde" data-goto="regex" aria-current="false" data-icon="search" data-size="16">Regex</button>
-      <button type="button" data-g="gde" data-goto="maps" aria-current="false" data-icon="fit" data-size="16">Mapas</button>
-      <button type="button" data-g="gde" data-goto="economy" aria-current="false" data-icon="coin" data-size="16">Economia</button>
-      <button type="button" data-g="gde" data-goto="guides" aria-current="false" data-icon="book" data-size="16">Guias</button>
-      <button type="button" data-g="gde" data-goto="tools" aria-current="false" data-icon="wrench" data-size="16">Ferramentas</button>
+      <button type="button" data-g="gde" data-goto="regex" aria-current="false" data-icon="search" data-size="16" data-i18n="nav.regex">Regex</button>
+      <button type="button" data-g="gde" data-goto="maps" aria-current="false" data-icon="fit" data-size="16" data-i18n="nav.maps">Mapas</button>
+      <button type="button" data-g="gde" data-goto="economy" aria-current="false" data-icon="coin" data-size="16" data-i18n="nav.economy">Economia</button>
+      <button type="button" data-g="gde" data-goto="guides" aria-current="false" data-icon="book" data-size="16" data-i18n="nav.guides">Guias</button>
+      <button type="button" data-g="gde" data-goto="tools" aria-current="false" data-icon="wrench" data-size="16" data-i18n="nav.tools">Ferramentas</button>
       <!-- no Atlas tab: the atlas tree is deferred in Umbra Forge 2 -->
       <!-- no meta tab: Umbra 1's league view is PoE1 data. The game version is a label, not a link -->
-      <span class="game-version" id="game-version" title="Versão do jogo (árvore mais recente do PoB2)">PoE2</span>
+      <span class="game-version" id="game-version" title="Versão do jogo (árvore mais recente do PoB2)" data-i18n-title="nav.gameVersion">PoE2</span>
     </nav>
     <div class="bar-actions">
-      <button type="button" class="icon-btn" id="undo" data-action="undo" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-icon="undo" disabled></button>
-      <button type="button" class="icon-btn" id="redo" data-action="redo" aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)" data-icon="redo" disabled></button>
+      <span class="lang-wrap">
+        <button type="button" class="icon-btn" id="lang-btn" data-action="lang" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu" aria-label="Idioma" title="Idioma" data-i18n-aria="lang.button" data-i18n-title="lang.button" data-icon="globe"></button>
+        <div id="lang-menu" class="lang-menu" role="menu" aria-label="Idioma do aplicativo" hidden></div>
+      </span>
       <span class="sep" aria-hidden="true"></span>
-      <button type="button" class="btn ghost engine-only" data-action="new-build" data-icon="plus" data-size="16">Nova</button>
-      <button type="button" class="btn ghost engine-only" data-action="open-build" data-icon="folder" data-size="16">Abrir</button>
-      <button type="button" class="btn ghost engine-only" data-action="save-build" data-icon="save" data-size="16">Salvar</button>
-      <button type="button" class="btn ghost engine-only" data-action="pob-options" data-icon="sliders" data-size="16" title="Opções do Path of Building">Opções</button>
-      <button type="button" class="btn ghost hide-sm web-only" data-action="share" data-icon="link" data-size="16">Link</button>
-      <button type="button" class="btn ghost hide-sm" data-action="export" data-icon="copy" data-size="16">Exportar</button>
-      <button type="button" class="btn primary" data-action="import" data-icon="import" data-size="16">Importar PoB</button>
+      <button type="button" class="icon-btn" id="undo" data-action="undo" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-i18n-aria="bar.undo" data-i18n-title="bar.undo" data-icon="undo" disabled></button>
+      <button type="button" class="icon-btn" id="redo" data-action="redo" aria-label="Refazer (Ctrl+Y)" title="Refazer (Ctrl+Y)" data-i18n-aria="bar.redo" data-i18n-title="bar.redo" data-icon="redo" disabled></button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" class="btn ghost engine-only" data-action="new-build" data-icon="plus" data-size="16" data-i18n="bar.new">Nova</button>
+      <button type="button" class="btn ghost engine-only" data-action="open-build" data-icon="folder" data-size="16" data-i18n="bar.open">Abrir</button>
+      <button type="button" class="btn ghost engine-only" data-action="save-build" data-icon="save" data-size="16" data-i18n="bar.save">Salvar</button>
+      <button type="button" class="btn ghost engine-only" data-action="pob-options" data-icon="sliders" data-size="16" title="Opções do Path of Building" data-i18n-title="bar.optionsTitle" data-i18n="bar.options">Opções</button>
+      <button type="button" class="btn ghost hide-sm web-only" data-action="share" data-icon="link" data-size="16" data-i18n="bar.link">Link</button>
+      <button type="button" class="btn ghost hide-sm" data-action="export" data-icon="copy" data-size="16" data-i18n="bar.export">Exportar</button>
+      <button type="button" class="btn primary" data-action="import" data-icon="import" data-size="16" data-i18n="bar.import">Importar PoB</button>
     </div>
   </header>
 
   <div class="stage">
-    <aside class="side" id="side" aria-label="Personagem">
+    <aside class="side" id="side" aria-label="Personagem" data-i18n-aria="side.aria">
       <section class="char">
         <div class="char-head">
           <div>
@@ -72,134 +77,134 @@
           </div>
           <span class="badge" id="tree-version">Árvore</span>
         </div>
-        <h2 class="label">Classe</h2>
+        <h2 class="label" data-i18n="side.class">Classe</h2>
         <div id="class-grid" class="class-grid"></div>
-        <h2 class="label">Ascendância</h2>
+        <h2 class="label" data-i18n="side.asc">Ascendância</h2>
         <div id="asc-grid" class="asc-grid"></div>
-        <label class="level"><span class="label">Nível</span>
+        <label class="level"><span class="label" data-i18n="side.level">Nível</span>
           <input id="level" type="range" min="1" max="100" value="90" aria-describedby="level-out">
           <output id="level-out" class="num">90</output>
         </label>
       </section>
 
-      <section id="points" class="points" aria-label="Pontos"></section>
-      <section id="core" class="core web-only" aria-label="Resumo"></section>
-      <section id="pob-side" class="pob-side engine-only" aria-label="Números do Path of Building"></section>
+      <section id="points" class="points" aria-label="Pontos" data-i18n-aria="side.points"></section>
+      <section id="core" class="core web-only" aria-label="Resumo" data-i18n-aria="side.summary"></section>
+      <section id="pob-side" class="pob-side engine-only" aria-label="Números do Path of Building" data-i18n-aria="side.pobNumbers"></section>
 
       <section class="ks">
-        <h2 class="label">Keystones</h2>
+        <h2 class="label" data-i18n="side.keystones">Keystones</h2>
         <div id="keystones" class="chips"></div>
       </section>
 
       <section class="stats">
         <div class="stats-head">
-          <h2 class="label">Bônus da árvore</h2>
-          <input id="stat-filter" type="search" placeholder="Filtrar" aria-label="Filtrar bônus" autocomplete="off">
+          <h2 class="label" data-i18n="side.treeBonus">Bônus da árvore</h2>
+          <input id="stat-filter" type="search" placeholder="Filtrar" aria-label="Filtrar bônus" data-i18n-ph="side.filter" data-i18n-aria="side.filterAria" autocomplete="off">
         </div>
         <div id="stat-list" class="stat-list"></div>
-        <button type="button" class="btn danger-ghost sm" data-action="reset" data-icon="reset" data-size="14">Limpar árvore</button>
+        <button type="button" class="btn danger-ghost sm" data-action="reset" data-icon="reset" data-size="14" data-i18n="side.reset">Limpar árvore</button>
       </section>
     </aside>
 
     <main id="main" tabindex="-1">
-      <section class="view" id="view-tree" aria-label="Árvore passiva">
-        <canvas id="tree" aria-label="Árvore passiva interativa. Use a busca para encontrar nós; clique para alocar o caminho." role="img"></canvas>
-        <div id="boot" class="boot" role="status"><span class="spinner" aria-hidden="true"></span>Forjando a árvore…</div>
+      <section class="view" id="view-tree" aria-label="Árvore passiva" data-i18n-aria="view.tree">
+        <canvas id="tree" data-i18n-aria="tree.canvas" aria-label="Árvore passiva interativa. Use a busca para encontrar nós; clique para alocar o caminho." role="img"></canvas>
+        <div id="boot" class="boot" role="status"><span class="spinner" aria-hidden="true"></span><span data-i18n="tree.loading">Forjando a árvore…</span></div>
 
         <div class="search" role="search">
           <span data-icon="search" data-size="16" aria-hidden="true"></span>
-          <input id="search" type="search" placeholder="Buscar nós e stats  ( / )" aria-label="Buscar nós da árvore" autocomplete="off" spellcheck="false">
+          <input id="search" type="search" placeholder="Buscar nós e stats  ( / )" aria-label="Buscar nós da árvore" data-i18n-ph="tree.searchPh" data-i18n-aria="tree.searchAria" autocomplete="off" spellcheck="false">
           <output id="search-count" class="num" aria-live="polite"></output>
           <span id="search-nav" class="search-nav" hidden>
-            <button type="button" class="icon-btn sm" data-action="search-prev" aria-label="Resultado anterior" data-icon="up" data-size="16"></button>
-            <button type="button" class="icon-btn sm" data-action="search-next" aria-label="Próximo resultado" data-icon="down" data-size="16"></button>
+            <button type="button" class="icon-btn sm" data-action="search-prev" aria-label="Resultado anterior" data-i18n-aria="tree.prev" data-icon="up" data-size="16"></button>
+            <button type="button" class="icon-btn sm" data-action="search-next" aria-label="Próximo resultado" data-i18n-aria="tree.next" data-icon="down" data-size="16"></button>
           </span>
         </div>
 
-        <div class="dock" role="toolbar" aria-label="Navegação da árvore">
-          <button type="button" class="icon-btn" data-action="zoom-in" aria-label="Aproximar (+)" title="Aproximar (+)" data-icon="plus"></button>
-          <button type="button" class="icon-btn" data-action="zoom-out" aria-label="Afastar (−)" title="Afastar (−)" data-icon="minus"></button>
-          <button type="button" class="icon-btn" data-action="fit" aria-label="Ver árvore inteira (0)" title="Ver árvore inteira (0)" data-icon="fit"></button>
+        <div class="dock" role="toolbar" aria-label="Navegação da árvore" data-i18n-aria="tree.dock">
+          <button type="button" class="icon-btn" data-action="zoom-in" aria-label="Aproximar (+)" title="Aproximar (+)" data-i18n-aria="tree.zoomIn" data-i18n-title="tree.zoomIn" data-icon="plus"></button>
+          <button type="button" class="icon-btn" data-action="zoom-out" aria-label="Afastar (−)" title="Afastar (−)" data-i18n-aria="tree.zoomOut" data-i18n-title="tree.zoomOut" data-icon="minus"></button>
+          <button type="button" class="icon-btn" data-action="fit" aria-label="Ver árvore inteira (0)" title="Ver árvore inteira (0)" data-i18n-aria="tree.fit" data-i18n-title="tree.fit" data-icon="fit"></button>
           <span class="sep" aria-hidden="true"></span>
-          <button type="button" class="icon-btn" data-action="go-class" aria-label="Ir para a classe (C)" title="Ir para a classe (C)" data-icon="home"></button>
-          <button type="button" class="icon-btn" id="go-asc" data-action="go-asc" aria-label="Ir para a ascendância (A)" title="Ir para a ascendância (A)" data-icon="crown"></button>
+          <button type="button" class="icon-btn" data-action="go-class" aria-label="Ir para a classe (C)" title="Ir para a classe (C)" data-i18n-aria="tree.goClass" data-i18n-title="tree.goClass" data-icon="home"></button>
+          <button type="button" class="icon-btn" id="go-asc" data-action="go-asc" aria-label="Ir para a ascendância (A)" title="Ir para a ascendância (A)" data-i18n-aria="tree.goAsc" data-i18n-title="tree.goAsc" data-icon="crown"></button>
           <span class="sep engine-only" aria-hidden="true"></span>
-          <span class="ws-group engine-only" role="group" aria-label="Conjunto de armas para alocar">
-            <button type="button" class="icon-btn ws-btn ws-1" data-action="ws-1" aria-pressed="false" title="Alocar no conjunto de armas I (clique de novo para alocação normal)">I</button>
-            <button type="button" class="icon-btn ws-btn ws-2" data-action="ws-2" aria-pressed="false" title="Alocar no conjunto de armas II (clique de novo para alocação normal)">II</button>
+          <span class="ws-group engine-only" role="group" aria-label="Conjunto de armas para alocar" data-i18n-aria="tree.wsGroup">
+            <button type="button" class="icon-btn ws-btn ws-1" data-action="ws-1" aria-pressed="false" title="Alocar no conjunto de armas I (clique de novo para alocação normal)" data-i18n-title="tree.ws1">I</button>
+            <button type="button" class="icon-btn ws-btn ws-2" data-action="ws-2" aria-pressed="false" title="Alocar no conjunto de armas II (clique de novo para alocação normal)" data-i18n-title="tree.ws2">II</button>
           </span>
           <span class="sep engine-only" aria-hidden="true"></span>
-          <button type="button" class="icon-btn engine-only" data-action="tree-import" aria-label="Importar link da árvore" title="Importar link oficial da árvore (PoB)" data-icon="import"></button>
-          <button type="button" class="icon-btn engine-only" data-action="tree-export" aria-label="Exportar link da árvore" title="Exportar link oficial da árvore (PoB)" data-icon="link"></button>
-          <button type="button" class="icon-btn engine-only" data-action="timeless" aria-label="Buscar Timeless Jewel" title="Buscar Timeless Jewel (busca do PoB)" data-icon="gem"></button>
-          <button type="button" class="icon-btn engine-only" id="power-toggle" aria-pressed="false" aria-controls="power-panel" aria-label="Poder dos nós" title="Poder dos nós (heat map do PoB)" data-icon="calc"></button>
+          <button type="button" class="icon-btn engine-only" data-action="tree-import" aria-label="Importar link da árvore" title="Importar link oficial da árvore (PoB)" data-i18n-aria="tree.linkImport" data-i18n-title="tree.linkImportTitle" data-icon="import"></button>
+          <button type="button" class="icon-btn engine-only" data-action="tree-export" aria-label="Exportar link da árvore" title="Exportar link oficial da árvore (PoB)" data-i18n-aria="tree.linkExport" data-i18n-title="tree.linkExportTitle" data-icon="link"></button>
+          <button type="button" class="icon-btn engine-only" data-action="timeless" aria-label="Buscar Timeless Jewel" title="Buscar Timeless Jewel (busca do PoB)" data-i18n-aria="tree.timeless" data-i18n-title="tree.timelessTitle" data-icon="gem"></button>
+          <button type="button" class="icon-btn engine-only" id="power-toggle" aria-pressed="false" aria-controls="power-panel" aria-label="Poder dos nós" title="Poder dos nós (heat map do PoB)" data-i18n-aria="tree.power" data-i18n-title="tree.powerTitle" data-icon="calc"></button>
         </div>
 
-        <aside id="power-panel" class="power-panel engine-only" aria-label="Poder dos nós" hidden></aside>
+        <aside id="power-panel" class="power-panel engine-only" aria-label="Poder dos nós" data-i18n-aria="tree.power" hidden></aside>
         <div id="tree-convert" class="tree-convert engine-only" role="status" hidden></div>
         <div id="tree-mismatch" class="tree-convert tree-mismatch engine-only" role="alert" hidden></div>
-        <canvas id="minimap" class="minimap" aria-label="Minimapa: clique para navegar"></canvas>
+        <canvas id="minimap" class="minimap" aria-label="Minimapa: clique para navegar" data-i18n-aria="tree.minimap"></canvas>
         <div id="tip" class="tip" role="tooltip" hidden></div>
         <div id="mastery" class="mastery-pop" hidden></div>
       </section>
-      <section class="view" id="view-build" aria-label="Build importado" hidden></section>
-      <section class="view ev" id="view-skills" aria-label="Skills" hidden></section>
-      <section class="view ev" id="view-items" aria-label="Itens" hidden></section>
-      <section class="view ev" id="view-calcs" aria-label="Cálculos" hidden></section>
-      <section class="view ev" id="view-config" aria-label="Configuração" hidden></section>
-      <section class="view ev" id="view-notes" aria-label="Notas" hidden></section>
-      <section class="view ev" id="view-import" aria-label="Importar personagem" hidden></section>
-      <section class="view ev" id="view-party" aria-label="Party" hidden></section>
-      <section class="view ev" id="view-compare" aria-label="Comparar builds" hidden></section>
-      <section class="view ev gde" id="view-maps" aria-label="Mapas" hidden></section>
-      <section class="view ev gde" id="view-regex" aria-label="Regex" hidden></section>
-      <section class="view ev gde" id="view-economy" aria-label="Economia" hidden></section>
-      <section class="view ev gde" id="view-guides" aria-label="Guias" hidden></section>
-      <section class="view ev gde" id="view-tools" aria-label="Ferramentas" hidden></section>
+      <section class="view" id="view-build" aria-label="Build importado" data-i18n-aria="view.build" hidden></section>
+      <section class="view ev" id="view-skills" aria-label="Skills" data-i18n-aria="nav.skills" hidden></section>
+      <section class="view ev" id="view-items" aria-label="Itens" data-i18n-aria="nav.items" hidden></section>
+      <section class="view ev" id="view-calcs" aria-label="Cálculos" data-i18n-aria="nav.calcs" hidden></section>
+      <section class="view ev" id="view-config" aria-label="Configuração" data-i18n-aria="view.config" hidden></section>
+      <section class="view ev" id="view-notes" aria-label="Notas" data-i18n-aria="nav.notes" hidden></section>
+      <section class="view ev" id="view-import" aria-label="Importar personagem" data-i18n-aria="view.import" hidden></section>
+      <section class="view ev" id="view-party" aria-label="Party" data-i18n-aria="nav.party" hidden></section>
+      <section class="view ev" id="view-compare" aria-label="Comparar builds" data-i18n-aria="view.compare" hidden></section>
+      <section class="view ev gde" id="view-maps" aria-label="Mapas" data-i18n-aria="nav.maps" hidden></section>
+      <section class="view ev gde" id="view-regex" aria-label="Regex" data-i18n-aria="nav.regex" hidden></section>
+      <section class="view ev gde" id="view-economy" aria-label="Economia" data-i18n-aria="nav.economy" hidden></section>
+      <section class="view ev gde" id="view-guides" aria-label="Guias" data-i18n-aria="nav.guides" hidden></section>
+      <section class="view ev gde" id="view-tools" aria-label="Ferramentas" data-i18n-aria="nav.tools" hidden></section>
     </main>
   </div>
 
   <dialog id="import-dialog" class="dialog" aria-labelledby="import-title">
     <form id="import-form" method="dialog">
-      <h2 id="import-title">Importar build do Path of Building</h2>
-      <p class="muted">No PoB: <b>Import/Export Build → Generate → Copy</b>. Cole o código abaixo. A árvore, as gemas, os itens e os números calculados pelo PoB vêm junto.</p>
-      <label for="import-code" class="label">Código do build</label>
+      <h2 id="import-title" data-i18n="import.title">Importar build do Path of Building</h2>
+      <p class="muted" data-i18n-html="import.help">No PoB: <b>Import/Export Build → Generate → Copy</b>. Cole o código abaixo. A árvore, as gemas, os itens e os números calculados pelo PoB vêm junto.</p>
+      <label for="import-code" class="label" data-i18n="import.code">Código do build</label>
       <textarea id="import-code" rows="6" spellcheck="false" placeholder="eNrtfWl34ji26..." aria-describedby="import-error"></textarea>
       <p id="import-error" class="error" role="alert" hidden></p>
       <div class="dialog-actions">
-        <button type="button" class="btn ghost" id="import-cancel">Cancelar</button>
-        <button type="submit" class="btn primary" id="import-go">Importar build</button>
+        <button type="button" class="btn ghost" id="import-cancel" data-i18n="common.cancel">Cancelar</button>
+        <button type="submit" class="btn primary" id="import-go" data-i18n="import.go">Importar build</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="builds-dialog" class="dialog" aria-labelledby="builds-title">
-    <h2 id="builds-title">Abrir build</h2>
-    <p class="muted">Pasta compartilhada com o Path of Building: <code class="builds-dir"></code></p>
+    <h2 id="builds-title" data-i18n="builds.title">Abrir build</h2>
+    <p class="muted" data-i18n="builds.dir">Pasta compartilhada com o Path of Building: <code class="builds-dir"></code></p>
     <div class="bl-bar"></div>
     <ul class="builds-list"></ul>
-    <div class="dialog-actions"><button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Fechar</button></div>
+    <div class="dialog-actions"><button type="button" class="btn ghost" onclick="this.closest('dialog').close()" data-i18n="common.close">Fechar</button></div>
   </dialog>
 
   <dialog id="save-dialog" class="dialog" aria-labelledby="save-title">
     <form method="dialog" id="save-form">
-      <h2 id="save-title">Salvar build</h2>
-      <label for="save-name" class="label">Nome</label>
+      <h2 id="save-title" data-i18n="save.title">Salvar build</h2>
+      <label for="save-name" class="label" data-i18n="common.name">Nome</label>
       <input id="save-name" required maxlength="80" autocomplete="off">
       <div class="dialog-actions">
-        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancelar</button>
-        <button type="submit" class="btn primary">Salvar</button>
+        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()" data-i18n="common.cancel">Cancelar</button>
+        <button type="submit" class="btn primary" data-i18n="common.save">Salvar</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="name-dialog" class="dialog" aria-labelledby="name-title">
     <form method="dialog" id="name-form">
-      <h2 id="name-title">Nome</h2>
-      <label for="name-input" class="label">Nome</label>
+      <h2 id="name-title" data-i18n="common.name">Nome</h2>
+      <label for="name-input" class="label" data-i18n="common.name">Nome</label>
       <input id="name-input" required maxlength="100" autocomplete="off">
       <div class="dialog-actions">
-        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancelar</button>
+        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()" data-i18n="common.cancel">Cancelar</button>
         <button type="submit" class="btn primary">OK</button>
       </div>
     </form>
