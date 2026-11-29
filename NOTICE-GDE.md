@@ -98,7 +98,9 @@ SOFTWARE.
 area data and levels used by Exile-UI come from poedb / poe2db. Gem data used by Exile-UI comes from
 [Path of Building (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
 
-`guide.json` was written from scratch by the Guia do Exilado project.
+`guide.json` was written from scratch by the Guia do Exilado project, as were the Guias tab content
+(`forge/js/gde/guides-data.js`, from poe2db pages) and its cover `assets/gde/guides/craft-basico.webp` (made for Guia do
+Exilado, not taken from the game).
 
 ## Game art
 

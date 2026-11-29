@@ -24,7 +24,8 @@ const S = {
 let root = null; let ctx = null;
 
 const fresh = (url) => { const hit = cache.get(url); return hit && Date.now() - hit.at < TTL ? hit : null; };
-async function getJson(url, force) {
+// shared with guides.js (currency icons) so both tabs hit the same 5-minute cache
+export async function getJson(url, force) {
   const hit = fresh(url);
   if (!force && hit) return hit.j;
   const j = await json(url);

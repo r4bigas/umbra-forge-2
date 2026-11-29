@@ -104,3 +104,6 @@ console.log('selfcheck ok:', tree.nodes.size, 'nodes,', tree.edges.length, 'edge
 
 // waystone parser, stash search and map profiles (Mapas tab, ported from Guia do Exilado)
 await import('./gde_maps_check.mjs');
+
+// craft simulator and guide content (Guias tab, ported from Guia do Exilado)
+await import('./gde_guides_check.mjs');
