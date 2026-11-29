@@ -889,3 +889,18 @@ body.engine .web-only { display: none !important; }
 .lang-menu button[aria-checked='true'] { color: var(--brass-hi); }
 .lang-menu button[aria-checked='true']::before { background: var(--brass); border-color: var(--brass); }
 .lang-menu p { margin: 6px 4px 2px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; line-height: 1.45; }
+
+/* Integração com o jogo (settings.js) */
+.dialog.wide { width: min(780px, calc(100% - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+.nat-sec { border-top: 1px solid var(--line); padding: 14px 0 4px; }
+.nat-sec h3 { margin: 0 0 8px; font-size: 15px; }
+.nat-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.nat-row input[type=text] { flex: 1 1 260px; }
+.nat-ok { color: var(--good, #7fbf6a); } .nat-bad { color: var(--bad, #e0604f); }
+.nat-cands { list-style: none; margin: 4px 0; padding: 0; font-size: 12px; }
+.nat-cands li { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.nat-cands code { overflow-wrap: anywhere; }
+.nat-keys { display: grid; grid-template-columns: minmax(160px, 1fr) 180px auto; gap: 6px 10px; align-items: center; font-size: 13px; }
+.nat-keys input { font-family: var(--font-mono); }
+.nat-keys input.capturing { outline: 2px solid var(--brass); }
+.nat-note { font-size: 12px; color: var(--text-3); line-height: 1.5; margin: 6px 0; }

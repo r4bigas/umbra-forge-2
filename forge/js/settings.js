@@ -1,0 +1,172 @@
+// Configurações → Integração com o jogo (header gear button, reachable from every tab). Client.txt (automatic or
+// picked file, character filter, current state), hotkeys (editable, GdE defaults), overlay test and the rules the
+// integration follows. Talks to app/src-tauri/src/native through native.js; in the browser dev server only the
+// Client.txt part works, in a plain browser nothing does, and the dialog says so.
+import { native } from './native.js';
+import { t } from './i18n.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// hotkey actions in the order shown (app.rs ACTIONS)
+const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'macroMenu', 'hideout', 'regexMenu'];
+
+let ctx = null;
+let cfg = null;
+let log = { status: null, state: [] };
+let env = null;
+let cands = [];
+let hk = null;
+let subs = [];
+
+/** Accelerator text of a keydown ("Ctrl+Alt+D", "F6", "CapsLock"); null while only modifiers are down. */
+export function accelOf(e) {
+  const k = e.key;
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(k)) return null;
+  const name = k === ' ' ? 'Space' : k === 'Escape' ? null : k.length === 1 ? k.toUpperCase()
+    : /^F\d{1,2}$/.test(k) || ['CapsLock', 'Tab', 'Insert', 'Delete', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', 'Backspace'].includes(k) ? k
+    : k.startsWith('Arrow') ? k.slice(5) : null;
+  if (!name) return null;
+  return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', name].filter(Boolean).join('+');
+}
+
+function stateLine() {
+  const area = log.state.find((e) => e.type === 'area');
+  const level = log.state.find((e) => e.type === 'level');
+  const atLogin = log.state.length && log.state[log.state.length - 1].type === 'login';
+  const parts = [];
+  if (level) parts.push(t('nat.log.level', { name: level.character, cls: level.className, n: level.level }));
+  if (area) parts.push(t('nat.log.area', { id: area.areaId, n: area.areaLevel }));
+  if (atLogin) parts.push(t('nat.log.atLogin'));
+  return parts.join(' · ') || t('nat.log.noState');
+}
+
+function logSection() {
+  const st = log.status;
+  const manual = !!cfg.log.file;
+  const status = !st ? `<span class="muted">${t('nat.log.starting')}</span>`
+    : st.ok ? `<span class="nat-ok">✓ ${t('nat.log.reading')}</span> <code>${esc(st.file)}</code>`
+    : `<span class="nat-bad">✗ ${st.error === 'not-found' ? t('nat.log.notFound') : esc(st.error)}</span>`;
+  return `<section class="nat-sec"><h3>Client.txt</h3>
+    <p class="nat-note">${t('nat.log.about')}</p>
+    <div class="nat-row">${status}</div>
+    <div class="nat-row"><span class="muted">${t('nat.log.now')}</span> <b data-nat="state">${esc(stateLine())}</b></div>
+    <div class="nat-row"><label><input type="radio" name="nat-mode" value="auto" ${manual ? '' : 'checked'}> ${t('nat.log.auto')}</label>
+      <label><input type="radio" name="nat-mode" value="manual" ${manual ? 'checked' : ''}> ${t('nat.log.manual')}</label>
+      <button type="button" class="btn sm" data-nat="redetect">${t('nat.log.redetect')}</button></div>
+    ${cands.length ? `<ul class="nat-cands">${cands.map((c) => `<li><button type="button" class="btn sm ghost" data-nat="use" data-file="${esc(c.file)}">${t('nat.log.use')}</button><code>${esc(c.file)}</code><small class="muted">${c.mtime ? new Date(c.mtime).toLocaleString() : ''}</small></li>`).join('')}</ul>`
+      : `<p class="nat-note">${t('nat.log.noneFound')}</p>`}
+    <div class="nat-row"><input type="text" data-nat="file" placeholder="${esc(t('nat.log.filePh'))}" value="${esc(cfg.log.file || '')}" aria-label="${esc(t('nat.log.filePh'))}">
+      <button type="button" class="btn sm primary" data-nat="save-file">${t('common.save')}</button></div>
+    <div class="nat-row"><label>${t('nat.log.character')} <input type="text" data-nat="character" maxlength="40" value="${esc(cfg.log.character)}" placeholder="${esc(t('nat.log.characterPh'))}"></label>
+      <button type="button" class="btn sm" data-nat="save-char">${t('common.save')}</button></div>
+  </section>`;
+}
+
+function keysSection() {
+  const full = native.full();
+  const reg = new Map((hk?.registered ?? []).map((r) => [r.action, r.accel]));
+  const used = new Set(hk?.used ?? []);
+  return `<section class="nat-sec"><h3>${t('nat.keys.title')}</h3>
+    ${full ? '' : `<p class="nat-note">${t('nat.keys.appOnly')}</p>`}
+    <p class="nat-note">${t('nat.keys.about')}</p>
+    <div class="nat-keys">${ACTIONS.map((a) => `<span>${t('nat.key.' + a)}</span>
+      <input type="text" readonly data-key="${a}" value="${esc(cfg.hotkeys[a])}" placeholder="${esc(t('nat.keys.off'))}" aria-label="${esc(t('nat.key.' + a))}" ${full ? '' : 'disabled'}>
+      <small class="muted">${reg.has(a) ? `<span class="nat-ok">${t('nat.keys.active')}</span>` : used.has(a) ? t('nat.keys.waiting') : t('nat.keys.unused')}</small>`).join('')}</div>
+    <div class="nat-row"><label><input type="checkbox" data-nat="omnikey" ${cfg.omnikey ? 'checked' : ''} ${full ? '' : 'disabled'}> ${t('nat.keys.omnikeyOn')}</label>
+      <button type="button" class="btn sm ghost" data-nat="keys-default" ${full ? '' : 'disabled'}>${t('nat.keys.defaults')}</button></div>
+    <p class="nat-note">${t('nat.keys.capture')}</p>
+  </section>`;
+}
+
+function overlaySection() {
+  const full = native.full();
+  return `<section class="nat-sec"><h3>${t('nat.ov.title')}</h3>
+    <p class="nat-note">${t('nat.ov.about')}</p>
+    <div class="nat-row"><button type="button" class="btn sm" data-nat="probe" ${full ? '' : 'disabled'}>${t('nat.ov.test')}</button>
+      <button type="button" class="btn sm ghost" data-nat="ov-reset" ${full ? '' : 'disabled'}>${t('nat.ov.reset')}</button>
+      ${env ? `<span class="muted">${env.available ? (env.poeFocused ? t('nat.env.poe') : t('nat.env.noPoe')) : t('nat.env.noDetect')}</span>` : ''}</div>
+  </section>`;
+}
+
+function paint() {
+  const body = $('#settings-body');
+  if (!native.available()) {
+    body.innerHTML = `<p class="nat-note">${t('nat.none')}</p>`;
+    return;
+  }
+  if (!cfg) { body.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
+  body.innerHTML = `${native.mode === 'dev' ? `<p class="nat-note">${t('nat.devMode')}</p>` : ''}
+    ${logSection()}${keysSection()}${overlaySection()}
+    <section class="nat-sec"><h3>${t('nat.rules.title')}</h3><p class="nat-note">${t('nat.rules.text')}</p></section>`;
+}
+
+async function refresh() {
+  try {
+    [cfg, log, cands] = await Promise.all([native.call('config_get'), native.call('log_state'), native.call('log_candidates')]);
+    if (native.full()) [hk, env] = await Promise.all([native.call('hotkeys_state'), native.call('env')]);
+  } catch (e) { ctx.toast(String(e?.message || e), false, true); }
+  paint();
+}
+
+async function saveCfg(next) {
+  try { cfg = await native.call('config_set', next); } catch (e) { ctx.toast(String(e?.message || e), false, true); return; }
+  ctx.toast(t('nat.saved'));
+  setTimeout(refresh, 700); // the log follower restarts on its next tick
+}
+
+function bind(d) {
+  d.onclick = async (e) => {
+    const b = e.target.closest('[data-nat]');
+    if (!b) return;
+    const act = b.dataset.nat;
+    if (act === 'redetect') { await native.call('log_restart'); setTimeout(refresh, 700); }
+    else if (act === 'use') saveCfg({ ...cfg, log: { ...cfg.log, file: b.dataset.file } });
+    else if (act === 'save-file') saveCfg({ ...cfg, log: { ...cfg.log, file: $('[data-nat="file"]', d).value.trim() || null } });
+    else if (act === 'save-char') saveCfg({ ...cfg, log: { ...cfg.log, character: $('[data-nat="character"]', d).value.trim() } });
+    else if (act === 'keys-default') { const def = await native.call('config_defaults'); saveCfg({ ...cfg, hotkeys: def.hotkeys, omnikey: def.omnikey }); }
+    else if (act === 'probe') {
+      // shown even without PoE2 in front, for a few seconds
+      await native.call('overlay_show', { kind: 'probe', show: true, force: true });
+      setTimeout(() => native.call('overlay_send', { kind: 'probe', payload: { text: t('nat.ov.probe') } }), 400);
+      setTimeout(() => native.call('overlay_show', { kind: 'probe', show: false }), 8000);
+    } else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
+  };
+  d.onchange = (e) => {
+    if (e.target.name === 'nat-mode' && e.target.value === 'auto') saveCfg({ ...cfg, log: { ...cfg.log, file: null } });
+    if (e.target.dataset.nat === 'omnikey') saveCfg({ ...cfg, omnikey: e.target.checked });
+  };
+  // hotkey fields: focus, press the combination; Backspace/Delete clears (off), Esc cancels
+  d.onkeydown = (e) => {
+    const inp = e.target.closest?.('[data-key]');
+    if (!inp) return;
+    if (e.key === 'Tab') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') { inp.value = cfg.hotkeys[inp.dataset.key]; inp.blur(); return; }
+    const accel = e.key === 'Backspace' || e.key === 'Delete' ? '' : accelOf(e);
+    if (accel === null) return;
+    inp.value = accel;
+    saveCfg({ ...cfg, hotkeys: { ...cfg.hotkeys, [inp.dataset.key]: accel } });
+  };
+}
+
+export async function openSettings(c) {
+  ctx = c;
+  const d = $('#settings-dialog');
+  bind(d);
+  paint();
+  d.showModal();
+  for (const u of subs) u();
+  subs = [
+    native.on('native:log', (ev) => {
+      if (ev.type === 'status') { log.status = ev; paint(); return; }
+      if (ev.type === 'death') return;
+      log.state = [...log.state.filter((s) => s.type !== ev.type && !(ev.type === 'area' && s.type === 'login')), ev];
+      const el = $('[data-nat="state"]', d);
+      if (el) el.textContent = stateLine();
+    }),
+    native.on('native:env', (e) => { env = e; }),
+  ];
+  d.addEventListener('close', () => { for (const u of subs) u(); subs = []; }, { once: true });
+  await refresh();
+}

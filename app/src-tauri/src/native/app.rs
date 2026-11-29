@@ -1,0 +1,319 @@
+// Tauri glue of the game integration: the `native` command, `native:*` events, the focus loop, global hotkeys and
+// the overlay windows (ported from Guia do Exilado, MIT: electron/main.cjs pollEnv, registerHotkeys, HUD hit test).
+//
+// Events to the webviews:
+//   native:log      Client.txt events (log.rs)
+//   native:env      { available, poeFocused, appFocused } on change
+//   native:hotkey   { action, accel } when a hotkey the UI asked for is pressed (PoE2 in the foreground)
+//   native:overlay  payload the main window sent to one overlay (emitted to that overlay only)
+//   native:overlay-msg  { kind, payload } an overlay sent back to the main window
+//
+// Hotkeys: registered ONLY while PoE2 is the foreground window (outside the game every key is the player's again),
+// and only the actions some feature declared it handles (`hotkeys_use`), so no key is swallowed for nothing.
+// The omnikey's copy runs here, right on the press. ESC is never registered here (the hold-ESC menu comes with the
+// Campanha task, with GdE's tap pass-through).
+use super::{win, Core};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
+
+/// Overlay kinds (forge/overlay.html#<kind>) and their default size in CSS px.
+pub const OVERLAYS: &[(&str, f64, f64)] = &[
+    ("hud", 440.0, 300.0), ("item", 330.0, 260.0), ("macros", 300.0, 360.0), ("regex", 340.0, 420.0),
+    ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0),
+];
+/// Hotkey actions a feature may ask for, by config key.
+pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "macroMenu", "hideout", "regexMenu"];
+
+#[derive(Default)]
+struct Overlay {
+    want: bool,
+    /// shown even without PoE2 in front (settings "test overlay", a ringing alarm)
+    force: bool,
+    shown: bool,
+    /// hit rects in CSS px relative to the window; the mouse is ours only over them
+    rects: Vec<[f64; 4]>,
+    hit: bool,
+}
+
+#[derive(Default)]
+struct State {
+    env_key: String,
+    poe: bool,
+    available: bool,
+    fg_lost: Option<Instant>,
+    used: HashSet<String>,
+    reg_key: String,
+    overlays: HashMap<String, Overlay>,
+    game: Option<(isize, Instant)>,
+    /// last hit test per overlay (overlay_debug)
+    dbg: serde_json::Map<String, Value>,
+}
+
+// The focus thread holds `st` while it calls window APIs, which wait on the main thread. Handlers that run on the
+// main thread (window moved, hotkey pressed) therefore only touch these two small locks, never `st`.
+type Registered = Arc<Mutex<Vec<(String, String, Shortcut)>>>;
+type Moves = Arc<Mutex<HashMap<String, (i32, i32, Instant)>>>;
+
+pub struct Native {
+    pub core: Core,
+    st: Arc<Mutex<State>>,
+    reg: Registered,
+    moves: Moves,
+}
+
+fn label(kind: &str) -> String { format!("overlay-{kind}") }
+
+impl Native {
+    pub fn start<R: Runtime>(app: &AppHandle<R>, user_dir: std::path::PathBuf) -> Self {
+        let h = app.clone();
+        let core = Core::start(user_dir, Arc::new(move |name, ev| { let _ = h.emit(name, ev); }));
+        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default() };
+        let (h, st, core, reg, moves) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone());
+        std::thread::Builder::new().name("umbra-focus".into()).spawn(move || loop {
+            tick(&h, &st, &core, &reg, &moves);
+            std::thread::sleep(Duration::from_millis(if st.lock().unwrap().overlays.values().any(|o| o.shown && !o.rects.is_empty()) { 25 } else { 250 }));
+        }).expect("focus thread");
+        native
+    }
+
+    /// The `native` command: core calls plus the ones that need the app.
+    pub fn call<R: Runtime>(&self, app: &AppHandle<R>, cmd: &str, args: &Value) -> Result<Value, String> {
+        let s = |k: &str| args[k].as_str().unwrap_or("").to_string();
+        Ok(match cmd {
+            "env" => {
+                let st = self.st.lock().unwrap();
+                json!({ "native": true, "available": win::AVAILABLE, "poeFocused": st.poe, "focus": win::foreground_info() })
+            }
+            "hotkeys_use" => {
+                let list: HashSet<String> = args["actions"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).filter(|x| ACTIONS.contains(x)).map(String::from).collect()).unwrap_or_default();
+                self.st.lock().unwrap().used = list;
+                Value::Null
+            }
+            "hotkeys_state" => {
+                let used = self.st.lock().unwrap().used.clone();
+                let reg = self.reg.lock().unwrap();
+                json!({ "active": !reg.is_empty(), "registered": reg.iter().map(|r| json!({ "action": r.0, "accel": r.1 })).collect::<Vec<_>>(), "used": used })
+            }
+            "overlay_show" => {
+                let kind = s("kind");
+                let (w, h) = OVERLAYS.iter().find(|o| o.0 == kind).map(|o| (o.1, o.2)).ok_or("unknown overlay")?;
+                ensure_overlay(app, &self.core, &self.moves, &kind, w, h)?;
+                let mut st = self.st.lock().unwrap();
+                let o = st.overlays.entry(kind).or_default();
+                o.want = args["show"].as_bool().unwrap_or(true);
+                o.force = args["force"].as_bool().unwrap_or(false);
+                Value::Null
+            }
+            "overlay_rects" => {
+                let rects = args["rects"].as_array().map(|a| a.iter().filter_map(|r| {
+                    let v: Vec<f64> = r.as_array()?.iter().filter_map(Value::as_f64).collect();
+                    (v.len() == 4).then(|| [v[0], v[1], v[2], v[3]])
+                }).collect()).unwrap_or_default();
+                self.st.lock().unwrap().overlays.entry(s("kind")).or_default().rects = rects;
+                Value::Null
+            }
+            "overlay_size" => {
+                let w = app.get_webview_window(&label(&s("kind"))).ok_or("overlay not open")?;
+                let (x, y) = (args["w"].as_f64().unwrap_or(300.0), args["h"].as_f64().unwrap_or(200.0));
+                w.set_size(tauri::LogicalSize::new(x.clamp(40.0, 2000.0), y.clamp(30.0, 2000.0))).map_err(|e| e.to_string())?;
+                Value::Null
+            }
+            "overlay_send" => {
+                app.emit_to(label(&s("kind")), "native:overlay", args["payload"].clone()).map_err(|e| e.to_string())?;
+                Value::Null
+            }
+            "overlay_debug" => {
+                let st = self.st.lock().unwrap();
+                json!({ "hit": st.dbg, "overlays": st.overlays.iter().map(|(k, o)| (k.clone(), json!({ "want": o.want, "force": o.force, "shown": o.shown, "hit": o.hit, "rects": o.rects }))).collect::<serde_json::Map<_, _>>() })
+            }
+            "overlay_reply" => {
+                app.emit_to("main", "native:overlay-msg", json!({ "kind": s("kind"), "payload": args["payload"] })).map_err(|e| e.to_string())?;
+                Value::Null
+            }
+            "overlay_reset" => {
+                let mut cfg = self.core.config();
+                cfg["overlays"] = json!({});
+                self.core.set_config(&cfg)?;
+                for (kind, ..) in OVERLAYS { if let Some(w) = app.get_webview_window(&label(kind)) { let _ = w.set_position(default_pos(app)); } }
+                Value::Null
+            }
+            "clipboard_read" => json!(app.clipboard().read_text().unwrap_or_default()),
+            "clipboard_write" => { app.clipboard().write_text(s("text")).map_err(|e| e.to_string())?; Value::Null }
+            "clip_seq" => json!(win::clipboard_sequence()),
+            // gives the foreground back to the game after the app took it (GdE giveBackToGame)
+            "focus_game" => {
+                let g = self.st.lock().unwrap().game;
+                json!(g.is_some_and(|(h, at)| at.elapsed() < Duration::from_secs(600) && win::restore_foreground(h)))
+            }
+            // key actions the UI may trigger right after a player choice in an overlay menu; never without PoE2 in front
+            "keys_chat_paste" => json!(win::poe_focused() && win::send_chat_paste()),
+            "keys_ctrl_tap" => {
+                let vk = win::vk_of(&s("key"));
+                json!(vk != 0 && win::poe_focused() && win::send_ctrl_tap(vk))
+            }
+            _ => self.core.call(cmd, args)?,
+        })
+    }
+}
+
+fn default_pos<R: Runtime>(app: &AppHandle<R>) -> PhysicalPosition<i32> {
+    let m = app.primary_monitor().ok().flatten();
+    let (w, h) = m.as_ref().map_or((1920, 1080), |m| (m.size().width as i32, m.size().height as i32));
+    PhysicalPosition::new(w / 2 - 200, h / 6)
+}
+
+/// Creates the overlay window once: transparent, no frame, always on top, not in the taskbar, never focused,
+/// clicks pass through except over its own hit rects.
+fn ensure_overlay<R: Runtime>(app: &AppHandle<R>, core: &Core, moves: &Moves, kind: &str, w: f64, h: f64) -> Result<(), String> {
+    let lb = label(kind);
+    if app.get_webview_window(&lb).is_some() { return Ok(()); }
+    let saved = core.config()["overlays"][kind].clone();
+    let pos = match (saved["x"].as_i64(), saved["y"].as_i64()) { (Some(x), Some(y)) => PhysicalPosition::new(x as i32, y as i32), _ => default_pos(app) };
+    let win = WebviewWindowBuilder::new(app, &lb, WebviewUrl::App(format!("forge/overlay.html#{kind}").into()))
+        .title("Umbra Forge 2 overlay")
+        .inner_size(w, h)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .visible(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = win.set_position(pos);
+    let _ = win.set_ignore_cursor_events(true);
+    let (moves, kind) = (moves.clone(), kind.to_string());
+    win.on_window_event(move |ev| {
+        if let WindowEvent::Moved(p) = ev { moves.lock().unwrap().insert(kind.clone(), (p.x, p.y, Instant::now())); }
+    });
+    Ok(())
+}
+
+/// Focus with tolerance: between windows Windows briefly reports "none" (or a passing window like the Steam
+/// overlay). Only a loss longer than 700 ms counts (GdE stableForeground).
+fn stable_focus(st: &mut State) -> (bool, bool) {
+    let f = win::foreground_info();
+    let available = f["available"].as_bool().unwrap_or(false);
+    let poe = f["poeFocused"].as_bool().unwrap_or(true);
+    if !available || poe { st.fg_lost = None; return (available, poe); }
+    if !st.poe { return (available, false); }
+    let since = *st.fg_lost.get_or_insert_with(Instant::now);
+    (available, since.elapsed() < Duration::from_millis(700))
+}
+
+fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, reg: &Registered, moves: &Moves) {
+    let mut st = st_m.lock().unwrap();
+    let (available, poe) = stable_focus(&mut st);
+    st.available = available;
+    st.poe = poe;
+    if poe && available { st.game = Some((win::foreground_handle(), Instant::now())).filter(|g| g.0 != 0).or(st.game); }
+    let app_focused = app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+    let key = format!("{available}|{poe}|{app_focused}");
+    if key != st.env_key {
+        st.env_key = key;
+        let _ = app.emit("native:env", json!({ "available": available, "poeFocused": poe, "appFocused": app_focused }));
+    }
+    sync_hotkeys(app, &mut st, core, reg, !available || poe);
+    let cursor = app.cursor_position().ok();
+    let mouse_down = win::is_key_down(0x01);
+    let mut dbg = Vec::new();
+    for (kind, o) in st.overlays.iter_mut() {
+        let Some(w) = app.get_webview_window(&label(kind)) else { continue };
+        let visible = o.want && (o.force || poe || !available);
+        if visible != o.shown {
+            o.shown = visible;
+            let _ = if visible { w.show() } else { w.hide() };
+            if visible { o.hit = false; let _ = w.set_ignore_cursor_events(true); }
+        }
+        if visible && poe {
+            // the game can put itself back on top when it gets the focus: raise the overlay again (no focus taken)
+            let _ = w.set_always_on_top(true);
+        }
+        if visible {
+            if let (Some(c), Ok(p), Ok(sf)) = (cursor, w.outer_position(), w.scale_factor()) {
+                let m = 8.0; // released a little before the button, so the first click is not lost
+                let inside = o.rects.iter().any(|r| {
+                    let (x0, y0) = (p.x as f64 + r[0] * sf - m, p.y as f64 + r[1] * sf - m);
+                    c.x >= x0 && c.x <= x0 + r[2] * sf + 2.0 * m && c.y >= y0 && c.y <= y0 + r[3] * sf + 2.0 * m
+                });
+                // with the mouse button down keep it (a click dragged a little outside still completes)
+                if inside != o.hit && !(o.hit && mouse_down) {
+                    o.hit = inside;
+                    let _ = w.set_ignore_cursor_events(!inside);
+                }
+                dbg.push((kind.clone(), json!({ "cursor": [c.x, c.y], "pos": [p.x, p.y], "sf": sf, "inside": inside })));
+            } else {
+                dbg.push((kind.clone(), json!({ "cursor": cursor.map(|c| [c.x, c.y]), "pos": w.outer_position().ok().map(|p| [p.x, p.y]), "error": true })));
+            }
+        }
+    }
+    for (k, v) in dbg { st.dbg.insert(k, v); }
+    drop(st);
+    // a dragged overlay's position is saved once it stopped moving
+    let done: Vec<(String, i32, i32)> = {
+        let mut m = moves.lock().unwrap();
+        let ready: Vec<String> = m.iter().filter(|(_, v)| v.2.elapsed() > Duration::from_millis(500) && !mouse_down).map(|(k, _)| k.clone()).collect();
+        ready.into_iter().filter_map(|k| m.remove(&k).map(|v| (k, v.0, v.1))).collect()
+    };
+    for (kind, x, y) in done { core.set_overlay_pos(&kind, x, y); }
+}
+
+/// Registers the used hotkeys while `active` (PoE2 in front), unregisters them otherwise.
+fn sync_hotkeys<R: Runtime>(app: &AppHandle<R>, st: &mut State, core: &Core, reg: &Registered, active: bool) {
+    let cfg = core.config();
+    let want: Vec<(String, String)> = if active {
+        ACTIONS.iter()
+            .filter(|a| st.used.contains(**a))
+            .filter(|a| **a != "omnikey" || cfg["omnikey"].as_bool().unwrap_or(true))
+            .filter_map(|a| cfg["hotkeys"][*a].as_str().filter(|k| !k.is_empty()).map(|k| (a.to_string(), k.to_string())))
+            .collect()
+    } else { Vec::new() };
+    let key = format!("{want:?}");
+    if key == st.reg_key { return; }
+    st.reg_key = key;
+    let gs = app.global_shortcut();
+    reg.lock().unwrap().clear();
+    let _ = gs.unregister_all();
+    let mut done: Vec<(String, String, Shortcut)> = Vec::new();
+    for (action, accel) in want {
+        let Ok(sc) = accel.parse::<Shortcut>() else { continue };
+        // two actions on one key: the first wins (GdE logs the same)
+        if done.iter().any(|r| r.2 == sc) { continue; }
+        if gs.register(sc).is_ok() { done.push((action, accel, sc)); }
+    }
+    *reg.lock().unwrap() = done;
+}
+
+/// Global shortcut handler (plugin builder).
+pub fn on_shortcut<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut, ev: ShortcutEvent) {
+    if ev.state() != ShortcutState::Pressed { return; }
+    let Some(n) = app.try_state::<Native>() else { return };
+    let hit = n.reg.lock().unwrap().iter().find(|r| &r.2 == sc).map(|r| (r.0.clone(), r.1.clone()));
+    let Some((action, accel)) = hit else { return };
+    if !win::poe_focused() { return; }
+    // omnikey: one player key = one Ctrl+Alt+C, sent right away
+    if action == "omnikey" { win::send_advanced_copy(); }
+    let _ = app.emit("native:hotkey", json!({ "action": action, "accel": accel }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn default_hotkeys_parse() {
+        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+F2", "Alt+Q"] {
+            assert!(k.parse::<Shortcut>().is_ok(), "{k} does not parse");
+        }
+        for (a, ..) in OVERLAYS { assert!(!a.is_empty()); }
+        let d = super::super::default_config();
+        for a in ACTIONS { assert!(d["hotkeys"][*a].is_string(), "{a} has no default"); }
+    }
+}

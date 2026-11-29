@@ -21,7 +21,7 @@ for (const k of pk) assert.equal(vars(PT[k]), vars(EN[k]), 'placeholders differ 
 // every literal key the shell, the planner views and the Exilado tabs use is defined
 const GDE = ['regex', 'regex-library', 'vendor-regex', 'maps', 'map-core', 'economy', 'econ-core', 'guides', 'tools', 'tools-core', 'net', 'clip'].map((f) => `forge/js/gde/${f}.js`);
 const used = new Set();
-for (const f of ['forge/js/main.js', 'forge/js/views.js', 'forge/js/charts.js', 'forge/js/pob.js', 'forge/js/tree.js', 'forge/js/stats.js', ...GDE]) {
+for (const f of ['forge/js/main.js', 'forge/js/views.js', 'forge/js/charts.js', 'forge/js/pob.js', 'forge/js/tree.js', 'forge/js/stats.js', 'forge/js/settings.js', 'forge/js/overlay.js', 'forge/js/overlay/probe.js', ...GDE]) {
   const src = read(f);
   for (const m of src.matchAll(/'(v\.[\w.]+|[a-z]+\.x\.\w+)'/g)) used.add(m[1]); // keys held in tables (SET_KINDS, TABS...)
   for (const m of src.matchAll(/\bt\(\s*'([\w.]+)'/g)) used.add(m[1]);
@@ -30,6 +30,9 @@ for (const f of ['forge/js/main.js', 'forge/js/views.js', 'forge/js/charts.js', 
 }
 for (const s of ['party', 'import', 'compare']) for (const k of ['eyebrow', 'title', 'hint']) used.add(`v.surf.${s}.${k}`); // views.js builds these
 for (const m of read('forge/index.html').matchAll(/data-i18n(?:-html|-title|-aria|-ph|-content)?="([\w.]+)"/g)) used.add(m[1]);
+// t('prefix.' + x): built keys, checked by the expansions below instead
+for (const k of [...used]) if (k.endsWith('.')) used.delete(k);
+for (const a of ['omnikey', 'priceCheck', 'priceLocked', 'macroMenu', 'hideout', 'regexMenu']) used.add('nat.key.' + a); // settings.js ACTIONS
 assert.deepEqual([...used].filter((k) => !(k in PT)), [], 'keys used but not defined');
 
 // modes

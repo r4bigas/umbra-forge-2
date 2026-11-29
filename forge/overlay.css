@@ -1,0 +1,13 @@
+/* Overlay windows (overlay.html): transparent page, only the overlay's own card is drawn. */
+html, body.overlay { margin: 0; background: transparent !important; overflow: hidden; }
+body.overlay { min-height: 0; user-select: none; }
+#ov { padding: 6px; }
+.ov-card { background: color-mix(in srgb, var(--surface-1, #141210) 92%, transparent); border: 1px solid var(--line-2, #3a332b);
+  border-radius: var(--r-md, 10px); box-shadow: 0 8px 28px rgb(0 0 0 / 0.55); color: var(--text, #eee); padding: 10px 12px; }
+.ov-head { display: flex; align-items: center; gap: 8px; margin: -2px 0 6px; font-size: 12px; color: var(--text-3, #aaa); }
+.ov-grip { cursor: grab; flex: none; width: 22px; height: 18px; border-radius: 4px; display: grid; place-items: center; color: var(--text-3, #aaa); }
+.ov-grip:hover { background: var(--surface-3, #2a251f); color: var(--text, #eee); }
+.ov-grip::before { content: '⠿'; font-size: 14px; line-height: 1; }
+.ov-x { margin-left: auto; border: 0; background: none; color: var(--text-3, #aaa); font-size: 16px; cursor: pointer; padding: 0 4px; }
+.ov-x:hover { color: var(--text, #eee); }
+.ov-probe p { margin: 0; font-size: 14px; }

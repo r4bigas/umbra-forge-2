@@ -9,6 +9,7 @@ import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
 import { renderTools, startAlarms } from './gde/tools.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
+import { openSettings } from './settings.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -798,6 +799,7 @@ const ICONS = {
   wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 6.3 17 4l3 3-2.3 2.3"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
 export function icon(name, size = 18) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
@@ -902,7 +904,7 @@ function bindShell() {
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
-      ({ lang: () => langMenu(), import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
+      ({ lang: () => langMenu(), settings: () => openSettings({ toast, icon }), import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
         reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast(t('toast.treeReset'), true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),

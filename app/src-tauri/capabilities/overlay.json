@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "overlay",
+  "description": "Overlay windows (forge/overlay.html): core APIs, events and dragging by their handle; game data comes through the custom `native` command.",
+  "windows": ["overlay-*"],
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
+}

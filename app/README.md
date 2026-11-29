@@ -22,6 +22,24 @@ O Umbra Forge original (PoE1) continua em `E:\Path of noob\Umbra Forge\` e não 
 - A UI é `../forge/`. No navegador comum ela funciona sem o motor, com estimativa só da árvore.
 - Grupo de abas "Exilado" (`forge/js/gde/`, dados em `assets/gde/`): ferramentas portadas do Guia do Exilado (MIT); créditos e licenças em `../NOTICE-GDE.md`. Rede só por `api.http_get` (poe.ninja, www.pathofexile.com, web.poecdn.com).
 - A árvore da UI (`assets/tree`) é gerada da TreeData do PoB2 com `tools/build_tree_data.py --poe2 <versão>`.
+- Idioma (botão de globo no cabeçalho): `en`, `pt` e `pt-en` (padrão: interface em português, termos do jogo em inglês),
+  em `forge/js/i18n.js` e `forge/js/i18n/{pt,en,terms}.js`. Os textos do motor do PoB2 ficam em inglês em todos os modos.
+
+### Integração com o jogo (`src-tauri/src/native/`, botão de engrenagem no cabeçalho)
+
+Porta a camada nativa do Guia do Exilado (MIT), com as mesmas regras (`docs/SEGURANCA.md` e `POLITICAS_GGG.md` do GdE):
+
+- `log.rs`: acha o `Client.txt` / `LatestClient.txt` do PoE2 só olhando o disco (Steam, GGG, Epic) e o segue por polling
+  (área, nível, morte, login). Só leitura. `UMBRA_CLIENT_LOG=<arquivo>` troca a busca (testes).
+- `win.rs`: foco do PoE2 por `GetForegroundWindow` + classe/título da janela (o processo do jogo nunca é aberto) e as teclas
+  com as salvaguardas do GdE (scancode, soltura atrasada e de trás para frente, soltura de segurança, sem repetição).
+- `app.rs`: comando `native`, eventos `native:*`, laço de foco (tolerância de 700 ms), atalhos globais registrados **só com o
+  PoE2 em primeiro plano** e só os que alguma função declarou usar (`hotkeys_use`), e as janelas de overlay
+  (`forge/overlay.html#<tipo>`: transparentes, sem borda, sempre no topo, sem foco, clique atravessando exceto nos próprios
+  botões, posição salva em `native.json` na pasta de dados do app).
+- Ponte JS: `forge/js/native.js`. No servidor de desenvolvimento (`examples/serve.rs`) o mesmo leitor do Client.txt roda e a
+  página recebe os eventos por `GET /native/poll`; atalhos, overlays e teclas só existem no app.
+- Testes: `cargo test --lib` (parser, tail, busca de pastas, config, atalhos).
 
 ### Rede
 
