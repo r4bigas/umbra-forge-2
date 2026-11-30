@@ -6,6 +6,7 @@ import { native } from './native.js';
 import { t } from './i18n.js';
 import { load, save } from './gde/store.js';
 import { PRICE_DEFAULTS } from './overlay/price.js';
+import { quickCfg, setQuick } from './gde/macros-core.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,6 +27,29 @@ let leagues = null;
 // while the price check is on (and only with PoE2 in front).
 const priceCfg = () => ({ ...PRICE_DEFAULTS, ...load('price.cfg', {}) });
 /** Declares the price hotkeys at boot and after a change (main.js). */
+// item popup (Ctrl+Alt+C / omnikey), macro and quick regex menus (native/popups.rs, overlay/item|macros|regex.js)
+const itemCfg = () => ({ info: true, ...load('item.cfg', {}) });
+export function startPopups() {
+  native.useHotkeys('popups', ['omnikey', 'macroMenu', 'hideout', 'regexMenu']);
+  if (native.full()) native.call('item_watch', { on: itemCfg().info }).catch(() => {});
+}
+function popupSection() {
+  const full = native.full();
+  const q = quickCfg();
+  const chk = (attr, key, on, label, d) => `<label class="nat-opt"><input type="checkbox" ${attr}="${key}" ${on ? 'checked' : ''} ${full ? '' : 'disabled'}> <span>${label}${d ? `<small class="muted">${d}</small>` : ''}</span></label>`;
+  return `<section class="nat-sec"><h3>${t('set.pop.title')}</h3>
+    <p class="nat-note">${t('set.pop.about')}</p>
+    ${chk('data-item', 'info', itemCfg().info, t('set.pop.item'), t('set.pop.item.d', { k: esc(cfg?.hotkeys?.omnikey || 'Ctrl+Alt+C') }))}
+    <p class="nat-note">${t('nat.key.macroMenu')} (${esc(cfg?.hotkeys?.macroMenu || '—')}) · ${t('nat.key.hideout')} (${esc(cfg?.hotkeys?.hideout || '—')}) — ${t('macros.safetyShort')} ${t('set.pop.macros')}</p>
+    <h4>${t('settings.quick')} (${esc(cfg?.hotkeys?.regexMenu || '—')})</h4>
+    <p class="nat-note">${t('settings.quickHint')}</p>
+    ${chk('data-quick', 'onlyFavorites', q.onlyFavorites, t('settings.quickFavs'), t('fs.quickFavs.d'))}
+    ${chk('data-quick', 'autoPaste', q.autoPaste, t('settings.quickPaste'), t('settings.quickPasteHint'))}
+    ${chk('data-quick', 'closeAfter', q.closeAfter, t('settings.quickClose'))}
+    ${chk('data-quick', 'remember', q.remember, t('settings.quickRemember'))}
+  </section>`;
+}
+
 export function startPrice() { native.useHotkeys('price', priceCfg().enabled ? ['priceCheck', 'priceLocked'] : []); }
 
 function priceSection() {
@@ -129,7 +153,7 @@ function paint() {
   }
   if (!cfg) { body.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
   body.innerHTML = `${native.mode === 'dev' ? `<p class="nat-note">${t('nat.devMode')}</p>` : ''}
-    ${logSection()}${keysSection()}${priceSection()}${overlaySection()}
+    ${logSection()}${keysSection()}${priceSection()}${popupSection()}${overlaySection()}
     <section class="nat-sec"><h3>${t('nat.rules.title')}</h3><p class="nat-note">${t('nat.rules.text')}</p></section>`;
 }
 
@@ -167,6 +191,8 @@ function bind(d) {
   };
   d.onchange = (e) => {
     const pk = e.target.dataset.price;
+    if (e.target.dataset.item) { save('item.cfg', { ...itemCfg(), [e.target.dataset.item]: e.target.checked }); startPopups(); ctx.toast(t('nat.saved')); return; }
+    if (e.target.dataset.quick) { setQuick({ [e.target.dataset.quick]: e.target.checked }); ctx.toast(t('nat.saved')); return; }
     if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : pk === 'statRange' ? Number(e.target.value) : e.target.value); return; }
     if (e.target.name === 'nat-mode' && e.target.value === 'auto') saveCfg({ ...cfg, log: { ...cfg.log, file: null } });
     if (e.target.dataset.nat === 'omnikey') saveCfg({ ...cfg, omnikey: e.target.checked });

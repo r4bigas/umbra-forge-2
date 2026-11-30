@@ -121,5 +121,8 @@ await import('./gde_campaign_check.mjs');
 // price check: item text parser, search plan and request bodies
 await import('./gde_price_check.mjs');
 
+// macros, quick regex data and the Atlas run tracker (Client.txt)
+await import('./gde_popups_check.mjs');
+
 // app languages (en / pt / pt-en): dictionaries, t() fallback, game names
 await import('./i18n_check.mjs');

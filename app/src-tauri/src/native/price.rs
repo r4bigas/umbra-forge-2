@@ -109,6 +109,9 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
 
 pub fn typing<R: Runtime>(app: &AppHandle<R>) -> bool { app.try_state::<Native>().is_some_and(|n| n.price.lock().unwrap().typing) }
 
+/// Waiting for the copied item of a price hotkey (the item popup must not take that copy).
+pub fn pending<R: Runtime>(app: &AppHandle<R>) -> bool { app.try_state::<Native>().is_some_and(|n| n.price.lock().unwrap().pending) }
+
 pub fn visible<R: Runtime>(app: &AppHandle<R>) -> bool { app.try_state::<Native>().is_some_and(|n| n.price.lock().unwrap().visible) }
 
 /// Closes on a click outside or (not locked) when the mouse moves away without holding the hotkey's modifier.
@@ -183,9 +186,10 @@ pub fn focus<R: Runtime>(app: &AppHandle<R>, on: bool) -> Value {
     Value::Null
 }
 
-/// Links the price window may open in the browser: the same search on the trade site and poe.ninja pages.
+/// Links our windows may open in the browser: the same search on the trade site, poe.ninja pages and the item
+/// popup's references (wiki, poe2db, Craft of Exile).
 pub fn open_url(url: &str) -> Result<(), String> {
-    let ok = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/"].iter().any(|p| url.starts_with(p))
+    let ok = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/", "https://www.poe2wiki.net/index.php?search=", "https://poe2db.tw/us/", "https://www.craftofexile.com/?game=poe2"].iter().any(|p| url.starts_with(p))
         && url.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\'' && c != '`');
     if !ok { return Err("url not allowed".into()); }
     std::process::Command::new("explorer").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())

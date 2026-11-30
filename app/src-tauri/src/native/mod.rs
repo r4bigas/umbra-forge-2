@@ -3,11 +3,13 @@
 //   win.rs     PoE2 focus check (read only), keys with GdE's safeguards, clipboard sequence
 //   trade.rs   price check network (trade site, poe.ninja) with the server's rate limits
 //   price.rs   price check window session (copy, show, place, close by itself)
+//   popups.rs  in-game menus (macros, quick regex), chat commands, item popup
 //   app.rs     Tauri glue: `native` command, `native:*` events, focus loop, global hotkeys, overlay windows
 // `Core` (config + log follower) has no Tauri dependency, so the browser dev server (examples/serve.rs) runs the same
 // watcher and hands its events to the UI through a poll endpoint.
 pub mod app;
 pub mod log;
+pub mod popups;
 pub mod price;
 pub mod trade;
 pub mod win;

@@ -14,7 +14,7 @@
 // ESC (action "esc", config hotkeys.escMenu): held 250 ms opens the app over the game and the game gets nothing (no
 // pause); a quick tap is handed back to the game as ONE Escape (GdE onEscHotkey / passEscToGame), unless one of our
 // overlays asked to be closed by it first (`esc_capture`).
-use super::{price, trade::Trade, win, Core};
+use super::{popups, price, trade::Trade, win, Core};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -74,6 +74,8 @@ pub struct Native {
     moves: Moves,
     /// price check window session (price.rs) and the trade site / poe.ninja client (trade.rs)
     pub price: Arc<Mutex<price::PriceSt>>,
+    /// in-game menus and the item popup (popups.rs)
+    pub pop: Arc<Mutex<popups::PopSt>>,
     trade: Trade,
     /// last payload sent to each overlay: a page that (re)loads asks for it (`overlay_last`)
     last: Mutex<HashMap<String, Value>>,
@@ -86,11 +88,14 @@ impl Native {
         let h = app.clone();
         let core = Core::start(user_dir.clone(), Arc::new(move |name, ev| { let _ = h.emit(name, ev); }));
         let trade = Trade::new(user_dir.join("price-data"));
-        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), trade, last: Mutex::default() };
-        let (h, st, core, reg, moves, pr) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone(), native.price.clone());
+        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), pop: Arc::default(), trade, last: Mutex::default() };
+        let (h, st, core, reg, moves, pr, pop) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone(), native.price.clone(), native.pop.clone());
         std::thread::Builder::new().name("umbra-focus".into()).spawn(move || loop {
-            tick(&h, &st, &core, &reg, &moves);
+            tick(&h, &st, &core, &reg, &moves, &pop);
             price::watch(&h);
+            let poe = { let s = st.lock().unwrap(); s.poe || !s.available };
+            popups::watch(&h, poe);
+            popups::tick_menus(&h, poe);
             let fast = pr.lock().unwrap().visible || st.lock().unwrap().overlays.values().any(|o| o.shown && !o.rects.is_empty());
             std::thread::sleep(Duration::from_millis(if fast { 25 } else { 250 }));
         }).expect("focus thread");
@@ -147,6 +152,13 @@ impl Native {
                 Value::Null
             }
             "open_url" => { price::open_url(&s("url"))?; Value::Null }
+            "open_craft" => { popups::open_craft(&s("text"))?; Value::Null }
+            // in-game menus (macros, quick regex) and the item popup (popups.rs)
+            "menu_close" => { popups::close_menu(app); Value::Null }
+            "chat_send" => json!(popups::chat_send(app, &s("text"))),
+            "regex_pick" => json!(popups::regex_pick(app, &s("text"), args["paste"].as_bool().unwrap_or(true))),
+            "item_watch" => popups::set_watch(app, args["on"].as_bool().unwrap_or(false)),
+            "item_hide" => { popups::hide_item(app); Value::Null }
             "price_leagues" => self.trade.leagues().map_err(|e| e.to_json())?,
             "price_data" => self.trade.data().map_err(|e| e.to_json())?,
             "price_search" => self.trade.search(&s("league"), &args["query"]).map_err(|e| e.to_json())?,
@@ -216,6 +228,8 @@ impl Native {
 }
 
 impl Native {
+    /// A hotkey action is registered right now.
+    pub fn has_registered(&self, action: &str) -> bool { self.reg.lock().unwrap().iter().any(|r| r.0 == action) }
     /// Creates the overlay window once and sets whether it should show (`force`: even without PoE2 in front).
     pub fn show_overlay<R: Runtime>(&self, app: &AppHandle<R>, kind: &str, show: bool, force: bool) -> Result<(), String> {
         let (w, h) = OVERLAYS.iter().find(|o| o.0 == kind).map(|o| (o.1, o.2)).ok_or("unknown overlay")?;
@@ -288,7 +302,7 @@ fn stable_focus(st: &mut State) -> (bool, bool) {
     (available, since.elapsed() < Duration::from_millis(700))
 }
 
-fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, reg: &Registered, moves: &Moves) {
+fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, reg: &Registered, moves: &Moves, pop: &Arc<Mutex<popups::PopSt>>) {
     let mut st = st_m.lock().unwrap();
     let (available, poe) = stable_focus(&mut st);
     st.available = available;
@@ -301,7 +315,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, r
         st.env_key = key;
         let _ = app.emit("native:env", json!({ "available": available, "poeFocused": poe, "appFocused": app_focused, "idleSec": idle }));
     }
-    sync_hotkeys(app, &mut st, core, reg, !available || poe);
+    sync_hotkeys(app, &mut st, core, reg, pop, !available || poe);
     let cursor = app.cursor_position().ok();
     let mouse_down = win::is_key_down(0x01);
     // an overlay must never keep the foreground (a new webview takes it while loading): give it back, except to the
@@ -359,7 +373,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, r
 }
 
 /// Registers the used hotkeys while `active` (PoE2 in front), unregisters them otherwise.
-fn sync_hotkeys<R: Runtime>(app: &AppHandle<R>, st: &mut State, core: &Core, reg: &Registered, active: bool) {
+fn sync_hotkeys<R: Runtime>(app: &AppHandle<R>, st: &mut State, core: &Core, reg: &Registered, pop: &Arc<Mutex<popups::PopSt>>, active: bool) {
     let cfg = core.config();
     let want: Vec<(String, String)> = if active {
         ACTIONS.iter()
@@ -376,6 +390,8 @@ fn sync_hotkeys<R: Runtime>(app: &AppHandle<R>, st: &mut State, core: &Core, reg
     if key == st.reg_key { return; }
     st.reg_key = key;
     let gs = app.global_shortcut();
+    // unregister_all also drops an open menu's temporary keys: the menu closes with them
+    if let Some((kind, ..)) = pop.lock().unwrap().menu.take() { st.overlays.entry(kind).or_default().want = false; }
     reg.lock().unwrap().clear();
     let _ = gs.unregister_all();
     let mut done: Vec<(String, String, Shortcut)> = Vec::new();
@@ -391,12 +407,24 @@ fn sync_hotkeys<R: Runtime>(app: &AppHandle<R>, st: &mut State, core: &Core, reg
 /// Global shortcut handler (plugin builder).
 pub fn on_shortcut<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut, ev: ShortcutEvent) {
     if ev.state() != ShortcutState::Pressed { return; }
+    // a key of an open menu (1–9, arrows, Enter, Esc)
+    if popups::menu_key(app, sc) { return; }
     let Some(n) = app.try_state::<Native>() else { return };
     let hit = n.reg.lock().unwrap().iter().find(|r| &r.2 == sc).map(|r| (r.0.clone(), r.1.clone()));
     let Some((action, accel)) = hit else { return };
     if !win::poe_focused() { return; }
     // omnikey: one player key = one Ctrl+Alt+C, sent right away
-    if action == "omnikey" { win::send_advanced_copy(); }
+    if action == "omnikey" { popups::omnikey_pressed(app); win::send_advanced_copy(); }
+    // off the main thread: these touch the overlay state the focus thread holds while it waits on the main thread
+    if matches!(action.as_str(), "macroMenu" | "regexMenu" | "hideout") {
+        let app = app.clone();
+        std::thread::spawn(move || match action.as_str() {
+            "macroMenu" => popups::toggle_menu(&app, "macros"),
+            "regexMenu" => popups::toggle_menu(&app, "regex"),
+            _ => { popups::chat_send(&app, "/hideout"); }
+        });
+        return;
+    }
     if action == "esc" { esc_pressed(app); return; }
     if action == "priceCheck" || action == "priceLocked" { price::pressed(app, action == "priceLocked", accel); return; }
     let _ = app.emit("native:hotkey", json!({ "action": action, "accel": accel }));
@@ -429,6 +457,7 @@ fn esc_pressed<R: Runtime>(app: &AppHandle<R>) {
         ESC_WATCH.store(false, Ordering::SeqCst);
         if opened { return; }
         // a quick tap closes our price window first (GdE onEscHotkey)
+        if popups::esc_closes(&app) { return; }
         if price::visible(&app) { price::hide(&app); return; }
         if ESC_CAPTURE.load(Ordering::SeqCst) { let _ = app.emit("native:hotkey", json!({ "action": "escTap" })); return; }
         pass_esc(&app);

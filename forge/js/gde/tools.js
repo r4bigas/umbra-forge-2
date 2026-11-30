@@ -4,12 +4,15 @@
 // for the build's Notas tab) and Trocas (ratio calculator + buy/sell journal with balance). Logic in tools-core.js.
 // Alarms live at module level: the 250 ms ticker starts with the app (startAlarms, from main.js), keeps running while
 // other tabs are open, and a finished alarm plays GdE's WebAudio chime and shows an Umbra toast wherever the user is.
-// Dropped from GdE: Macros (sends keys to the game) and every "Mostrar no jogo" overlay (alarm window, pinned notes),
-// which need the phase 2 native layer; the `overlay` setting and notes' `pinned` flag stay in the saved data for it.
+// Macros: GdE's chat macro list (macros-core.js), sent in the game from the macro menu overlay (overlay/macros.js).
+// "Mostrar no jogo": the alarm window (D.overlay) and pinned notes are overlays (overlay/alarm.js, overlay/note.js)
+// fed from here; their clicks come back as 'native:overlay-msg'.
 import * as T from './tools-core.js';
+import * as MC from './macros-core.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { t, locale } from '../i18n.js';
+import { native } from '../native.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const RING_MS = 12000;
@@ -21,6 +24,7 @@ const TABS = [
   ['alarm', 'timer', 'widget.alarms'],
   ['notes', 'book', 'tools.x.diary'],
   ['trades', 'swap', 'tools.trades'],
+  ['macros', 'chat', 'macros.title'],
 ];
 const SOON = {
   craft: ['nav.craft', 'soon.craft.desc'],
@@ -43,6 +47,7 @@ let audio = null;
 let saveWarned = false;
 
 function persist() {
+  syncWidgets();
   if (save('tools.v1', D) || saveWarned) return;
   saveWarned = true;
   toast?.(t('tools.x.couldNotSaveBrowser'), false, true);
@@ -106,11 +111,50 @@ function loop() {
   } else if (visible() && S.tab === 'alarm') live(now);
 }
 
+// ---------------------------------------------------------------- widgets over the game (GdE alarm / note widgets)
+let ovClosed = null; // alarm ids present when the player closed the alarm window: it comes back with the next alarm
+const ovKey = { alarm: null, note: null };
+function syncWidgets() {
+  if (!native.full()) return;
+  if (ovClosed && D.alarms.some((a) => !ovClosed.has(a.id))) ovClosed = null;
+  const alarms = D.overlay && !ovClosed ? D.alarms : [];
+  const notes = D.notes.filter((n) => n.pinned);
+  for (const [kind, payload, on] of [['alarm', { alarms }, alarms.length > 0], ['note', { notes }, notes.length > 0]]) {
+    const key = JSON.stringify(payload);
+    if (key === ovKey[kind]) continue;
+    ovKey[kind] = key;
+    native.call('overlay_show', { kind, show: on }).catch(() => {});
+    native.call('overlay_send', { kind, payload }).catch(() => {});
+  }
+}
+function onWidget({ kind, payload: p }) {
+  const now = Date.now();
+  if (kind === 'alarm') {
+    switch (p?.act) {
+      case 'pause': D.alarms = T.pauseAlarm(D.alarms, p.id, now); break;
+      case 'resume': D.alarms = T.resumeAlarm(D.alarms, p.id, now); break;
+      case 'repeat': D.alarms = T.restartAlarm(D.alarms, p.id, now); break;
+      case 'stop': case 'dismiss': D.alarms = T.removeAlarm(D.alarms, p.id); break;
+      case 'close': ovClosed = new Set(D.alarms.map((a) => a.id)); break;
+      default: return;
+    }
+    stopRingingIfNone();
+  } else if (kind === 'note') {
+    if (p?.act === 'task') D.notes = T.toggleTask(D.notes, p.note, p.task, now);
+    else if (p?.act === 'unpin') D.notes = T.updateNote(D.notes, p.note, { pinned: false }, now);
+    else return;
+  } else return;
+  persist();
+  if (visible()) paint();
+}
+
 /** Starts the alarm clock once; alarms that ended while the app was closed ring now (as in GdE). */
 export function startAlarms(toastFn) {
   toast ??= toastFn;
   if (timer) return;
   timer = setInterval(loop, 250);
+  native.on('native:overlay-msg', onWidget);
+  syncWidgets();
   loop();
 }
 
@@ -212,6 +256,7 @@ function alarmView() {
     <input type="range" min="0.1" max="1" step="0.05" data-in="volume" value="${D.volume}" aria-label="Volume" ${D.sound ? '' : 'disabled'}>
     <span class="tl-pct" data-vol>${(D.volume * 100).toFixed(0)}%</span>
     <button type="button" class="btn sm" data-act="test" ${D.sound ? '' : 'disabled'}>${t('tools.test')}</button>
+    ${native.full() ? `<label class="tl-check" title="${esc(t('tools.overlayHint'))}"><input type="checkbox" data-in="overlay" ${D.overlay ? 'checked' : ''}> ${t('tools.overlay')}</label>` : ''}
   </footer>`;
 }
 
@@ -237,6 +282,7 @@ function notesView() {
   return `<div class="tl-diary">${side}<section class="tl-nedit">
     <div class="tl-etop"><div class="tl-ipick"><button type="button" class="tl-bigic" data-act="icon-menu" aria-expanded="${S.iconMenu}" title="${t('notes.icon')}" aria-label="${t('notes.icon')}">${gi(n.icon || 'edit', 26, 1.6)}</button>
         ${S.iconMenu ? `<div class="tl-imenu">${T.NOTE_ICONS.map((i) => `<button type="button" class="tl-ic" data-act="note-icon" data-v="${i}" aria-pressed="${(n.icon || 'edit') === i}" aria-label="${i}">${gi(i, 19)}</button>`).join('')}</div>` : ''}</div>
+      ${native.full() ? `<button type="button" class="btn sm${n.pinned ? ' primary' : ''}" data-act="note-pin" aria-pressed="${!!n.pinned}" title="${esc(t('tools.pinHint'))}">${gi('pin', 15)} ${t(n.pinned ? 'widget.unpin' : 'widget.show')}</button>` : ''}
       <button type="button" class="tl-ic tl-del" data-act="note-del" title="${t('tools.x.deleteNote')}" aria-label="${t('tools.x.deleteNote')}">${gi('trash', 18)}</button></div>
     <input class="tl-title" type="text" maxlength="60" placeholder="${t('tools.titlePh')}" aria-label="${t('tools.titlePh')}" data-note="title" value="${esc(n.title)}">
     <textarea class="tl-area" rows="3" placeholder="${t('tools.textPh')}" aria-label="${t('tools.x.description')}" data-note="text">${esc(n.text)}</textarea>
@@ -289,6 +335,35 @@ function tradesView() {
     </section></div>`;
 }
 
+// ---------------------------------------------------------------- Macros (GdE macros page)
+function macrosView() {
+  S.macros ??= MC.getMacros().map((m) => ({ ...m }));
+  const list = S.macros;
+  const ok = native.full();
+  const row = (m, i) => `<div class="tl-macro">
+      <span class="num">${i + 1}</span>
+      <div class="tl-ipick"><button type="button" class="tl-ic" data-act="mac-icon-menu" data-id="${m.id}" aria-expanded="${S.macIcon === m.id}" title="${t('macros.iconLabel')}" aria-label="${t('macros.iconLabel')}">${gi(MC.macroIcon(m), 19, 1.7)}</button>
+        ${S.macIcon === m.id ? `<div class="tl-imenu"><button type="button" class="tl-ic" data-act="mac-icon" data-id="${m.id}" data-v="" aria-pressed="${!m.icon}">${t('macros.iconAuto')}</button>${MC.MACRO_ICONS.map((ic) => `<button type="button" class="tl-ic" data-act="mac-icon" data-id="${m.id}" data-v="${ic}" aria-pressed="${m.icon === ic}" aria-label="${ic}">${gi(ic, 18)}</button>`).join('')}</div>` : ''}</div>
+      <input type="text" maxlength="30" placeholder="${t('macros.label')}" aria-label="${t('macros.label')}" data-mac="label" data-id="${m.id}" value="${esc(m.label)}">
+      <input type="text" maxlength="120" class="code" placeholder="/hideout" aria-label="${t('macros.command')}" data-mac="command" data-id="${m.id}" value="${esc(m.command)}">
+      <input type="text" maxlength="60" placeholder="${esc(MC.macroDesc({ ...m, desc: '' }) || t('macros.descLabel'))}" aria-label="${t('macros.descLabel')}" data-mac="desc" data-id="${m.id}" value="${esc(m.desc ?? '')}">
+      <button type="button" class="tl-ic" data-act="mac-up" data-id="${m.id}" title="${t('macros.up')}" aria-label="${t('macros.up')}" ${i ? '' : 'disabled'}>${gi('chevronLeft', 16)}</button>
+      <button type="button" class="tl-ic" data-act="mac-down" data-id="${m.id}" title="${t('macros.down')}" aria-label="${t('macros.down')}" ${i < list.length - 1 ? '' : 'disabled'}>${gi('chevronRight', 16)}</button>
+      <button type="button" class="tl-ic" data-act="mac-del" data-id="${m.id}" title="${t('macros.remove')}" aria-label="${t('macros.remove')}">${gi('trash', 16)}</button></div>`;
+  return `<div class="tl-macros">
+    <section class="tl-card"><header class="tl-head"><h3>${gi('chat', 20, 1.8)} ${t('macros.myCommands')}</h3>
+      <button type="button" class="tl-link" data-act="mac-add" ${list.length >= MC.MAX_MACROS ? 'disabled' : ''}>+ ${t('macros.new')}</button></header>
+      <p class="tl-muted">${t('macros.subtitle')}</p>
+      ${list.length ? list.map(row).join('') : `<p class="tl-muted">${t('macros.empty')}</p>`}
+      <p class="tl-muted">${t('macros.max')}</p></section>
+    <section class="tl-card tl-macprev"><h3>${t('macros.preview')}</h3>
+      <div class="tl-mmenu">${list.filter((m) => m.command.trim()).map((m, i) => `<div><span class="num">${i + 1}</span>${gi(MC.macroIcon(m), 18, 1.8)}<b>${esc(m.label || m.command)}</b><small>${esc(MC.macroDesc(m) || m.command)}</small></div>`).join('')}</div>
+      <p class="tl-muted">${t('macros.menuHint')}</p>
+      <p class="tl-note">${gi('shield', 15)} ${t('macros.safety')}</p>
+      ${ok ? '' : `<p class="tl-muted">${t('nat.keys.appOnly')}</p>`}</section></div>`;
+}
+const saveMacros = () => MC.setMacros(S.macros.map((m) => ({ ...m, label: m.label.trim(), command: m.command.trim(), desc: (m.desc ?? '').trim() || undefined })).filter((m) => m.command));
+
 // ---------------------------------------------------------------- Craft / Profit (coming soon in GdE too)
 const soonView = (k) => `<div class="tl-soon"><span class="eyebrow">${t('soon.eyebrow')}</span><h3>${t(SOON[k][0])}</h3><p>${t(SOON[k][1])}</p>
   <div class="tl-soonbox">${gi(k === 'craft' ? 'sliders' : 'spark', 40, 1.3)}<b>${t('soon.badge')}</b><span>${t('soon.hint')}</span></div></div>`;
@@ -307,7 +382,7 @@ function paint() {
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('tools.x.alarmsDiaryAndTrades')}</span><h2>${t('nav.tools')}</h2></div></div>
     <div class="tl">
       <nav class="tl-side" aria-label="${t('nav.tools')}">${TABS.map(([k, ic, label]) => `<button type="button" data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${gi(ic, 18)}<span>${t(label)}</span>${k === 'alarm' && nAct ? `<small>${nAct}</small>` : SOON[k] ? `<small>${t('tools.x.soon')}</small>` : ''}</button>`).join('')}</nav>
-      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : soonView(S.tab)}</div>
+      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : soonView(S.tab)}</div>
     </div>`;
   root.scrollTop = top;
   const f = key && root.querySelector(key);
@@ -374,6 +449,16 @@ function onClick(e) {
     case 'task-add': return addTask();
     case 'trade-add': return addTrade();
     case 'trade-del': trades = trades.filter((t) => t.id !== id); persistTrades(); dirty = false; break;
+    case 'note-pin': if (n) D.notes = T.updateNote(D.notes, n.id, { pinned: !n.pinned }, now); break;
+    case 'mac-add': { const m = { id: 'm-' + T.uid(), label: '', command: '/' }; S.macros = [...S.macros, m].slice(0, MC.MAX_MACROS); dirty = false; paint(); root.querySelector(`[data-mac="label"][data-id="${m.id}"]`)?.focus(); return; }
+    case 'mac-del': S.macros = S.macros.filter((m) => m.id !== id); saveMacros(); dirty = false; break;
+    case 'mac-up': case 'mac-down': {
+      const i = S.macros.findIndex((m) => m.id === id), j = i + (act === 'mac-up' ? -1 : 1);
+      if (i < 0 || j < 0 || j >= S.macros.length) return;
+      const l = [...S.macros]; [l[i], l[j]] = [l[j], l[i]]; S.macros = l; saveMacros(); dirty = false; break;
+    }
+    case 'mac-icon-menu': S.macIcon = S.macIcon === id ? null : id; dirty = false; break;
+    case 'mac-icon': S.macros = S.macros.map((m) => (m.id === id ? { ...m, icon: v || undefined } : m)); S.macIcon = null; saveMacros(); dirty = false; break;
     case 'trades-clear': if (!confirm(t('tools.x.clearTheWholeTrade'))) return; trades = []; persistTrades(); dirty = false; break;
     default: return;
   }
@@ -386,6 +471,12 @@ function onInput(e) {
   const el = e.target;
   const k = el.dataset?.in;
   const nk = el.dataset?.note;
+  const mk = el.dataset?.mac;
+  if (mk) { // macro fields: saved as typed, the preview follows on blur/next paint
+    S.macros = S.macros.map((m) => (m.id === el.dataset.id ? { ...m, [mk]: el.value } : m));
+    saveMacros();
+    return;
+  }
   if (nk) { // note title/text: saved as typed, only the list label follows (no repaint while writing)
     const n = note();
     if (!n) return;
@@ -403,6 +494,7 @@ function onInput(e) {
     case 'd.label': S.draft = { ...S.draft, label: val }; return;
     case 'd.min': S.draft = { ...S.draft, min: Math.max(1, Math.floor(Number(val)) || 1) }; return;
     case 'sound': D.sound = el.checked; persist(); return paint();
+    case 'overlay': D.overlay = el.checked; ovClosed = null; persist(); return;
     case 'volume': D.volume = Number(val); persist(); root.querySelector('[data-vol]').textContent = `${(D.volume * 100).toFixed(0)}%`; return;
     case 'search': S.search = val; return paint();
     case 'give': case 'get': case 'mGive': case 'mGet':

@@ -904,3 +904,6 @@ body.engine .web-only { display: none !important; }
 .nat-keys input { font-family: var(--font-mono); }
 .nat-keys input.capturing { outline: 2px solid var(--brass); }
 .nat-note { font-size: 12px; color: var(--text-3); line-height: 1.5; margin: 6px 0; }
+.nat-opt { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 13px; }
+.nat-opt > span { display: flex; flex-direction: column; gap: 2px; }
+.nat-sec h4 { margin: 12px 0 4px; font-size: 13px; color: var(--text-2); }

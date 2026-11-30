@@ -824,3 +824,30 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .cp .rw-from { color: #ffd76a; font-weight: 600; }
 .cp .gicon { vertical-align: -3px; margin-right: 2px; }
 @media (max-width: 900px) { .cp-main { grid-template-columns: 1fr; } }
+
+/* Ferramentas: Macros (GdE macros page) */
+.tl-macros { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .tl-macros { grid-template-columns: 1fr; } }
+.tl-macro { display: grid; grid-template-columns: 22px 34px minmax(80px, 1fr) minmax(90px, 1fr) minmax(90px, 1.2fr) repeat(3, 30px); gap: 6px; align-items: center; margin: 6px 0; }
+.tl-macro .num, .tl-mmenu .num { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; background: var(--surface-3); color: var(--brass-hi); font: 700 12px var(--font-mono); }
+.tl-macro input.code { font-family: var(--font-mono); }
+.tl-macro .tl-imenu { grid-template-columns: repeat(7, 32px); }
+.tl-mmenu { display: grid; gap: 2px; padding: 6px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg-2); }
+.tl-mmenu div { display: grid; grid-template-columns: 22px 20px auto 1fr; gap: 8px; align-items: center; padding: 4px 6px; font-size: 13px; }
+.tl-mmenu small { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-2); line-height: 1.45; }
+
+/* Mapas: Atlas runs (GdE atlas.component.scss) */
+.mp-follow { display: flex; align-items: center; gap: 6px; margin: 8px 0; font-size: 13px; color: var(--text-2); }
+.mp-here { font-style: normal; font-size: 11px; color: var(--ok, #9fd78a); margin-left: auto; margin-right: 6px; }
+.mp-ahead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 8px; }
+.mp-ahead h3 { margin: 0; font-size: 15px; }
+.mp-ahead label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.mp-acards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mp-acards div { display: flex; flex-direction: column; align-items: center; padding: 10px 6px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-2); }
+.mp-acards b { font: 700 20px var(--font-mono); color: var(--brass-hi); }
+.mp-acards span { font-size: 11px; color: var(--text-3); text-align: center; }
+.mp-recent { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 2px; }
+.mp-recent li { display: grid; grid-template-columns: 52px 1fr 60px 44px; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+.mp-recent li:nth-child(odd) { background: var(--bg-2); }
+.mp-dead { display: inline-flex; align-items: center; gap: 3px; color: var(--bad, #ff6a5a); }

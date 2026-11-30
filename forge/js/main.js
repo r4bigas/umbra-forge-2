@@ -9,8 +9,9 @@ import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
 import { renderTools, startAlarms } from './gde/tools.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
+import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
-import { openSettings, startPrice } from './settings.js';
+import { openSettings, startPrice, startPopups } from './settings.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1010,6 +1011,8 @@ async function boot() {
   status.remove();
   startAlarms(toast); // Ferramentas alarms run app-wide, whichever tab is open
   startCampaign({ toast, goto: setView }); // Campanha follows Client.txt app-wide (guide, timer, HUD)
+  startMapTracker(); // Atlas runs from Client.txt (gde/map-tracker.js)
+  startPopups(); // item popup, macro and quick regex menus (native/popups.rs)
   startPrice(); // Ctrl+D / Ctrl+Alt+D price check (window: overlay/price.js)
   document.body.classList.add('ready');
   // reopen the last tab, and keep the other group's last tab for the switch

@@ -1,15 +1,19 @@
 // Mapas tab: Guia do Exilado's map tools (src/app/pages/maps, MIT) merged with Umbra's PoB2 waystone evaluation.
 // GdE part (works without the engine): Meus critérios (skulls = avoid, stars = farm interest), RegEx (stash search from
 // both criteria), Waystone (paste the Ctrl+C text for GdE's verdict, instead of GdE's in-game popup), Perfis (risk and
-// farm profiles with new/rename/delete/export/import) and Atlas (map and boss list).
+// farm profiles with new/rename/delete/export/import) and Atlas (map and boss list, with the player's runs from
+// Client.txt: map-tracker.js).
 // Umbra part (only with the engine): the pasted waystone rated against the open build by PoB2 (api.map_eval), and each
 // PoB2 affix rated alone (api.map_rank), which can fill the skulls of the risk profile.
-// Dropped from GdE: map History and Atlas run stats (need Client.txt), overlay settings and the popup hotkey.
+// The in-game waystone popup is overlay/item.js; a rating changed there arrives here as a 'storage' event.
+// Dropped from GdE: the map layout and boss pictures of the Atlas (not shipped).
 import { engine } from '../engine.js';
 import * as M from './map-core.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
+import * as MT from './map-tracker.js';
+import { native } from '../native.js';
 import { t, locale, gameName } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -39,7 +43,7 @@ const S = {
   form: null, manage: null, renaming: null,
   way: '', expanded: false,
   tier: 'HIGH', pob: null, rank: null, // PoB2 results for the open build
-  atlasQ: '', atlasSel: null,
+  atlasQ: '', atlasSel: null, atlasFollow: true, atlasMin: 0,
 };
 let defs = null; let tokens = null; let atlas = null;
 let mi = (() => {
@@ -272,17 +276,30 @@ const profilesView = () => `<section class="panel"><div class="mp-cols">${profCo
   <section class="panel mp-reset"><div><b>${t('map.reset')}</b><p class="muted">${t('map.x.undoesYourSkullAnd')}</p></div>
     <button type="button" class="btn sm" data-act="reset">${t('fs.hudPos.btn')}</button></section>`;
 
-// ---------------------------------------------------------------- Atlas (list only: run stats need Client.txt)
-const bossLabel = (b) => (b ? b.replace(/\d+$/, '').split(' ').map((w) => (w === '+' || w === 'of' || w === 'the' ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ') : '');
+// ---------------------------------------------------------------- Atlas (GdE atlas page: list + your runs)
+const bossLabel = (b) => (b ? b.replace(/d+$/, '').split(' ').map((w) => (w === '+' || w === 'of' || w === 'the' ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ') : '');
+const fmt = (secs) => { const m = Math.floor(secs / 60), x = secs % 60; return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 function atlasView() {
   if (!atlas) return `<p class="muted">${t('map.x.loadingMaps')}</p>`;
   const q = S.atlasQ.trim().toLowerCase();
   const list = atlas.filter((m) => !q || m.name.toLowerCase().includes(q) || gameName(m.name, 'areas').toLowerCase().includes(q) || (m.boss ?? '').toLowerCase().includes(q));
-  const sel = atlas.find((m) => m.id === S.atlasSel) ?? list[0];
+  const here = MT.currentMap();
+  const sel = (S.atlasFollow && here) || atlas.find((m) => m.id === S.atlasSel) || here || list[0];
+  const st = sel ? MT.statsOf(sel.id, S.atlasMin) : null;
+  const recent = sel ? MT.runsOf(sel.id).filter((r) => r.secs > 0).slice(-8).reverse() : [];
+  const date = (ts) => new Date(ts).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit' });
   return `<div class="mp-atlas"><section class="panel"><input type="search" class="rx-search" data-in="atlas" placeholder="${t('atlas.search')}" value="${esc(S.atlasQ)}">
-      <div class="mp-atlas-rows" data-scroll="atlas">${list.map((m) => `<button type="button" class="mp-arow${sel?.id === m.id ? ' on' : ''}" data-act="atlas" data-id="${m.id}"><span>${esc(gameName(m.name, 'areas'))}</span><small>${esc(bossLabel(m.boss))}</small></button>`).join('') || `<p class="muted">${t('atlas.none')}</p>`}</div></section>
-    <section class="panel">${sel ? `<span class="eyebrow">${t('atlas.map')}</span><h2>${esc(gameName(sel.name, 'areas'))}</h2><p>${gi('skull', 18)} <b>${esc(sel.boss ? bossLabel(sel.boss) : t('atlas.noBoss'))}</b></p>` : ''}
-      <p class="muted">${t('map.x.timeDeathsAndRuns')}</p></section></div>`;
+      <label class="mp-follow"><input type="checkbox" data-in="atlas-follow" ${S.atlasFollow ? 'checked' : ''}> ${t('atlas.follow')}</label>
+      <div class="mp-atlas-rows" data-scroll="atlas">${list.map((m) => `<button type="button" class="mp-arow${sel?.id === m.id ? ' on' : ''}" data-act="atlas" data-id="${m.id}"><span>${esc(gameName(m.name, 'areas'))}</span>${here?.id === m.id ? `<em class="mp-here">${t('atlas.here')}</em>` : ''}<small>${esc(bossLabel(m.boss))}</small></button>`).join('') || `<p class="muted">${t('atlas.none')}</p>`}</div></section>
+    <section class="panel">${sel ? `<span class="eyebrow">${t('atlas.map')}</span><h2>${esc(gameName(sel.name, 'areas'))}</h2><p>${gi('skull', 18)} <b>${esc(sel.boss ? bossLabel(sel.boss) : t('atlas.noBoss'))}</b></p>
+      <div class="mp-ahead"><h3>${t('atlas.yours')}</h3><label><span class="muted">${t('atlas.minLevel')}</span>
+        <select data-in="atlas-min">${[0, 65, 70, 75, 80].map((l) => `<option value="${l}" ${S.atlasMin === l ? 'selected' : ''}>${l ? l + '+' : t('atlas.all')}</option>`).join('')}</select></label></div>
+      ${st.runs ? `<div class="mp-acards"><div><b>${st.runs}</b><span>${t('atlas.runs')}</span></div><div><b>${fmt(st.avgSecs)}</b><span>${t('atlas.avg')}</span></div>
+          <div><b>${fmt(st.bestSecs)}</b><span>${t('atlas.best')}</span></div><div><b>${Math.round((st.deathRuns / st.runs) * 100)}%</b><span>${t('atlas.deathRate')}</span></div></div>
+        <ul class="mp-recent">${recent.map((r) => `<li><span class="muted">${date(r.at)}</span><span>${t('atlas.areaLevel')} ${r.level}</span><b>${fmt(r.secs)}</b>${r.deaths ? `<span class="mp-dead">${gi('skull', 14)} ${r.deaths}</span>` : ''}</li>`).join('')}</ul>`
+        : `<p class="muted">${t('atlas.noRuns')}</p>`}` : ''}
+      <p class="muted">${native.available() ? t('atlas.note') : t('nat.none')}</p>
+      ${MT.hasRuns() ? `<button type="button" class="tl-link" data-act="atlas-clear">${t('atlas.clear')}</button>` : ''}</section></div>`;
 }
 
 // ---------------------------------------------------------------- shell
@@ -396,7 +413,8 @@ async function onClick(e) {
     else if (act === 'delete') { if (confirm(t('map.profile.deleteConfirm', { name }))) setMi(M.deleteProfile(mi, kind, name)); }
     else if (act === 'export') { if (await copyText(M.exportProfile(mi, kind), ctx.toast)) ctx.toast(t('map.profile.exported')); }
     else if (act === 'reset') { if (confirm(t('map.resetConfirm'))) setMi({ ...mi, ranks: {}, hidden: {} }); }
-    else if (act === 'atlas') { S.atlasSel = id; paint(); }
+    else if (act === 'atlas') { S.atlasSel = id; S.atlasFollow = false; paint(); }
+    else if (act === 'atlas-clear') { if (confirm(t('map.x.clearRuns'))) MT.clear(); }
   } catch (er) { ctx.toast(String(er?.message || er).split('\n')[0], false, true); }
 }
 function setOpts(p) {
@@ -412,6 +430,8 @@ function onInput(e) {
   else if (k === 'way') { S.way = el.value; S.pob = null; }
   else if (k === 'form') S.form.text = el.value;
   else if (k === 'atlas') S.atlasQ = el.value;
+  else if (k === 'atlas-follow') S.atlasFollow = el.checked;
+  else if (k === 'atlas-min') S.atlasMin = Number(el.value) || 0;
   else return;
   paint();
 }
@@ -442,9 +462,20 @@ function onKey(e) {
 
 async function loadAtlas() {
   if (atlas) return;
-  try { atlas = (await (await fetch('../assets/gde/atlas-maps.json')).json()).maps; } catch { atlas = []; }
+  atlas = await MT.loadMaps();
   paint();
 }
+// runs change (Client.txt) and ratings changed in the in-game waystone popup (another window, same storage)
+MT.onChange(() => { if (S.view === 'atlas' && root?.isConnected) paint(); });
+addEventListener('storage', (e) => {
+  if (e.key !== 'gde.mapinfo' || !e.newValue) return;
+  try {
+    const saved = JSON.parse(e.newValue), def = M.DEFAULT_MAPINFO();
+    for (const [k, v] of Object.entries(saved)) if (typeof v === typeof def[k] && (v === null) === (def[k] === null)) def[k] = v;
+    mi = def;
+    if (root?.isConnected) paint();
+  } catch { /* not ours */ }
+});
 
 export async function renderMaps(el, c) {
   root = el;
