@@ -144,8 +144,31 @@ Pasta portátil `D:\Path of noob\Umbra Forge 2\`:
 
 - `umbra-forge-2.exe` (de `src-tauri/target/release/`);
 - `lua51.dll` (o do PoB2, copiado para `target/release/` pelo `build.rs`) **em tempo de build**. Se o PoB2 trouxer um LuaJIT novo, refaça o build (ou copie o `lua51.dll` da instalação do PoB2 para ao lado do exe);
+- `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140*.dll`, `concrt140.dll` (do PoB2): o `lua51.dll` precisa do runtime
+  do Visual C++ para o exe abrir; ao lado do exe dispensam o VC++ Redistributable;
 - `overrides\` ao lado do exe, **só** se `app/overrides` existir (é onde o `default_overrides_dir` procura: `<pasta do exe>/overrides`).
   O `stage.mjs` apaga `app/overrides` quando não há `VERSION`, então uma pasta velha não vai junto.
+
+## Instalador (Windows, NSIS)
+
+```bash
+node app/scripts/installer.mjs
+```
+
+Gera `app/src-tauri/target/release/bundle/nsis/Umbra Forge 2_<versão>_x64-setup.exe` (~330 MB), com tudo o que o app
+precisa numa máquina limpa:
+
+- o app, o `lua51.dll` do PoB2 e o runtime do Visual C++ ao lado do exe (sem instalar o VC++ Redistributable);
+- `pob2\`: cópia do Path of Building Community (PoE2) (MIT, com `LICENSE.md`), sem a arte da árvore passiva (~350 MB de
+  texturas que o motor headless não usa) e sem os executáveis do PoB. O motor só a usa quando o PoB2 não está instalado em
+  `%APPDATA%\Path of Building Community (PoE2)` (`engine.rs` `default_pob_dir`); com o PoB2 instalado, segue as atualizações dele;
+- o instalador offline do WebView2 (roda só se o WebView2 faltar).
+
+Instala por usuário (`%LOCALAPPDATA%\Umbra Forge 2`, sem admin), com atalho no Menu Iniciar e desinstalador. Os dados do
+usuário (configurações, `native.json`) ficam na pasta de dados do app e os builds na pasta do PoB2 em Documentos; a
+desinstalação não os apaga. `app/scripts/stage-installer.mjs` monta `app/bundle/` (ignorado pelo git) a partir do PoB2
+desta máquina (`POB_DIR` troca a origem); `src-tauri/tauri.installer.json` é a config do bundle por cima da `tauri.conf.json`.
+Na primeira vez a CLI do Tauri baixa o NSIS e o instalador offline do WebView2. Silencioso: `setup.exe /S` (`/D=<pasta>`).
 
 ## Dia de patch (o PoE2 atualiza antes do PoB2)
 

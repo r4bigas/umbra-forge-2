@@ -77,7 +77,9 @@ function api.export(a)
 end
 
 -- Builds saved by the desktop PoB2 live here too, so both apps share the same files.
-local pob2BuildsDir = (os.getenv("USERPROFILE") or "") .. "/Documents/Path of Building (PoE2)/Builds/"
+-- The app passes the real Documents folder (UMBRA_DOCUMENTS: it may be redirected, e.g. to OneDrive).
+local documentsDir = (os.getenv("UMBRA_DOCUMENTS") or ((os.getenv("USERPROFILE") or "") .. "/Documents")):gsub("\\", "/"):gsub("/$", "")
+local pob2BuildsDir = documentsDir .. "/Path of Building (PoE2)/Builds/"
 -- PoB's own build path setting (Options > "Build save path"); the default is the desktop PoB's folder.
 local function buildsDir()
 	local p = (main.buildPath or ""):gsub("\\", "/")
@@ -150,6 +152,8 @@ function api.save_build(a)
 	local name = safeName(a.name or build().buildName or "Build")
 	local folder = folderPath(a.folder or currentFolder)
 	local xml = build():SaveDB(name)
+	-- the Builds folder does not exist until the desktop PoB2 (or this app) first saves a build
+	__host_mkdir(dirOf(folder))
 	local f = assert(io.open(dirOf(folder) .. name .. ".xml", "wb"))
 	f:write(xml); f:close()
 	build().buildName = name
@@ -181,6 +185,7 @@ end
 
 function api.build_folder(a)
 	local base = dirOf(a.folder)
+	__host_mkdir(base)
 	if a.op == "new" then
 		local err = __host_mkdir(base .. safeName(a.name, "pasta"))
 		assert(not err, err)

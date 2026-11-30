@@ -6,9 +6,9 @@ export function mount(root) {
   document.body.classList.add('price-mode');
   const draw = (tip) => {
     if (!tip) { root.innerHTML = ''; return; }
-    root.innerHTML = `<div class="ptip r-${tip.rarity}">
+    root.innerHTML = `<div class="ptip r-${esc(tip.rarity)}">
       <div class="ptip-head">${tip.icon ? `<img src="${esc(tip.icon)}" alt="">` : ''}<div>${tip.title.map((x) => `<div class="ptip-t">${esc(x)}</div>`).join('')}</div></div>
-      ${tip.sections.map((sec) => `<div class="ptip-sec">${sec.map((l) => `<div class="ptip-l k-${l.kind}${l.tone ? ' tone-' + l.tone : ''}">${l.label ? `<span class="lbl">${esc(l.label)}</span>` : ''}<span class="val">${esc(l.text)}</span>${l.tier ? `<span class="tier">${esc(l.tier)}</span>` : ''}</div>`).join('')}</div>`).join('')}
+      ${tip.sections.map((sec) => `<div class="ptip-sec">${sec.map((l) => `<div class="ptip-l k-${esc(l.kind)}${l.tone ? ' tone-' + esc(l.tone) : ''}">${l.label ? `<span class="lbl">${esc(l.label)}</span>` : ''}<span class="val">${esc(l.text)}</span>${l.tier ? `<span class="tier">${esc(l.tier)}</span>` : ''}</div>`).join('')}</div>`).join('')}
     </div>`;
   };
   return { update: draw };

@@ -16,6 +16,8 @@ export function itemIcon({ rarity, title, name, base } = {}) {
   return ((r === 'UNIQUE' || r === 'RELIC') && index.uniques[n]) || index.bases[base] || index.uniques[n] || null;
 }
 
+// alt is an item or gem name from the build, which an imported build code controls: always escaped
+const attr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export function iconImg(src, cls, alt = '') {
-  return src ? `<img class="${cls}" src="${src}" alt="${alt}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+  return src ? `<img class="${attr(cls)}" src="${attr(src)}" alt="${attr(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 }

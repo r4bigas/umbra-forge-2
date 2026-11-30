@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Umbra Forge",
+    "shortDescription": "Path of Building (PoE2) planner with game tools",
+    "longDescription": "Umbra Forge 2: build planner running Path of Building Community (PoE2)'s own engine, with Guia do Exilado's game tools.",
+    "copyright": "Umbra Forge 2. Includes Path of Building Community (PoE2), MIT, and Guia do Exilado tools, MIT.",
+    "resources": {
+      "../bundle/runtime/": "./",
+      "../bundle/pob2/": "pob2/",
+      "../../NOTICE-GDE.md": "NOTICE-GDE.md"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR", "English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": "Umbra Forge 2"
+      }
+    }
+  }
+}

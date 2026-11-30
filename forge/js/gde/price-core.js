@@ -408,12 +408,14 @@ function rarityOf(it) {
 }
 function propLine(p, kind) {
   const vals = (p.values ?? []).map((v) => cleanMarkup(String(v[0])));
-  const tone = p.values?.find((v) => v[1] !== 0)?.[1];
+  // the site's colour code (a small number); anything else is dropped, it ends up in a class name
+  const tone = Number(p.values?.find((v) => v[1] !== 0)?.[1]);
+  const toneOk = Number.isInteger(tone) && tone > 0 && tone < 100 ? tone : undefined;
   const name = cleanMarkup(p.name);
-  if (p.displayMode === 3) return { kind, text: name.replace(/\{(\d+)\}/g, (_m, i) => vals[Number(i)] ?? ''), tone };
+  if (p.displayMode === 3) return { kind, text: name.replace(/\{(\d+)\}/g, (_m, i) => vals[Number(i)] ?? ''), tone: toneOk };
   if (!vals.length) return name ? { kind, text: name } : null;
-  if (p.displayMode === 1) return { kind, text: vals.join(', '), label: ' ' + name, tone };
-  return { kind, label: name + ': ', text: vals.join(', '), tone };
+  if (p.displayMode === 1) return { kind, text: vals.join(', '), label: ' ' + name, tone: toneOk };
+  return { kind, label: name + ': ', text: vals.join(', '), tone: toneOk };
 }
 
 /** Preview of a listing's item (from /api/trade2/fetch); null when there is nothing to show. */
