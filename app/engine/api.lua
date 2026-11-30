@@ -1609,7 +1609,12 @@ function api.sets()
 	for kind, k in pairs(setKinds) do
 		local tab = b[k.tab]
 		local o = { active = tab[k.active], list = {} }
-		for _, id in ipairs(tab[k.order]) do o.list[#o.list + 1] = { id = id, title = tab[k.sets][id].title or "Default" } end
+		-- builds saved by an older version listed new sets twice: drop repeated ids (in place, so a save keeps one)
+		local seen, order, i = {}, tab[k.order], 1
+		while order[i] ~= nil do
+			if seen[order[i]] or not tab[k.sets][order[i]] then table.remove(order, i) else seen[order[i]] = true; i = i + 1 end
+		end
+		for _, id in ipairs(order) do o.list[#o.list + 1] = { id = id, title = tab[k.sets][id].title or "Default" } end
 		out[kind] = o
 	end
 	b:SyncLoadouts()
@@ -1667,11 +1672,12 @@ function api.set_new(a)
 			set.id = 1
 			while tab[k.sets][set.id] do set.id = set.id + 1 end
 			tab[k.sets][set.id] = set
+			table.insert(tab[k.order], set.id)
 		else
+			-- PoB's NewItemSet / NewSkillSet / NewConfigSet already put the id in the order list
 			set = tab[k.new](tab)
 		end
 		set.title = title
-		table.insert(tab[k.order], set.id)
 		if tab.AddUndoState then tab:AddUndoState() end
 		if a.activate ~= false then tab[k.activate](tab, set.id) end
 	end

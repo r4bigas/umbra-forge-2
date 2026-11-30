@@ -198,7 +198,8 @@ function bindSkills(root, sel) {
     ctx.onChanged('skills');
   };
   root.onclick = async (e) => {
-    const gb = e.target.closest('[data-group]');
+    // only the group list's buttons: <body data-group> (the header's tab group) must not count as a group
+    const gb = e.target.closest('.sk-item[data-group]');
     if (gb) { st.selGroup = Number(gb.dataset.group); renderSkills(root); return; }
     const act = e.target.closest('[data-sk]')?.dataset.sk;
     if (act === 'add') { await update('group_add', {}); st.selGroup = st.skills.groups.length; renderSkills(root); }

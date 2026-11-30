@@ -107,6 +107,14 @@ fn sweep_build(s: &mut Sweep, tag: &str, xml: &str) {
         s.call(tag, "set_rename", json!({ "kind": kind, "id": new_id, "title": "Cópia 2" }));
         s.call(tag, "set_activate", json!({ "kind": kind, "id": active }));
         s.call(tag, "set_delete", json!({ "kind": kind, "id": new_id }));
+        // a new (not copied) set is listed once (PoB's New*Set already adds it to the order list)
+        let before = after[kind]["list"].as_array().map_or(0, |l| l.len()) - 1;
+        let fresh = s.call(tag, "set_new", json!({ "kind": kind, "title": "Nova", "activate": false }));
+        let list = fresh[kind]["list"].as_array().cloned().unwrap_or_default();
+        let ids: Vec<String> = list.iter().map(|x| x["id"].to_string()).collect();
+        let unique: std::collections::HashSet<&String> = ids.iter().collect();
+        s.check(tag, list.len() == before + 1 && unique.len() == ids.len(), &format!("set_new {kind}: listed {ids:?}"));
+        if let Some(id) = list.last().map(|x| x["id"].clone()) { s.call(tag, "set_delete", json!({ "kind": kind, "id": id })); }
     }
     let lo = s.call(tag, "loadout_new", json!({ "title": "Teste" }));
     s.check(tag, lo["loadouts"]["list"].as_array().map_or(false, |l| l.iter().any(|x| x["text"] == "Teste")), "loadout_new not listed");
