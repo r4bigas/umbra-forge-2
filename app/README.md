@@ -2,7 +2,7 @@
 
 App desktop (Tauri 2 + Rust) que roda o **motor de cálculo original do Path of Building Community (PoE2)**,
 com a interface do Umbra Forge por cima. Os números são do próprio PoB2 (0.23.1), não estimativas.
-O Umbra Forge original (PoE1) continua em `E:\Path of noob\Umbra Forge\` e não é tocado por este projeto.
+O Umbra Forge original (PoE1) continua em `D:\Path of noob\Umbra Forge\` e não é tocado por este projeto.
 
 ## Como funciona
 
@@ -49,6 +49,20 @@ Porta a camada nativa do Guia do Exilado (MIT), com as mesmas regras (`docs/SEGU
   prévia do anúncio), lógica em `forge/js/gde/{item-parser,price-core}.js`, rede em `src-tauri/src/native/trade.rs` (só
   www.pathofexile.com e poe.ninja, limites `X-Rate-Limit-*`/`Retry-After` por família, cache, dados do site em disco por 12 h).
   Check: `node tools/gde_price_check.mjs`. As overlays nunca ficam com o foco, salvo a de preço enquanto se digita nela.
+- Menus e popups no jogo (`src-tauri/src/native/popups.rs`, overlays `forge/js/overlay/{macros,regex,item}.js`):
+  menu de macros (F3, lista em Ferramentas → Chat macros, `gde.macros.v1`), F5 hideout (uma escolha = uma mensagem:
+  Enter, Ctrl+V, Enter, e a área de transferência volta), menu rápido de regex (F6, favoritas da aba Regex; Ctrl+F e
+  Ctrl+V opcionais), popup do item ao copiar um item no jogo (omnikey CapsLock ou Ctrl+C: Wiki, PoE2DB, modificadores,
+  Craft of Exile; waystone: veredito pelos critérios da aba Mapas). Com um menu aberto, 1–9 (e setas/Enter no de regex)
+  são teclas do menu. Opções em "Popups e menus no jogo".
+- Alarme e notas fixadas por cima do jogo (`forge/js/overlay/{alarm,note}.js`, estado em `forge/js/gde/tools.js`).
+- Atlas da aba Mapas com as suas passadas (tempo, mortes, filtro por nível de área), do Client.txt
+  (`forge/js/gde/map-tracker.js`, `gde.maptracker.v1`). Check: `node tools/gde_popups_check.mjs`.
+- Espelho para o OBS (`src-tauri/src/native/obs.rs`, página `forge/obs.html`, seção "Transmissão (OBS)"): desligado por
+  padrão, só em 127.0.0.1 (confere o Host), chave secreta para os dados, só leitura. O OBS carrega as próprias páginas das
+  overlays e recebe os mesmos dados (nenhuma imagem). Espelha HUD, item, macros, regex, alarme e notas; a janela de preço e
+  o app aberto com ESC não vão para a live (o replay rrweb do GdE não foi portado). `?only=hud` dá uma fonte só do HUD.
+  Teste sem o jogo: `cargo run --example obs_demo` e abra `http://127.0.0.1:47632/?key=demo-key-0123456789`.
 
 ### Rede
 
@@ -120,11 +134,13 @@ Testes: `cargo run --example api_sweep|refcheck|boot|override_check` (em `app/sr
 cd app && npx @tauri-apps/cli@2 build
 ```
 
+Sem a CLI: `node app/scripts/stage.mjs` e, em `app/src-tauri`, `cargo build --release --features tauri/custom-protocol`.
+
 O `beforeBuildCommand` roda `scripts/stage.mjs`, que regenera `app/dist` (UI + `assets/{tree,web,icons}`) e, só se
 `engine/overrides/VERSION` existir, copia `engine/overrides` para `app/overrides`. O exe fica em
 `src-tauri/target/release/umbra-forge-2.exe` (o bundler NSIS é opcional; o exe sai mesmo se ele falhar).
 
-Pasta portátil `E:\Path of noob\Umbra Forge 2\`:
+Pasta portátil `D:\Path of noob\Umbra Forge 2\`:
 
 - `umbra-forge-2.exe` (de `src-tauri/target/release/`);
 - `lua51.dll` (o do PoB2, copiado para `target/release/` pelo `build.rs`) **em tempo de build**. Se o PoB2 trouxer um LuaJIT novo, refaça o build (ou copie o `lua51.dll` da instalação do PoB2 para ao lado do exe);

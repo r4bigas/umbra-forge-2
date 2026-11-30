@@ -173,7 +173,7 @@ impl Obs {
             if let Some((w, h)) = st.screen { out += &sse("screen", &json!({ "w": w, "h": h })); }
             for v in st.layers.values() { out += &sse("layer", v); }
             for (k, p) in &st.last { out += &sse("ov", &json!({ "kind": k, "payload": p })); }
-            if s.write_all(out.as_bytes()).is_ok() { let _ = s.set_write_timeout(Some(Duration::from_secs(2))); st.clients.push(s); }
+            if s.write_all(out.as_bytes()).is_ok() { let _ = s.set_write_timeout(Some(Duration::from_millis(150))); st.clients.push(s); }
             return;
         }
         reply(&mut s, 404, "text/plain", b"not found")
