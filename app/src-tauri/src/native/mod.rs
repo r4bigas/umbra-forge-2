@@ -9,6 +9,7 @@
 // watcher and hands its events to the UI through a poll endpoint.
 pub mod app;
 pub mod log;
+pub mod obs;
 pub mod popups;
 pub mod price;
 pub mod trade;
@@ -29,7 +30,8 @@ pub fn default_config() -> Value {
             "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "escMenu": true
         },
         "omnikey": true,
-        "overlays": {}
+        "overlays": {},
+        "obs": { "enabled": false, "port": 47631, "key": "" }
     })
 }
 

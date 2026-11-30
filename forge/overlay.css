@@ -184,3 +184,6 @@ body[data-kind="regex"] .ov-menu { width: 320px; }
 .ow-tasks button:hover { background: rgba(255, 255, 255, 0.05); }
 .ow-tasks button.done { color: #8d8478; text-decoration: line-through; }
 .ow-tasks .chk { flex: none; width: 14px; height: 14px; display: grid; place-items: center; border: 1px solid #5a4733; border-radius: 3px; color: #9fd78a; }
+
+/* OBS mirror (overlay.html?obs=...): drawn only, never clicked */
+body.obs, body.obs * { pointer-events: none !important; cursor: default !important; }

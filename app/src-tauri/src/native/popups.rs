@@ -98,7 +98,9 @@ pub fn menu_key<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut) -> bool {
     let Some((kind, key)) = hit else { return false };
     // called on the main thread: closing touches the overlay state, so it runs on its own thread
     if key == "Escape" { let app = app.clone(); std::thread::spawn(move || close_menu(&app)); return true; }
-    let _ = app.emit_to(format!("overlay-{kind}"), "native:overlay", json!({ "type": "key", "key": key }));
+    let payload = json!({ "type": "key", "key": key });
+    n.obs.publish(&kind, &payload);
+    let _ = app.emit_to(format!("overlay-{kind}"), "native:overlay", payload);
     true
 }
 

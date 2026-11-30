@@ -11,7 +11,7 @@ import { renderTools, startAlarms } from './gde/tools.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
-import { openSettings, startPrice, startPopups } from './settings.js';
+import { openSettings, startPrice, startPopups, startObs } from './settings.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1012,6 +1012,7 @@ async function boot() {
   startAlarms(toast); // Ferramentas alarms run app-wide, whichever tab is open
   startCampaign({ toast, goto: setView }); // Campanha follows Client.txt app-wide (guide, timer, HUD)
   startMapTracker(); // Atlas runs from Client.txt (gde/map-tracker.js)
+  startObs(); // OBS mirror data (native/obs.rs), when the player turned it on
   startPopups(); // item popup, macro and quick regex menus (native/popups.rs)
   startPrice(); // Ctrl+D / Ctrl+Alt+D price check (window: overlay/price.js)
   document.body.classList.add('ready');

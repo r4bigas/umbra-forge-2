@@ -14,7 +14,7 @@
 // ESC (action "esc", config hotkeys.escMenu): held 250 ms opens the app over the game and the game gets nothing (no
 // pause); a quick tap is handed back to the game as ONE Escape (GdE onEscHotkey / passEscToGame), unless one of our
 // overlays asked to be closed by it first (`esc_capture`).
-use super::{popups, price, trade::Trade, win, Core};
+use super::{obs, popups, price, trade::Trade, win, Core};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -79,6 +79,8 @@ pub struct Native {
     trade: Trade,
     /// last payload sent to each overlay: a page that (re)loads asks for it (`overlay_last`)
     last: Mutex<HashMap<String, Value>>,
+    /// OBS mirror server (obs.rs), off unless the player turns it on
+    pub obs: obs::Obs,
 }
 
 fn label(kind: &str) -> String { format!("overlay-{kind}") }
@@ -88,10 +90,13 @@ impl Native {
         let h = app.clone();
         let core = Core::start(user_dir.clone(), Arc::new(move |name, ev| { let _ = h.emit(name, ev); }));
         let trade = Trade::new(user_dir.join("price-data"));
-        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), pop: Arc::default(), trade, last: Mutex::default() };
-        let (h, st, core, reg, moves, pr, pop) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone(), native.price.clone(), native.pop.clone());
+        let obs = obs::Obs::new(app_assets(app));
+        obs.sync(&core.config());
+        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), pop: Arc::default(), trade, last: Mutex::default(), obs };
+        let (h, st, core, reg, moves, pr, pop, ob) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone(), native.price.clone(), native.pop.clone(), native.obs.clone());
         std::thread::Builder::new().name("umbra-focus".into()).spawn(move || loop {
             tick(&h, &st, &core, &reg, &moves, &pop);
+            obs_tick(&h, &st, &ob);
             price::watch(&h);
             let poe = { let s = st.lock().unwrap(); s.poe || !s.available };
             popups::watch(&h, poe);
@@ -222,6 +227,9 @@ impl Native {
                 let vk = win::vk_of(&s("key"));
                 json!(vk != 0 && win::poe_focused() && win::send_ctrl_tap(vk))
             }
+            "config_set" => { let c = self.core.call(cmd, args)?; self.obs.sync(&c); c }
+            "obs_state" => self.obs.state(),
+            "obs_store" => { self.obs.store(&s("key"), &args["value"]); Value::Null }
             _ => self.core.call(cmd, args)?,
         })
     }
@@ -243,6 +251,7 @@ impl Native {
     /// Payload for one overlay, kept as its last state for a page that loads later.
     pub fn send_overlay<R: Runtime>(&self, app: &AppHandle<R>, kind: &str, payload: Value) {
         self.last.lock().unwrap().insert(kind.to_string(), payload.clone());
+        self.obs.publish(kind, &payload);
         let _ = app.emit_to(label(kind), "native:overlay", payload);
     }
 }
@@ -370,6 +379,35 @@ fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, r
         ready.into_iter().filter_map(|k| m.remove(&k).map(|v| (k, v.0, v.1))).collect()
     };
     for (kind, x, y) in done { core.set_overlay_pos(&kind, x, y); }
+}
+
+/// Where each mirrored overlay is on the primary screen, for the OBS page (only while a source is connected).
+fn obs_tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, ob: &obs::Obs) {
+    if !ob.has_clients() { return; }
+    let Some(m) = app.primary_monitor().ok().flatten() else { return };
+    let (mx, my) = (m.position().x, m.position().y);
+    ob.set_screen(m.size().width as i32, m.size().height as i32);
+    let shown: Vec<String> = st_m.lock().unwrap().overlays.iter().filter(|(_, o)| o.shown).map(|(k, _)| k.clone()).collect();
+    for kind in obs::MIRROR {
+        let rect = shown.iter().any(|k| k == kind).then(|| app.get_webview_window(&label(kind))).flatten()
+            .and_then(|w| Some((w.outer_position().ok()?, w.inner_size().ok()?, w.scale_factor().ok()?)))
+            .map(|(p, s, sf)| (p.x - mx, p.y - my, s.width, s.height, sf));
+        ob.set_layer(kind, rect);
+    }
+}
+
+/// The app's own files for the OBS page: embedded in the build; in a debug build also read from the repository.
+fn app_assets<R: Runtime>(app: &AppHandle<R>) -> obs::Assets {
+    let h = app.clone();
+    Arc::new(move |rel: &str| {
+        if let Some(a) = h.asset_resolver().get(rel.to_string()) { return Some((a.bytes().to_vec(), a.mime_type().to_string())); }
+        #[cfg(debug_assertions)]
+        {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+            if let Ok(b) = std::fs::read(root.join(rel)) { return Some((b, obs::mime_of(rel).to_string())); }
+        }
+        None
+    })
 }
 
 /// Registers the used hotkeys while `active` (PoE2 in front), unregisters them otherwise.

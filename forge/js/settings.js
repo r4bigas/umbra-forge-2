@@ -3,8 +3,9 @@
 // integration follows. Talks to app/src-tauri/src/native through native.js; in the browser dev server only the
 // Client.txt part works, in a plain browser nothing does, and the dialog says so.
 import { native } from './native.js';
-import { t } from './i18n.js';
-import { load, save } from './gde/store.js';
+import { t, getLang, onLangChange } from './i18n.js';
+import { load, save, OBS_KEYS, obsPush } from './gde/store.js';
+import { copyText } from './gde/clip.js';
 import { PRICE_DEFAULTS } from './overlay/price.js';
 import { quickCfg, setQuick } from './gde/macros-core.js';
 
@@ -21,6 +22,34 @@ let cands = [];
 let hk = null;
 let subs = [];
 let leagues = null;
+let obsSt = null;
+
+// ---------------------------------------------------------------- OBS mirror (GdE Configurações → Transmissão)
+// The app's local server (native/obs.rs) mirrors the overlays by data; it needs the saved lists they read.
+export function startObs() {
+  if (!native.full()) return;
+  for (const k of OBS_KEYS) { const v = load(k, null); if (v !== null) obsPush('gde.' + k, v); }
+  obsPush('umbra-forge:lang', getLang());
+  onLangChange(() => obsPush('umbra-forge:lang', getLang()));
+}
+const newKey = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const obsUrl = (only) => `http://127.0.0.1:${cfg.obs.port}/?key=${cfg.obs.key}${only ? '&only=' + only : ''}`;
+function obsSection() {
+  const full = native.full();
+  const o = cfg.obs ?? { enabled: false, port: 47631, key: '' };
+  const status = !o.enabled ? '' : obsSt?.running ? `<span class="nat-ok">${t('settings.obsRunning')}</span>${obsSt.clients ? ` · ${t('obs.x.clients', { n: obsSt.clients })}` : ''}` : `<span class="bad">${t('settings.obsStopped')}</span>`;
+  return `<section class="nat-sec"><h3>${t('settings.obs')}</h3>
+    <p class="nat-note">${t('obs.x.hint')}</p>
+    <div class="nat-row"><label><input type="checkbox" data-obs="enabled" ${o.enabled ? 'checked' : ''} ${full ? '' : 'disabled'}> ${t('settings.obsEnabled')}</label>
+      <label class="muted">${t('obs.x.port')} <input type="number" min="1024" max="65535" data-obs="port" value="${o.port}" style="width:90px" ${full ? '' : 'disabled'}></label></div>
+    ${o.enabled ? `<div class="nat-row">${status}</div>
+    <div class="nat-row"><button type="button" class="btn sm primary" data-nat="obs-copy">${t('settings.obsCopy')}</button>
+      <button type="button" class="btn sm" data-nat="obs-copy" data-only="hud">${t('obs.x.copyHud')}</button>
+      <button type="button" class="btn sm ghost" data-nat="obs-regen">${t('settings.obsRegen')}</button></div>
+    <p class="nat-note">${t('settings.obsHowTo')}</p>
+    <p class="nat-note">${t('obs.x.warn')}</p>` : ''}
+  </section>`;
+}
 
 // ---------------------------------------------------------------- price check settings (GdE Configurações → Preço)
 // Shared with the price window through localStorage ('gde.price.cfg'). The app registers Ctrl+D / Ctrl+Alt+D only
@@ -153,14 +182,14 @@ function paint() {
   }
   if (!cfg) { body.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
   body.innerHTML = `${native.mode === 'dev' ? `<p class="nat-note">${t('nat.devMode')}</p>` : ''}
-    ${logSection()}${keysSection()}${priceSection()}${popupSection()}${overlaySection()}
+    ${logSection()}${keysSection()}${priceSection()}${popupSection()}${obsSection()}${overlaySection()}
     <section class="nat-sec"><h3>${t('nat.rules.title')}</h3><p class="nat-note">${t('nat.rules.text')}</p></section>`;
 }
 
 async function refresh() {
   try {
     [cfg, log, cands] = await Promise.all([native.call('config_get'), native.call('log_state'), native.call('log_candidates')]);
-    if (native.full()) [hk, env] = await Promise.all([native.call('hotkeys_state'), native.call('env')]);
+    if (native.full()) [hk, env, obsSt] = await Promise.all([native.call('hotkeys_state'), native.call('env'), native.call('obs_state')]);
     if (native.full() && !leagues) native.call('price_leagues').then((r) => { leagues = r.list; paint(); }).catch(() => {});
   } catch (e) { ctx.toast(String(e?.message || e), false, true); }
   paint();
@@ -187,10 +216,15 @@ function bind(d) {
       await native.call('overlay_show', { kind: 'probe', show: true, force: true });
       setTimeout(() => native.call('overlay_send', { kind: 'probe', payload: { text: t('nat.ov.probe') } }), 400);
       setTimeout(() => native.call('overlay_show', { kind: 'probe', show: false }), 8000);
-    } else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
+    } else if (act === 'obs-copy') { if (await copyText(obsUrl(b.dataset.only), ctx.toast)) ctx.toast(t('settings.obsCopied')); }
+    else if (act === 'obs-regen') { if (confirm(t('obs.x.regenConfirm'))) saveCfg({ ...cfg, obs: { ...cfg.obs, key: newKey() } }); }
+    else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
   };
   d.onchange = (e) => {
     const pk = e.target.dataset.price;
+    const ok = e.target.dataset.obs;
+    if (ok === 'enabled') { saveCfg({ ...cfg, obs: { ...cfg.obs, enabled: e.target.checked, key: cfg.obs.key || newKey() } }); return; }
+    if (ok === 'port') { const n = Math.round(Number(e.target.value)); if (n >= 1024 && n <= 65535) saveCfg({ ...cfg, obs: { ...cfg.obs, port: n } }); return; }
     if (e.target.dataset.item) { save('item.cfg', { ...itemCfg(), [e.target.dataset.item]: e.target.checked }); startPopups(); ctx.toast(t('nat.saved')); return; }
     if (e.target.dataset.quick) { setQuick({ [e.target.dataset.quick]: e.target.checked }); ctx.toast(t('nat.saved')); return; }
     if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : pk === 'statRange' ? Number(e.target.value) : e.target.value); return; }

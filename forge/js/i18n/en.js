@@ -1188,4 +1188,18 @@ export default {
   'atlas.clear': 'Clear run history',
   'atlas.noRuns': 'No runs on this map yet. The app records time and deaths automatically when you enter a map (from Client.txt).',
   'map.x.clearRuns': 'Clear the whole run history?',
+  // Task 8: OBS mirror
+  'settings.obs': 'Streaming (OBS)',
+  'settings.obsEnabled': 'Turn on the OBS link',
+  'settings.obsRunning': 'Link active on this computer.',
+  'settings.obsStopped': 'The link is not active (port in use?). Change it or restart the app.',
+  'settings.obsCopied': 'Copied!',
+  'settings.obsHowTo': 'In OBS: Sources → + → Browser, paste this link and use your screen ratio (e.g. 2560 × 1440). The background is transparent. If nothing shows, OBS has not opened the link yet or the HUD is hidden (it only shows with PoE 2 in the foreground).',
+  'settings.obsRegen': 'Generate a new key',
+  'obs.x.hint': 'Shows on stream what the app shows over the game (HUD, item and waystone popup, macro and regex menus, alarm and notes) without streaming the whole screen. Each window appears in the same place and only while it is visible. OBS draws the overlays itself from the same data: no image is made, and the app opened with ESC does not go on stream.',
+  'obs.x.port': 'Port',
+  'obs.x.copyHud': 'Copy HUD-only link',
+  'obs.x.warn': 'The link works on this computer only (127.0.0.1) and carries a secret key: do not show it on stream. OBS only reads; it sends nothing to the app.',
+  'obs.x.regenConfirm': 'Make a new key? Links copied before stop working.',
+  'obs.x.clients': '{n} source(s) connected',
 };

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Umbra Forge 2 - OBS</title>
+<!--
+  OBS Browser Source page, served by the app on 127.0.0.1 only (app/src-tauri/src/native/obs.rs), ported from
+  Guia do Exilado (MIT: electron/obs-server.cjs). Transparent; each mirrored overlay is the overlay page itself
+  (overlay.html?obs=<key>#<kind>) placed where its window is on the screen and shown only while it is visible.
+  ?key=<secret> is required. ?only=<kind> (hud, item, macros, regex, alarm, note): one overlay, sized to the source.
+-->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  #screen { position: fixed; left: 0; top: 0; }
+  #screen iframe { position: absolute; border: 0; background: transparent; transform-origin: 0 0; pointer-events: none; color-scheme: dark; display: none; }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<script>
+(function () {
+  var qs = new URLSearchParams(location.search);
+  var key = qs.get('key') || '';
+  var only = qs.get('only') || '';
+  var screenEl = document.getElementById('screen');
+  var size = { w: 16, h: 9 };
+  var frames = {};
+  var layers = {};
+  var Z = { hud: 1, alarm: 2, note: 3, item: 4, macros: 5, regex: 6 };
+  // one stream for the page; each overlay page gets its part by postMessage (same origin) once it is ready
+  var store = {};
+  var last = {};
+  var ready = {};
+  function post(kind, msg) { var f = frames[kind]; if (f && ready[kind]) f.contentWindow.postMessage(msg, location.origin); }
+  addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.t !== 'ready') return;
+    var k = e.data.kind;
+    if (!frames[k] || e.source !== frames[k].contentWindow) return;
+    ready[k] = true;
+    post(k, { t: 'store', d: store });
+    if (last[k] !== undefined) post(k, { t: 'ov', kind: k, payload: last[k] });
+  });
+
+  function frame(kind) {
+    if (frames[kind]) return frames[kind];
+    var f = document.createElement('iframe');
+    f.setAttribute('scrolling', 'no');
+    f.setAttribute('allowtransparency', 'true');
+    f.style.zIndex = Z[kind] || 1;
+    f.src = '/app/forge/overlay.html?obs=' + encodeURIComponent(key) + '#' + kind;
+    screenEl.appendChild(f);
+    return (frames[kind] = f);
+  }
+  function place(l) {
+    var f = frame(l.kind);
+    if (!l.shown) { f.style.display = 'none'; return; }
+    var cssW = l.w / l.sf, cssH = l.h / l.sf;
+    var scale;
+    if (only) { scale = innerWidth / cssW; f.style.left = '0px'; f.style.top = '0px'; }
+    else {
+      // the screen box keeps the monitor's ratio; physical px -> box px
+      var r = screenEl.clientWidth / size.w;
+      scale = r * l.sf;
+      f.style.left = (l.x * r) + 'px'; f.style.top = (l.y * r) + 'px';
+    }
+    f.style.width = cssW + 'px'; f.style.height = cssH + 'px';
+    f.style.transform = 'scale(' + scale + ')';
+    f.style.display = 'block';
+  }
+  function fit() {
+    if (only) { screenEl.style.width = '100%'; screenEl.style.height = '100%'; }
+    else {
+      var w = Math.min(innerWidth, innerHeight * size.w / size.h);
+      screenEl.style.width = w + 'px'; screenEl.style.height = (w * size.h / size.w) + 'px';
+    }
+    for (var k in layers) place(layers[k]);
+  }
+  addEventListener('resize', fit);
+  var es = new EventSource('/obs-api/events?key=' + encodeURIComponent(key));
+  es.addEventListener('screen', function (e) { size = JSON.parse(e.data); fit(); });
+  es.addEventListener('store', function (e) {
+    var d = JSON.parse(e.data);
+    for (var k in d) store[k] = d[k];
+    for (var f in frames) post(f, { t: 'store', d: d });
+  });
+  es.addEventListener('ov', function (e) {
+    var m = JSON.parse(e.data);
+    if (only && m.kind !== only) return;
+    if (!m.payload || m.payload.type !== 'key') last[m.kind] = m.payload;
+    post(m.kind, { t: 'ov', kind: m.kind, payload: m.payload });
+  });
+  es.addEventListener('layer', function (e) {
+    var l = JSON.parse(e.data);
+    if (only && l.kind !== only) return;
+    layers[l.kind] = l;
+    place(l);
+  });
+  // load the mirrored overlay pages up front, so a popup shows at once
+  ['hud', 'alarm', 'note', 'item', 'macros', 'regex'].forEach(function (k) { if (!only || only === k) frame(k); });
+  fit();
+})();
+</script>
+</body>
+</html>

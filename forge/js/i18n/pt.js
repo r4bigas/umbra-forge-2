@@ -1189,4 +1189,18 @@ export default {
   'atlas.clear': 'Apagar histórico de passadas',
   'atlas.noRuns': 'Ainda sem passadas neste mapa. O app registra sozinho o tempo e as mortes quando você entra no mapa (pelo Client.txt).',
   'map.x.clearRuns': 'Apagar todo o histórico de passadas?',
+  // Task 8: OBS mirror
+  'settings.obs': 'Transmissão (OBS)',
+  'settings.obsEnabled': 'Ligar o link para o OBS',
+  'settings.obsRunning': 'Link ativo neste computador.',
+  'settings.obsStopped': 'O link não está ativo (porta ocupada?). Troque ou reinicie o app.',
+  'settings.obsCopied': 'Copiado!',
+  'settings.obsHowTo': 'No OBS: Fontes → + → Navegador, cole este link e use a mesma proporção da sua tela (ex.: 2560 × 1440). O fundo é transparente. Se nada aparecer, o link ainda não foi aberto pelo OBS ou o HUD está escondido (ele só aparece com o PoE 2 em primeiro plano).',
+  'settings.obsRegen': 'Gerar chave nova',
+  'obs.x.hint': 'Mostra na live o que o app mostra por cima do jogo (HUD, popup do item e da waystone, menus de macros e de regex, alarme e notas), sem transmitir a tela inteira. Cada janela aparece no mesmo lugar e só enquanto estiver visível. O OBS desenha as próprias overlays a partir dos mesmos dados: nenhuma imagem é gerada, e o app aberto com ESC não vai para a live.',
+  'obs.x.port': 'Porta',
+  'obs.x.copyHud': 'Copiar link só do HUD',
+  'obs.x.warn': 'O link só funciona neste computador (127.0.0.1) e tem uma chave secreta: não mostre o link na live. O OBS só lê; ele não manda nada para o app.',
+  'obs.x.regenConfirm': 'Gerar uma chave nova? Os links copiados antes param de funcionar.',
+  'obs.x.clients': '{n} fonte(s) conectada(s)',
 };
