@@ -61,4 +61,51 @@ for (const exact of [true, false]) {
   for (let i = 0; i < parts.length - 1; i++) assert.ok(parts[i].length + 1 + 11 > SEARCH_LIMIT);
 }
 
+// GdE 0.6.6 tablet / relic / item base searches: every stat token hits its own line and no other line of the file,
+// every base token hits its own name (inside its class) and no other base, in the English and Portuguese client
+{
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const M = await import('../forge/js/gde/mod-regex.js');
+  const dir = new URL('../assets/gde/regex/', import.meta.url);
+  const sample = (line) => line.toLowerCase().replace(/#/g, '17');
+  let files = 0, checked = 0;
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+    const data = JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
+    files++;
+    for (const lang of ['en', 'pt']) {
+      const tokens = M.modTokens(data, lang);
+      const lines = M.statLines(data);
+      const texts = lines.map((l) => sample(lang === 'pt' ? l.pt : l.en));
+      lines.forEach((l, i) => {
+        const term = tokens.term(l.key);
+        assert.ok(term, `${f} ${lang}: no token for ${l.en}`);
+        const re = new RegExp(term, 'i');
+        assert.ok(re.test(texts[i]), `${f} ${lang}: "${term}" misses its line ${texts[i]}`);
+        const hit = texts.findIndex((x, j) => j !== i && x !== texts[i] && re.test(x));
+        assert.equal(hit, -1, `${f} ${lang}: "${term}" also hits ${texts[hit]}`);
+        checked++;
+      });
+      const names = data.bases.map((b) => (lang === 'pt' ? b.pt : b.en).toLowerCase());
+      data.bases.forEach((b, i) => {
+        const re = new RegExp(tokens.base(b.en), 'i');
+        assert.ok(re.test(names[i]), `${f} ${lang}: base token misses ${names[i]}`);
+        // a name inside another name ("veridical chain" in "runemastered veridical chain") cannot be told apart
+        const other = names.findIndex((x, j) => j !== i && x !== names[i] && !x.includes(names[i]) && re.test(x));
+        assert.equal(other, -1, `${f} ${lang}: base token of ${names[i]} also hits ${names[other]}`);
+      });
+    }
+  }
+  // minimums: "#% increased X" with min 45 accepts 45 and 120, rejects 44
+  assert.equal(M.numberAtLeast(45), '(4[5-9]|[5-9]\\d|\\d{3,})');
+  const tablet = JSON.parse(readFileSync(new URL('tablet.json', dir), 'utf8'));
+  const tt = M.modTokens(tablet, 'en');
+  const eff = M.statLines(tablet).find((l) => /Effectiveness/.test(l.en));
+  const re = new RegExp(tt.term(eff.key, 12), 'i');
+  assert.ok(re.test('monsters have 12% increased effectiveness') && re.test('monsters have 15% increased effectiveness'));
+  assert.ok(!re.test('monsters have 11% increased effectiveness'), 'below the minimum');
+  const s = M.buildModSearch({ required: ['y: r'], picked: [{ key: eff.key, gen: eff.gen, min: 0 }], mode: 'any' }, tt);
+  assert.ok(s.text.startsWith('"y: r" "') && !s.over);
+  console.log(`  mod-regex: ${files} files, ${checked} stat tokens`);
+}
+
 console.log('gde regex check: ok');

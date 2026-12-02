@@ -6,6 +6,7 @@
 // GdE no longer shows. GdE's game-language switch is the app language mode: item classes and mods show pt only in 'pt'.
 import { SEARCH_LIMIT, VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex } from './vendor-regex.js';
 import { REGEX_LIBRARY } from './regex-library.js';
+import { ATTRS, DROP_CLASSES, buildModSearch, hasMin, modData, modTokens, numberAtLeast, retryData, statLines } from './mod-regex.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
@@ -39,7 +40,11 @@ const S = {
   libFilter: '', libSection: null, libSel: null,
   savedFilter: '', catFilter: '', filtersOpen: false, importing: null, editing: null, editVariants: '',
   savedOpen: new Set(), dragId: null,
+  // GdE 0.6.6 builders for tablets, relics and item bases (category of the Criar view)
+  cat: 'vendor', mod: { tablet: null, relic: null, base: null }, baseQuery: '', statQuery: '',
 };
+const emptyMod = (cls = 'rings') => ({ cls, bases: [], attr: '', rarity: [], mods: {}, mode: 'any', minUses: 0, minItemLevel: 0 });
+for (const k of ['tablet', 'relic', 'base']) S.mod[k] = emptyMod();
 let root = null;
 let ctx = null;
 
@@ -156,6 +161,151 @@ function saveVendor(fav) {
   if (!text || !name) return;
   confirmBtn(fav ? 'star' : 'save');
   setSaved([{ id: uid(), name, category: t('camp.vendor'), variants: [text], fav }, ...getSaved()]);
+}
+
+// ---------------------------------------------------------------- tablets, relics and item bases (GdE 0.6.6 mod-regex)
+// The game's search compares with the client's own text; until the client-language setting exists the patterns are
+// the English client's (as the vendor builder).
+const clientLang = () => 'en';
+const MOD_RARITIES = { tablet: ['rare', 'magic', 'normal'], relic: [], base: ['rare', 'magic', 'normal'] };
+const BASE_CLASSES = () => [...VENDOR_CLASSES.flatMap((g) => g.options), ...DROP_CLASSES];
+const modSel = () => S.mod[S.cat];
+const modFile = () => (S.cat === 'base' ? modSel().cls : S.cat);
+const modLoaded = () => { const d = modData(modFile(), () => paint()); return d && !d.error ? d : null; };
+const rarityOpt = (id) => VENDOR_GROUPS.find((g) => g.id === 'rarity').options.find((o) => o.id === id);
+const optText = (o) => (clientLang() === 'pt' ? o.ptPattern ?? o.pattern : o.pattern);
+/** Short label of a tablet or relic type (the full name is long and repeated). */
+const typeName = (b) => nm(b).replace(/^Relíquia: |^Tábua (de |do |da )?| (Tablet|Relic)$/g, '').replace(/^./, (c) => c.toUpperCase());
+
+function modView() {
+  const kind = S.cat;
+  const sel = modSel();
+  const data = modLoaded();
+  const failed = modData(modFile())?.error;
+  const lines = data ? statLines(data) : [];
+  const chosen = (data?.bases ?? []).filter((b) => sel.bases.includes(b.en));
+  // only the stats the chosen types, bases or attribute can have
+  const subs = new Set(chosen.map((b) => b.sub).filter(Boolean));
+  if (!subs.size && sel.attr) subs.add(sel.attr);
+  const possible = lines.filter((l) => !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s)));
+  const q = S.statQuery.trim().toLowerCase();
+  const shown = possible.filter((l) => !q || l.en.toLowerCase().includes(q) || l.pt.toLowerCase().includes(q)).sort((a, b) => nm(a).localeCompare(nm(b)));
+  const pickedLines = possible.filter((l) => l.key in sel.mods);
+  const r = modResult(data, chosen, pickedLines);
+  const needBoth = sel.mode === 'affix' && pickedLines.length > 0 && !(pickedLines.some((l) => l.gen === 1) && pickedLines.some((l) => l.gen === 2));
+  const usedAttrs = ATTRS.filter((a) => data?.bases.some((b) => b.sub === a));
+  const bq = S.baseQuery.trim().toLowerCase();
+  const baseList = (data?.bases ?? []).filter((b) => (!sel.attr || b.sub === sel.attr) && (!bq || nm(b).toLowerCase().includes(bq)));
+  const btn = (on, act, attrs, label, cls = 'rx-eq') => `<button type="button" class="${cls}" aria-pressed="${on}" data-act="${act}" ${attrs}>${label}</button>`;
+  const first = kind === 'base' ? `
+      <select class="rx-sel" data-in="modCls" aria-label="${t('regex.x.mod.class')}">${BASE_CLASSES().map((c) => `<option value="${c.id}" ${c.id === sel.cls ? 'selected' : ''}>${esc(nm(c))}</option>`).join('')}</select>
+      ${usedAttrs.length ? `<div class="chips">${btn(!sel.attr, 'mod-attr', 'data-v=""', t('regex.any'), 'rx-eq sm')}${usedAttrs.map((a) => btn(sel.attr === a, 'mod-attr', `data-v="${a}"`, t('regex.x.attr.' + a), 'rx-eq sm')).join('')}</div>` : ''}
+      <input class="rx-search" type="search" data-in="baseQuery" placeholder="${t('regex.x.mod.searchBase')}" value="${esc(S.baseQuery)}" aria-label="${t('regex.x.mod.searchBase')}">
+      <div class="rx-grid2" data-scroll="bases">${baseList.map((b) => btn(sel.bases.includes(b.en), 'mod-base', `data-v="${esc(b.en)}"`, esc(nm(b)))).join('') || `<p class="muted">${t(data ? 'map.noMatch' : 'regex.x.mod.loading')}</p>`}</div>`
+    : `<div class="rx-grid3">${(data?.bases ?? []).map((b) => btn(sel.bases.includes(b.en), 'mod-base', `data-v="${esc(b.en)}" title="${esc(nm(b))}"`, esc(typeName(b)))).join('')}</div>`;
+  const rar = MOD_RARITIES[kind].map(rarityOpt);
+  const groups = [1, 2].map((gen) => ({ gen, list: shown.filter((l) => l.gen === gen) })).filter((g) => g.list.length);
+  const stat = (l) => {
+    const on = l.key in sel.mods;
+    return `<div class="rx-stat"><button type="button" class="rx-ck" role="checkbox" aria-checked="${on}" data-act="mod-stat" data-key="${esc(l.key)}"><span class="rx-box">${on ? gi('check', 12, 3) : ''}</span>${esc(nm(l))}</button>
+      ${on && hasMin(l) ? `<label class="rx-min">${t('regex.x.mod.min')} <input type="number" min="0" data-in="modMin" data-key="${esc(l.key)}" value="${sel.mods[l.key] || ''}" placeholder="—" title="${esc(t('regex.x.mod.upTo', { n: l.max }))}"></label>` : ''}</div>`;
+  };
+  const sug = modName(chosen, pickedLines);
+  return `<div class="rx-vendor">
+    <section class="rx-col" data-scroll="mfirst"><h3>${t('regex.x.mod.first.' + kind)}</h3>${first}
+      ${rar.length ? `<div class="rx-grp"><h4>${t('regex.x.mod.rarity')}</h4><div class="chips">${rar.map((o) => btn(sel.rarity.includes(o.id), 'mod-rar', `data-v="${o.id}"`, esc(nm(o)), `rx-eq sm${o.id === 'magic' ? ' r-magic' : o.id === 'rare' ? ' r-rare' : ''}`)).join('')}</div></div>` : ''}
+      ${kind === 'tablet' ? `<div class="rx-levels"><label>${t('regex.x.mod.uses')} <input type="number" min="0" max="100" data-in="minUses" value="${sel.minUses || ''}" placeholder="—"></label></div>` : ''}
+      ${kind === 'base' ? `<div class="rx-levels"><label>${t('regex.vendor.minIlvl')} <input type="number" min="0" max="100" data-in="modIlvl" value="${sel.minItemLevel || ''}" placeholder="—"></label></div>` : ''}
+    </section>
+    <section class="rx-col" data-scroll="mstats">
+      <div class="rx-col-head"><h3>${t('regex.sec.mods')}</h3>
+        <div class="seg" role="radiogroup" aria-label="${t('regex.x.combineModifiers')}">
+          ${['any', 'all', 'affix'].map((m) => `<button type="button" role="radio" aria-checked="${sel.mode === m}" data-act="mod-mode" data-v="${m}" ${m === 'affix' ? `title="${esc(t('regex.x.mod.affixHint'))}"` : ''}>${t(m === 'any' ? 'regex.vendor.any' : m === 'all' ? 'atlas.all' : 'regex.x.mod.affix')}</button>`).join('')}
+        </div></div>
+      <input class="rx-search" type="search" data-in="statQuery" placeholder="${t('regex.modSearch')}" value="${esc(S.statQuery)}" aria-label="${t('regex.x.searchModifier')}">
+      ${groups.map((g) => `<div class="rx-grp"><h4>${t(g.gen === 1 ? 'regex.x.mod.prefix' : 'regex.x.mod.suffix')}</h4>${g.list.map(stat).join('')}</div>`).join('')
+        || (failed ? `<p class="rx-warn">${t('regex.x.mod.failed')}</p><button type="button" class="btn sm" data-act="mod-retry">${t('regex.x.mod.retry')}</button>` : `<p class="muted">${t(data ? 'map.noMatch' : 'regex.x.mod.loading')}</p>`)}
+    </section>
+    <section class="rx-col rx-summary" data-scroll="msum">
+      <div class="rx-col-head"><h3>${t('mp.q.result')}</h3>${r.text ? `<button type="button" class="linkish" data-act="mod-reset">${t('regex.none')}</button>` : ''}</div>
+      <p class="label">${sel.mode === 'all' ? t('regex.x.allTheModifiers') : sel.mode === 'affix' ? t('regex.x.mod.sAffix') : t('regex.x.atLeastOneOf')}</p>
+      ${pickedLines.length ? `<ul class="rx-list">${pickedLines.map((l) => `<li><span>✓ ${esc(nm(l))}${sel.mods[l.key] ? ` (${t('regex.x.mod.min')} ${sel.mods[l.key]})` : ''}</span>${rmBtn('mod-stat', `data-key="${esc(l.key)}"`)}</li>`).join('')}</ul>` : `<p class="muted">${t('regex.s.noMods')}</p>`}
+      <div class="rx-block">
+        <div class="rx-top"><p class="label">${t('regex.x.generatedRegex')}</p>${count(r.text.length, r.over)}</div>
+        <div class="rx-out${r.text ? '' : ' empty'}">${esc(r.text || t('regex.rxPlaceholder'))}</div>
+        ${needBoth ? `<p class="rx-warn">${t('regex.x.mod.needBoth')}</p>` : ''}
+        ${r.over ? `<p class="rx-warn">${t('regex.tooLong')}</p>` : ''}
+      </div>
+      <button type="button" class="btn primary rx-wide${S.done === 'copy' ? ' ok' : ''}" data-act="mod-copy" ${r.text ? '' : 'disabled'}>${gi(S.done === 'copy' ? 'check' : 'copy', 17)} ${S.done === 'copy' ? t('set.obs.copied') : t('regex.copyRegex')}</button>
+      <p class="label">${t('regex.x.searchName')}</p>
+      <input class="rx-name" data-in="saveName" maxlength="80" placeholder="${esc(sug)}" value="${esc(S.saveName)}" aria-label="${t('regex.x.searchName')}">
+      <div class="rx-save">
+        <button type="button" class="btn${S.done === 'save' ? ' ok' : ''}" data-act="mod-save" ${r.text ? '' : 'disabled'}>${gi(S.done === 'save' ? 'check' : 'bookmark', 17)} ${S.done === 'save' ? t('regex.savedBtn') : t('regex.saveRegex')}</button>
+        <button type="button" class="btn rx-star${S.done === 'star' ? ' ok' : ''}" data-act="mod-save-fav" ${r.text ? '' : 'disabled'} title="${t('regex.x.alsoSaveAsA')}" aria-label="${t('regex.x.saveAsFavourite')}">${gi(S.done === 'star' ? 'check' : 'star', 18)}</button>
+      </div>
+    </section>
+  </div>`;
+}
+
+/** The search of the current tablet / relic / base builder: { text, over }. */
+function modResult(data, chosen, pickedLines) {
+  const sel = modSel();
+  if (!data) return { text: '', over: false };
+  const tokens = modTokens(data, clientLang());
+  const required = [];
+  if (chosen.length) required.push(chosen.map((b) => tokens.base(b.en)).join('|'));
+  // a base token is only unique inside its class ("gold" is in other items too): the class always goes along
+  if (S.cat === 'base') { const cls = BASE_CLASSES().find((c) => c.id === sel.cls); if (cls) required.push(optText(cls)); }
+  required.push(MOD_RARITIES[S.cat].filter((id) => sel.rarity.includes(id)).map((id) => optText(rarityOpt(id))).join('|'));
+  if (S.cat === 'tablet' && sel.minUses > 0) required.push(clientLang() === 'pt' ? `restam ${numberAtLeast(sel.minUses)} util` : `${numberAtLeast(sel.minUses)} uses rem`);
+  if (S.cat === 'base' && sel.minItemLevel > 0) required.push(`${clientLang() === 'pt' ? 'do item: ' : 'm level: '}${numberAtLeast(sel.minItemLevel)}`);
+  // "1 of each" needs both sides; a class alone is not worth a search
+  if (sel.mode === 'affix' && pickedLines.length && !(pickedLines.some((l) => l.gen === 1) && pickedLines.some((l) => l.gen === 2))) return { text: '', over: false };
+  const something = pickedLines.length || chosen.length || sel.rarity.length || sel.minUses || sel.minItemLevel;
+  return something ? buildModSearch({ required, picked: pickedLines.map((l) => ({ key: l.key, gen: l.gen, min: sel.mods[l.key] })), mode: sel.mode }, tokens) : { text: '', over: false };
+}
+function modName(chosen, pickedLines) {
+  const head = chosen.map((b) => (S.cat === 'base' ? nm(b) : typeName(b)));
+  if (!head.length && S.cat === 'base') { const c = BASE_CLASSES().find((x) => x.id === modSel().cls); if (c) head.push(nm(c)); }
+  const mods = pickedLines.map((l) => nm(l));
+  const short = (l, sep) => (l.length > 2 ? `${l.slice(0, 2).join(sep)} +${l.length - 2}` : l.join(sep));
+  return [short(head, ', '), short(mods, ' + ')].filter(Boolean).join(' — ').slice(0, 80) || t('regex.x.cat.' + S.cat);
+}
+function modCurrent() {
+  const data = modLoaded();
+  const sel = modSel();
+  const lines = data ? statLines(data) : [];
+  const chosen = (data?.bases ?? []).filter((b) => sel.bases.includes(b.en));
+  const subs = new Set(chosen.map((b) => b.sub).filter(Boolean));
+  if (!subs.size && sel.attr) subs.add(sel.attr);
+  const pickedLines = lines.filter((l) => (!subs.size || !l.subs.length || l.subs.some((s) => subs.has(s))) && l.key in sel.mods);
+  return { data, chosen, pickedLines, r: modResult(data, chosen, pickedLines) };
+}
+function modSave(fav) {
+  const { chosen, pickedLines, r } = modCurrent();
+  if (!r.text) return;
+  confirmBtn(fav ? 'star' : 'save');
+  setSaved([{ id: uid(), kind: S.cat, name: (S.saveName.trim() || modName(chosen, pickedLines)).slice(0, 80), category: t('regex.x.cat.' + S.cat), variants: [r.text], fav }, ...getSaved()]);
+}
+function modClick(act, b) {
+  const sel = modSel();
+  const v = b.dataset.v;
+  const flip = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  switch (act) {
+    case 'mod-base': sel.bases = flip(sel.bases, v); break;
+    case 'mod-rar': sel.rarity = flip(sel.rarity, v); break;
+    case 'mod-attr': sel.attr = v; sel.bases = []; break;
+    case 'mod-stat': { const k = b.dataset.key; if (k in sel.mods) delete sel.mods[k]; else sel.mods[k] = 0; break; }
+    case 'mod-mode': sel.mode = v; break;
+    case 'mod-reset': S.mod[S.cat] = emptyMod(sel.cls); break;
+    case 'mod-retry': retryData(modFile()); break;
+    case 'mod-copy': { const { r } = modCurrent(); if (r.text) void writeClip(r.text).then((ok) => { if (ok) { confirmBtn('copy'); paint(); } }); return true; }
+    case 'mod-save': modSave(false); return true;
+    case 'mod-save-fav': modSave(true); return true;
+    default: return false;
+  }
+  paint();
+  return true;
 }
 
 // ---------------------------------------------------------------- library (Biblioteca)
@@ -455,21 +605,27 @@ function savedView() {
   </div>`;
 }
 
+/** What the builder searches for: vendor items (the original builder), tablets, relics or item bases. */
+const catBar = () => `<nav class="rx-cats chips" role="radiogroup" aria-label="${t('regex.x.cat.title')}">
+  ${[['vendor', 'bag'], ['tablet', 'layers'], ['relic', 'gem'], ['base', 'shirt']].map(([k, ic]) => `<button type="button" class="rx-eq sm" role="radio" aria-checked="${S.cat === k}" aria-pressed="${S.cat === k}" data-act="cat" data-v="${k}">${gi(ic, 15)} ${t('regex.x.cat.' + k)}</button>`).join('')}
+</nav>`;
+
 function paint() {
   if (!root) return;
   // keep focus, caret and scroll across re-renders (the whole view is rebuilt from state)
   const a = document.activeElement;
-  const focus = root.contains(a) && a.dataset.in ? { k: a.dataset.in, s: a.selectionStart, e: a.selectionEnd } : null;
+  const focus = root.contains(a) && a.dataset.in ? { k: a.dataset.in, key: a.dataset.key, s: a.selectionStart, e: a.selectionEnd } : null;
   const scroll = Object.fromEntries([...root.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]));
   const top = root.scrollTop;
   const tab = (k, ic, label) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-v="${k}">${gi(ic, 17)} ${label}</button>`;
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('regex.x.vendorAndStashSearches')}</span><h2>Regex</h2></div>
       <nav class="rx-tabs" role="tablist" aria-label="Regex">${tab('vendor', 'sliders', t('regex.tab.create'))}${tab('library', 'library', t('regex.tab.library'))}${tab('saved', 'bookmark', t('regex.tab.saved'))}</nav></div>
-    ${S.tab === 'vendor' ? vendorView() : S.tab === 'library' ? libraryView() : savedView()}`;
+    ${S.tab === 'vendor' ? catBar() + (S.cat === 'vendor' ? vendorView() : modView()) : S.tab === 'library' ? libraryView() : savedView()}`;
   root.scrollTop = top;
   for (const x of root.querySelectorAll('[data-scroll]')) x.scrollTop = scroll[x.dataset.scroll] ?? 0;
   if (focus) {
-    const f = root.querySelector(`[data-in="${focus.k}"]`);
+    // several stat minimum fields share data-in: data-key tells them apart
+    const f = [...root.querySelectorAll(`[data-in="${focus.k}"]`)].find((x) => focus.key === undefined || x.dataset.key === focus.key);
     if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(focus.s, focus.e); } catch { /* number inputs have no caret */ } }
   }
 }
@@ -481,8 +637,10 @@ function onClick(e) {
   const libE = () => REGEX_LIBRARY.find((x) => x.id === id);
   const libFav = () => libAll().find((x) => x.id === id);
   const one = () => getSaved().find((s) => s.id === id);
+  if (act.startsWith('mod-') && modClick(act, b)) return;
   switch (act) {
     case 'tab': S.tab = v; break;
+    case 'cat': S.cat = v; S.saveName = ''; S.statQuery = ''; S.baseQuery = ''; break;
     case 'class': toggle(S.classes, id); break;
     case 'opt': toggle(S.options, g + ':' + id); break;
     case 'all': toggleAll('m', VENDOR_GROUPS.find((x) => x.id === g)); break;
@@ -524,7 +682,12 @@ function onInput(e) {
   const k = e.target.dataset?.in;
   if (!k) return;
   const val = e.target.value;
-  if (k === 'minItemLevel' || k === 'maxReqLevel') S[k] = num(val);
+  const m = S.mod[S.cat];
+  if (k === 'modCls') { S.mod.base = emptyMod(val); S.baseQuery = ''; S.statQuery = ''; }
+  else if (k === 'modMin') m.mods[e.target.dataset.key] = num(val, 9999);
+  else if (k === 'minUses') m.minUses = num(val, 100);
+  else if (k === 'modIlvl') m.minItemLevel = num(val, 100);
+  else if (k === 'minItemLevel' || k === 'maxReqLevel') S[k] = num(val);
   else if (k.startsWith('edit.')) { if (S.editing) S.editing = { ...S.editing, [k.slice(5)]: val }; }
   else S[k] = val;
   paint();
@@ -537,7 +700,7 @@ export function renderRegex(el, c) {
   if (S.libSection === null) S.libSection = libAll().some((x) => x.fav) ? 'favs' : 'all';
   el.onclick = onClick;
   el.oninput = onInput;
-  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.dataset?.in === 'saveName') saveVendor(false); };
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.dataset?.in === 'saveName') (S.cat === 'vendor' ? saveVendor(false) : modSave(false)); };
   el.ondragstart = (e) => { const r = e.target.closest?.('[data-drag]'); if (r) { S.dragId = r.dataset.drag; r.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.dataset.drag); } };
   el.ondragover = (e) => { if (S.dragId && e.target.closest?.('[data-drag]')) e.preventDefault(); };
   el.ondrop = (e) => { const r = e.target.closest?.('[data-drag]'); if (r && S.dragId) { e.preventDefault(); dropOn(r.dataset.drag); } };

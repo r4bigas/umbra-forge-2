@@ -851,3 +851,12 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .mp-recent li { display: grid; grid-template-columns: 52px 1fr 60px 44px; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
 .mp-recent li:nth-child(odd) { background: var(--bg-2); }
 .mp-dead { display: inline-flex; align-items: center; gap: 3px; color: var(--bad, #ff6a5a); }
+
+/* Regex: tablet, relic and item base builders (GdE 0.6.6 mod-regex) */
+.rx-cats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.rx-cats .rx-eq { display: inline-flex; align-items: center; gap: 6px; }
+.rx-sel { width: 100%; margin: 0 0 8px; }
+.rx-stat { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rx-stat .rx-ck { flex: 1 1 220px; }
+.rx-min { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-3); }
+.rx-min input { width: 64px; }
