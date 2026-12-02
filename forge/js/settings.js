@@ -93,7 +93,9 @@ function priceSection() {
     <div class="nat-keys">
       <span>${t('set.price.league')}</span><select data-price="league">${opt('', p.league, t('set.price.league.auto'))}${(leagues ?? (p.league ? [{ id: p.league, text: p.league }] : [])).map((l) => opt(l.id, p.league, l.text)).join('')}</select><small class="muted">${t('set.price.league.d')}</small>
       <span>${t('set.price.listing')}</span><select data-price="listing">${['securable', 'available', 'online', 'any'].map((l) => opt(l, p.listing, t('price.listing.' + l))).join('')}</select><small class="muted">${t('set.price.listing.d')}</small>
-      <span>${t('set.price.range')}</span><select data-price="statRange">${[0, 5, 10, 15, 20, 30].map((n) => opt(String(n), String(p.statRange), n + '%')).join('')}</select><small class="muted">${t('set.price.range.d')}</small>
+      <span>${t('set.price.private')}</span><input type="text" data-price="league" value="${esc(/\(PL\d+\)$/.test(p.league) ? p.league : '')}" placeholder="My League (PL12345)"><small class="muted">${t('set.price.private.d')}</small>
+      <span>${t('set.price.account')}</span><input type="text" data-price="accountName" value="${esc(p.accountName)}" placeholder="${esc(t('set.price.account.ph'))}"><small class="muted">${t('set.price.account.d')}</small>
+      <span>${t('set.price.all')}</span><input type="checkbox" data-price="defaultAll" ${p.defaultAll ? 'checked' : ''}><small class="muted">${t('set.price.all.d')}</small>
       <span>${t('set.price.core')}</span><select data-price="coreCurrency">${opt('exalted', p.coreCurrency, 'Exalted Orb')}${opt('chaos', p.coreCurrency, 'Chaos Orb')}</select><small class="muted">${t('set.price.core.d')}</small>
       <span>${t('set.price.seller')}</span><input type="checkbox" data-price="showSeller" ${p.showSeller ? 'checked' : ''}><small class="muted">${t('set.price.seller.d')}</small>
     </div>
@@ -238,7 +240,7 @@ function bind(d) {
     if (ok === 'port') { const n = Math.round(Number(e.target.value)); if (n >= 1024 && n <= 65535) saveCfg({ ...cfg, obs: { ...cfg.obs, port: n } }); return; }
     if (e.target.dataset.item) { save('item.cfg', { ...itemCfg(), [e.target.dataset.item]: e.target.checked }); startPopups(); ctx.toast(t('nat.saved')); return; }
     if (e.target.dataset.quick) { setQuick({ [e.target.dataset.quick]: e.target.checked }); ctx.toast(t('nat.saved')); return; }
-    if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : pk === 'statRange' ? Number(e.target.value) : e.target.value); return; }
+    if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim()); return; }
     if (e.target.name === 'nat-mode' && e.target.value === 'auto') saveCfg({ ...cfg, log: { ...cfg.log, file: null } });
     if (e.target.dataset.nat === 'omnikey') saveCfg({ ...cfg, omnikey: e.target.checked });
   };

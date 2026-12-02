@@ -22,6 +22,7 @@
 import PT from './i18n/pt.js';
 import EN from './i18n/en.js';
 import { GAME_TERMS } from './i18n/terms.js';
+import { resolveGameMarkers } from './i18n/game-markers.js';
 
 export const LANGS = ['en', 'pt', 'pt-en'];
 // each mode labelled in its own language
@@ -60,7 +61,9 @@ export function t(key, vars) {
     if (DEV && !warned.has(key)) { warned.add(key); console.warn('i18n: missing key', key); }
     s = key;
   }
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  // GdE 0.6 sentences carry game terms as {g:key:forms} and item names as {n:English name}
+  return s.includes('{g:') || s.includes('{n:') ? resolveGameMarkers(s, mode === 'pt' ? 'pt' : 'en', mode === 'en' ? 'en' : 'pt-BR', (en) => gameName(en)) : s;
 }
 export const tp = (key, n, vars) => t(`${key}.${n === 1 ? 'one' : 'other'}`, { ...vars, n });
 

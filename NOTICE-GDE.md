@@ -61,9 +61,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## PoE2DB
+
+The tablet, relic and item base search data (`assets/gde/regex/*.json`) and the Portuguese waystone modifier texts
+(`ptPatterns` in `map-mods.json`) come from [PoE2DB](https://poe2db.tw) through Guia do Exilado's import scripts.
+
 ## Exiled Exchange 2 and Awakened PoE Trade
 
-`augments.json` (runes, soul cores and idols by equipment type) is derived from
+`augments.json` (runes, soul cores and idols by equipment type), `anoints.json` (the oils of each anoint) and the
+Portuguese client texts of the item translator (`forge/js/gde/item-lang.js`, client_strings) are derived from
 [Exiled Exchange 2](https://github.com/kvan7/Exiled-Exchange-2) (kvan7), a fork of
 [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) (SnosMe). Guia do Exilado's price check
 follows their model. Both are MIT licensed:

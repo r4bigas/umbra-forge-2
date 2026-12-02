@@ -1,5 +1,5 @@
 // Listing preview beside the price window (overlay.html#price-tip), ported from Guia do Exilado (MIT:
-// src/app/price/price-tip.component.ts). Shows the item of the hovered listing (price-core.js toTip); never takes the mouse.
+// src/app/price/price-tip.component.ts). Shows the item of the hovered listing (gde/price-tip.js toTip); never takes the mouse.
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function mount(root) {

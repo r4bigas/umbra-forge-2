@@ -144,6 +144,7 @@ impl Native {
             "overlay_send" => { self.send_overlay(app, &s("kind"), args["payload"].clone()); Value::Null }
             // price check window (price.rs) and its network (trade.rs); trade errors come back as JSON { tradeError, retry }
             "price_hide" => { price::hide(app); Value::Null }
+            "price_pin" => { price::pin(app, args["on"].as_bool().unwrap_or(false)); Value::Null }
             // opens the window with an item text (settings test, development): the same window a hotkey opens
             "price_show" => { price::show_text(app, s("text"), args["locked"].as_bool().unwrap_or(true)); Value::Null }
             "price_focus" => price::focus(app, args["on"].as_bool().unwrap_or(false)),

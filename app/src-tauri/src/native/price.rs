@@ -26,12 +26,14 @@ pub struct PriceSt {
     click_was_down: bool,
     /// the player is typing in a number field (price_focus on)
     typing: bool,
+    /// pinned by the player (GdE 0.6.6): the window does not close by itself (for a screenshot)
+    pinned: bool,
 }
 
 impl Default for PriceSt {
     fn default() -> Self {
         let past = Instant::now() - Duration::from_secs(3600);
-        Self { visible: false, locked: false, shown_at: past, anchor: (0.0, 0.0), engaged: false, hold: Vec::new(), last_key: past, pending: false, game: 0, guard_until: past, click_was_down: false, typing: false }
+        Self { visible: false, locked: false, shown_at: past, anchor: (0.0, 0.0), engaged: false, hold: Vec::new(), last_key: past, pending: false, game: 0, guard_until: past, click_was_down: false, typing: false, pinned: false }
     }
 }
 
@@ -89,7 +91,7 @@ fn show<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool, accel: &str)
     {
         let mut p = n.price.lock().unwrap();
         let now = Instant::now();
-        *p = PriceSt { visible: true, locked, shown_at: now, anchor, engaged: false, hold: win::modifiers_of(accel), last_key: p.last_key, pending: false, game: p.game, guard_until: now + Duration::from_millis(1500), click_was_down: false, typing: false };
+        *p = PriceSt { visible: true, locked, shown_at: now, anchor, engaged: false, hold: win::modifiers_of(accel), last_key: p.last_key, pending: false, game: p.game, guard_until: now + Duration::from_millis(1500), click_was_down: false, typing: false, pinned: false };
     }
     n.send_overlay(app, "price", json!({ "type": "show", "text": text, "locked": locked }));
 }
@@ -106,6 +108,9 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     let _ = n.show_overlay(app, "price-tip", false, false);
     n.send_overlay(app, "price", json!({ "type": "hidden" }));
 }
+
+/// The pin of the window's top bar.
+pub fn pin<R: Runtime>(app: &AppHandle<R>, on: bool) { if let Some(n) = app.try_state::<Native>() { n.price.lock().unwrap().pinned = on; } }
 
 pub fn typing<R: Runtime>(app: &AppHandle<R>) -> bool { app.try_state::<Native>().is_some_and(|n| n.price.lock().unwrap().typing) }
 
@@ -131,9 +136,9 @@ pub fn watch<R: Runtime>(app: &AppHandle<R>) {
         let age = p.shown_at.elapsed();
         // safety net: if the game lost the focus right after opening (the window must never take it), give it back
         if Instant::now() < p.guard_until && p.game != 0 && !focused && !win::poe_focused() { win::restore_foreground(p.game); }
-        if click && !p.click_was_down && !inside && age > Duration::from_millis(500) && !focused { close = true; }
+        if click && !p.click_was_down && !inside && age > Duration::from_millis(500) && !focused && !p.pinned { close = true; }
         p.click_was_down = click;
-        if !close && !p.locked {
+        if !close && !p.locked && !p.pinned {
             if inside { p.engaged = true; }
             else {
                 let holding = p.hold.iter().any(|m| win::is_key_down(match *m { "ctrl" => 0x11, "alt" => 0x12, _ => 0x10 }));

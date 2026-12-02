@@ -1,8 +1,11 @@
-// Price check logic (forge/js/gde/item-parser.js and price-core.js, ported from Guia do Exilado): item text parsing
+// Price check logic (forge/js/gde/item-parser.js, price-build.js, price-data.js, price-tip.js; Guia do Exilado 0.6.6): item text parsing
 // (Ctrl+C and Ctrl+Alt+C), plan building against a small fake of the trade site's data, and the request bodies.
 import assert from 'node:assert/strict';
 import { parseItem, modifiersPage } from '../forge/js/gde/item-parser.js';
-import * as P from '../forge/js/gde/price-core.js';
+import * as B from '../forge/js/gde/price-build.js';
+import * as D from '../forge/js/gde/price-data.js';
+import * as T from '../forge/js/gde/price-tip.js';
+const P = { ...B, ...D, ...T, indexTradeData: D.createPriceData };
 
 const RARE_ADV = `Item Class: Helmets
 Rarity: Rare
@@ -92,17 +95,21 @@ const plan = P.buildPlan(it, data, 10);
 assert.equal(plan.mode, 'search');
 assert.equal(plan.category, 'armour.helmet');
 assert.equal(plan.canToggleBase, true);
-assert.equal(plan.filters.corrupted, 'yes');
+// GdE 0.6.6: corrupted, mirrored and sanctified start at "any"; the player turns a chip on
+assert.equal(plan.filters.corrupted, 'any');
 assert.equal(plan.filters.sockets.min, 2);
 assert.equal(plan.sockets.empty, 2);
 assert.equal(plan.augCategory, 'Helmet');
-const pseudo = plan.stats.filter((s) => s.tag === 'pseudo');
+const pseudo = plan.stats.filter((s) => s.tag === 'pseudo' && !s.hidden);
 assert.deepEqual(pseudo.map((s) => [s.tradeId, s.value, s.enabled]), [
   ['pseudo.pseudo_total_elemental_resistance', 74, true], ['pseudo.pseudo_total_chaos_resistance', 12, true], ['pseudo.pseudo_total_life', 85, true],
 ]);
 const lifeStat = plan.stats.find((s) => s.key === '# to maximum life');
 assert.equal(lifeStat.hidden, true, 'summed into a pseudo: hidden');
-assert.equal(lifeStat.min, 84, 'min = value - 10% of the tier range (85 - 0.9 -> 84), floored at the tier min');
+assert.equal(lifeStat.min, 76, 'broad search: min = value - 10% (GdE 0.6.6)');
+assert.ok(plan.stats.some((s) => s.tradeId === 'pseudo.pseudo_total_fire_resistance' && s.hidden), 'per-element pseudo kept under Hidden');
+const cold = plan.stats.find((s) => s.key === '#% to cold resistance');
+assert.equal(cold.origin, 'crafted'); assert.equal(cold.alt, 'explicit.stat_cold', 'crafted mod: the normal id as the alternative');
 assert.equal(plan.stats.find((s) => s.key === '#% to cold resistance').tag, 'crafted', 'crafted mod matched as crafted');
 const ev = plan.stats.find((s) => s.propKey === 'ev');
 assert.equal(ev.enabled, true, 'single defence: on');
@@ -118,10 +125,11 @@ assert.equal(P.applyQuality(plan, it, 20, 10).simQuality, null, 'same quality: n
 const body = P.buildSearchQuery(plan, 'securable');
 assert.equal(body.query.status.option, 'securable');
 assert.deepEqual(body.query.filters.type_filters.filters.category, { option: 'armour.helmet' });
-assert.deepEqual(body.query.filters.misc_filters.filters.corrupted, { option: 'true' });
-assert.equal(body.query.filters.misc_filters.filters.sanctified, undefined, 'corrupted: no sanctified filter');
+assert.equal(body.query.filters.misc_filters?.filters.corrupted, undefined, 'corrupted: any');
 assert.deepEqual(body.query.filters.trade_filters.filters.collapse, { option: 'true' });
-assert.deepEqual(body.query.stats[0].filters.map((f) => f.id), ['pseudo.pseudo_total_elemental_resistance', 'pseudo.pseudo_total_chaos_resistance', 'pseudo.pseudo_total_life']);
+assert.deepEqual(body.query.stats[0].filters.map((f) => [f.id, f.disabled]), [['pseudo.pseudo_total_elemental_resistance', false], ['pseudo.pseudo_total_chaos_resistance', false], ['pseudo.pseudo_total_life', false], ['explicit.stat_eva', true]],
+  'unchecked visible filters stay in the search, disabled (the site link can turn them on, as EE2)');
+assert.ok(!B.buildSearchQuery(plan, 'securable', undefined, true).query.stats[0].filters.some((f) => f.disabled), 'simple search (query too complex): no disabled filters');
 assert.deepEqual(body.query.filters.equipment_filters.filters.ev, { min: 370 });
 assert.deepEqual(body.sort, { price: 'asc' });
 plan.filters.byBase = true;
@@ -150,7 +158,7 @@ Item Level: 70
 --------
 Unidentified`);
 const up = P.buildPlan(unid, data, 10);
-assert.equal(up.reason, 'unidentified'); assert.equal(up.filters.byBase, true);
+assert.equal(up.reason, 'price.r.unidentified'); assert.equal(up.filters.byBase, true);
 assert.deepEqual(up.candidates, ["Starkonja's Head", 'Other']);
 
 // gem and waystone
@@ -162,8 +170,9 @@ Level: 18
 Quality: +15%
 --------
 Corrupted`), data, 10);
-assert.equal(gem.gem, 'Fireball'); assert.equal(gem.gemLevel, 18);
-assert.equal(gem.filters.gemLevel.enabled, true); assert.equal(gem.filters.quality.enabled, true); assert.equal(gem.filters.corrupted, 'yes');
+assert.equal(gem.gem, 'Fireball'); assert.equal(gem.subtitleLevel, 18);
+// GdE 0.6.6: gem level counts from 19 and quality from 16; corrupted starts at any
+assert.equal(gem.filters.gemLevel.enabled, false); assert.equal(gem.filters.gemLevel.min, 18); assert.equal(gem.filters.quality.enabled, false); assert.equal(gem.filters.corrupted, 'any');
 const way = P.buildPlan(parseItem(`Item Class: Waystones
 Rarity: Rare
 Haunted Ground
@@ -188,11 +197,7 @@ Item Level: 1`), data, 10).mode, 'unsupported');
 // helpers
 assert.deepEqual(P.withRange(100, 10), { min: 90, max: null });
 assert.deepEqual(P.withRange(-20, 10), { min: -22, max: null });
-assert.deepEqual(P.withRange(45, 10, { lo: 41, hi: 45 }), { min: 44, max: null });
-const est = P.estimate({ mode: 'search', rarity: 'Rare' }, [3, 1, 2, null, 5], 30);
-assert.deepEqual([est.low, est.mid, est.high, est.level], [1, 3, 5, 'mid']);
-assert.equal(P.estimate({ mode: 'search', rarity: 'Unique' }, [1, 2], 30), null);
-assert.deepEqual(P.groupRows([{ account: 'a', currency: 'ex', amount: 1 }, { account: 'a', currency: 'ex', amount: 1 }, { account: 'b', currency: 'ex', amount: 1 }]).map((r) => r.count), [2, 1]);
+assert.deepEqual(P.withRange(45, 10, { lo: 41, hi: 45 }), { min: 40, max: null }, 'GdE 0.6.6: the tier range no longer narrows the minimum');
 assert.equal(P.cleanMarkup('[Resistances|Fire Resistance] and [Armour]'), 'Fire Resistance and Armour');
 const tip = P.toTip({ name: 'Grim Visor', typeLine: 'Expert Leather Cap', frameType: 2, ilvl: 81, explicitMods: ['+85 to maximum [Life]'], corrupted: true, icon: 'https://evil.example/x.png' });
 assert.equal(tip.rarity, 'rare'); assert.equal(tip.icon, '', 'icons only from the GGG CDN');
@@ -221,8 +226,11 @@ Twice Corrupted`);
   assert.equal(tc.mods[1].incr, 40);
   assert.equal(tc.mods[1].lines[0].find((x) => x.value !== undefined).value, 70, '50 * 1.4 as the game shows it');
   assert.equal(tc.mods[1].baseLines[0].find((x) => x.value !== undefined).value, 50, 'base value kept');
-  const q = P.buildSearchQuery(P.buildPlan(tc, data, 10), 'online');
-  assert.equal((q.query ?? q).filters.misc_filters?.filters.twice_corrupted?.option, 'true', 'twice_corrupted sent');
+  // GdE 0.6.6: twice corrupted items are priced by type (modifiers off); the chips send the filter when the player sets them
+  const tcPlan = P.buildPlan(tc, data, 10);
+  assert.ok(tcPlan.statsIgnored && !tcPlan.stats.some((x) => x.kind === 'stat' && x.enabled));
+  tcPlan.filters = { ...tcPlan.filters, corrupted: 'yes', twiceCorrupted: 'yes' };
+  assert.equal(P.buildSearchQuery(tcPlan, 'online').query.filters.misc_filters?.filters.twice_corrupted?.option, 'true', 'twice_corrupted sent');
   const legacy = parseItem(`Item Class: Jewels
 Rarity: Unique
 Legacy of Silver
