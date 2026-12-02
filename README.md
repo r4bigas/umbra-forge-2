@@ -10,7 +10,7 @@ explicações no lugar de siglas, e as ferramentas do dia a dia do jogo no mesmo
 > **Objetivo:** tornar o PoB amigável para iniciantes (*noob friendly*) sem trocar a matemática dele.
 > Quem já domina o PoB continua com tudo o que ele calcula; quem nunca abriu o PoB consegue montar e entender uma build.
 
-**[⬇ Baixar a última versão](../../releases/latest)** · [Novidades](CHANGELOG.md) · [Como funciona por dentro](app/README.md)
+**[⬇ Baixar a última versão](https://github.com/r4bigas/umbra-forge-2/releases/latest)** · [Novidades](CHANGELOG.md) · [Como funciona por dentro](app/README.md)
 
 ---
 
@@ -31,7 +31,7 @@ explicações no lugar de siglas, e as ferramentas do dia a dia do jogo no mesmo
 
 ## Instalar
 
-1. Baixe o **`UmbraForge2-Setup-x.y.z.exe`** em [Releases](../../releases/latest).
+1. Baixe o **`UmbraForge2-Setup-x.y.z.exe`** em [Releases](https://github.com/r4bigas/umbra-forge-2/releases/latest).
 2. Rode o instalador. Ele instala só para o seu usuário (sem pedir administrador) e traz tudo de que o app precisa:
    o motor do PoB2, o runtime do Visual C++ e o WebView2 (este só é instalado se faltar no Windows).
 3. Abra **Umbra Forge 2** pelo Menu Iniciar.
@@ -86,5 +86,5 @@ licenças MIT (veja `pob2/LICENSE.md` na pasta instalada e [NOTICE-GDE.md](NOTIC
 **Umbra Forge 2** is a beginner-friendly Path of Building for Path of Exile 2 (Windows). It runs Path of Building
 Community (PoE2)'s own calculation engine unchanged, with a simpler interface (Portuguese or English) and the in-game
 tools of Guia do Exilado: campaign HUD, price check, waystone verdicts, vendor regex, chat macros and an OBS mirror.
-Download the installer from [Releases](../../releases/latest). Credits above; MIT licensed. Not affiliated with
+Download the installer from [Releases](https://github.com/r4bigas/umbra-forge-2/releases/latest). Credits above; MIT licensed. Not affiliated with
 Grinding Gear Games.

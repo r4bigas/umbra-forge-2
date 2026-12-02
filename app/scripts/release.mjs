@@ -45,7 +45,8 @@ copyFileSync(built, asset);
 
 // 5. commit, tag, push, release
 run(`git add "${conf}" "${cargo}" app/src-tauri/Cargo.lock`);
-run(`git commit -m "release: v${version}"`);
+// nothing to commit when the app already had this version
+if (out(`git diff --cached --name-only`)) run(`git commit -m "release: v${version}"`);
 run(`git tag -a v${version} -m "Umbra Forge 2 v${version}"`);
 if (dry) { console.log(`dry run: installer at ${asset}; commit and tag v${version} made locally, nothing pushed`); process.exit(0); }
 run('git push');
