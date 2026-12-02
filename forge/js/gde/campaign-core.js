@@ -56,7 +56,8 @@ export function visibleSteps(all, g) {
 
 /**
  * Pages of the guide, automatic advance by the log's area id, saved progress.
- * opts: { all (flat steps), areas (Map), cfg () => guide settings, stepId, onStep(id), now () => ms }
+ * opts: { all (flat steps), areas (Map), cfg () => guide settings, stepId, onStep(id), ended, onEnded(bool), now () => ms }
+ * GdE 0.6.6: the last step can be completed too (finished(): 32/32), by "next" or by reaching its target.
  */
 export function createEngine(opts) {
   const now = opts.now ?? Date.now;
@@ -66,7 +67,9 @@ export function createEngine(opts) {
     allowBackward: true, // the app just opened or the player changed character
     respawnPending: 0, // after a death the next area is only the respawn
     lastAreaId: null, // the game regenerates the same area on "Respawn at checkpoint" and reloads
+    ended: !!opts.ended, // the last step was completed
   };
+  function setEnded(v) { if (e.ended === v) return; e.ended = v; opts.onEnded?.(v); }
   const steps = () => visibleSteps(opts.all, opts.cfg());
   function index() {
     const list = steps();
@@ -85,6 +88,7 @@ export function createEngine(opts) {
     const step = steps()[i];
     if (!step) return;
     if (manual) e.lastManual = now();
+    if (step.id !== current()?.id) setEnded(false);
     e.currentId = step.id;
     opts.onStep?.(step.id);
   }
@@ -93,13 +97,15 @@ export function createEngine(opts) {
     currentAct: () => current()?.act ?? 1,
     hasPrev: () => index() > 0,
     hasNext: () => index() < steps().length - 1,
+    isLast: () => index() === steps().length - 1,
+    finished: () => e.ended && api.isLast(),
     acts: () => [...new Set(opts.all.map((s) => s.act))].sort((a, b) => a - b),
     stepsOfAct: (act) => steps().filter((s) => s.act === act),
-    next(manual = true) { if (api.hasNext()) setIndex(index() + 1, manual); },
+    next(manual = true) { if (api.hasNext()) setIndex(index() + 1, manual); else if (current()) setEnded(true); },
     prev() { if (api.hasPrev()) setIndex(index() - 1, true); },
     goTo(id) { const i = steps().findIndex((s) => s.id === id); if (i >= 0) setIndex(i, true); },
     goToAct(act) { const first = steps().find((s) => s.act === act); if (first) api.goTo(first.id); },
-    reset() { setIndex(0, true); },
+    reset() { setEnded(false); setIndex(0, true); },
     /** back at the character screen: the next character may be anywhere in the campaign */
     onLogin() { e.allowBackward = true; e.respawnPending = 0; e.lastAreaId = null; },
     onDeath() { e.respawnPending = now(); },
@@ -117,6 +123,7 @@ export function createEngine(opts) {
       const cur = current();
       if (!cur) return;
       if (!initial && cur.target && cur.target === areaId) { api.next(false); return; }
+      if (api.isLast() && cur.target === areaId) { setEnded(true); return; }
       // character in another act (logged a character already in Act 3): jump there. Backwards only right after
       // opening the app or a login, so a waypoint trip to an earlier act never undoes progress.
       const act = actOf(opts.areas, areaId);
@@ -235,6 +242,27 @@ export function timerOnArea(tm, t, areaId, areas) {
   }
   if (act > tm.currentAct) return { ...tm, currentAct: act, split: true };
   return tm;
+}
+
+/**
+ * A character levelled up (GdE 0.6.6 TimerService.onLevel): the run remembers its character (from level 3, or the
+ * level-up that comes first); a different character at level 1–2 in Act 1 means a new run. A young run (under
+ * 20 min, under 20 min counted) just takes the new character; an older one goes to the history and a new run starts
+ * with the minutes since the character entered the first area (up to 10). Returns { tm, archived } or null (no change).
+ */
+export function timerOnLevel(tm, character, level, act, nowMs, firstAreaAt) {
+  const r = tm.run;
+  if (!r || r.finished || !character) return null;
+  if (!r.character) return level > 2 ? { tm: { ...tm, run: { ...r, character } } } : null;
+  if (r.character === character || level > 2) return null;
+  if ((act ?? 1) > 1) return null;
+  const young = nowMs - new Date(r.startedAt).getTime() < 20 * 60_000 && totalSeconds(r) < 1200;
+  if (young) return { tm: { ...tm, run: { ...r, character } } };
+  const archived = totalSeconds(r) > 0 ? r : null;
+  const history = archived ? [r, ...tm.history.filter((x) => x.id !== r.id)].slice(0, 50) : tm.history;
+  const run = { ...newRun(), character };
+  run.acts[0] = firstAreaAt ? Math.min(600, (nowMs - firstAreaAt) / 1000) : 0;
+  return { tm: { ...tm, run, history, currentAct: 1, manualPause: false }, archived };
 }
 
 /** CSV with one row per run (the current one included), ';' separated for Excel in pt-BR. */

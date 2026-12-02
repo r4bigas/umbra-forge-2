@@ -41,7 +41,12 @@ export function mount(root, { t, native }) {
   async function prepare() {
     try {
       if (!data) data = P.indexTradeData(await call('price_data'));
-      const wanted = cfg().league;
+      let wanted = cfg().league;
+      // GdE 0.6.6: a saved league that ended (no longer on the trade site) falls back to the automatic one
+      if (wanted) {
+        const leagues = await call('price_leagues').catch(() => null);
+        if (leagues?.list?.length && !leagues.list.some((l) => l.id === wanted)) wanted = '';
+      }
       if (wanted && wanted !== league) { league = wanted; values.clear(); }
       if (!wanted && leagueFrom === 'setting') { league = ''; values.clear(); }
       leagueFrom = wanted ? 'setting' : 'auto';

@@ -81,11 +81,13 @@ async function exportCsv(quiet) {
 }
 
 // ---------------------------------------------------------------- log events (GdE LogWatcherService)
+let firstAreaAt = 0; // when the character last entered the first area (Riverbank)
 function onLog(ev) {
   switch (ev.type) {
     case 'status': log.status = ev; break;
     case 'area':
       log.areaId = ev.areaId; log.areaLevel = ev.areaLevel; log.atLogin = false;
+      if (!ev.initial && ev.areaId === 'g1_1') firstAreaAt = Date.now(); // a new character's first minutes count
       engine?.onArea(ev.areaId, !!ev.initial);
       if (!ev.initial && data) {
         const next = C.timerOnArea({ run: st.timer.run, currentAct: st.timer.currentAct, history: st.history }, cfg.timer, ev.areaId, data.areas);
@@ -101,6 +103,16 @@ function onLog(ev) {
       // no character set: follow the first one seen and ignore party members; a new character (level ≤ 2) takes over
       if (!characterSet && log.character && ev.character !== log.character && ev.level > 2 && !ev.initial) break;
       log.character = ev.character; log.className = ev.className; log.level = ev.level;
+      if (!ev.initial && data) {
+        const r = C.timerOnLevel({ run: st.timer.run, currentAct: st.timer.currentAct, manualPause: st.timer.manualPause, history: st.history },
+          ev.character, ev.level, C.actOf(data.areas, log.areaId), Date.now(), firstAreaAt);
+        if (r) {
+          st.timer = { run: r.tm.run, currentAct: r.tm.currentAct, manualPause: r.tm.manualPause };
+          st.history = r.tm.history;
+          persist();
+          if (r.archived) exportCsv(true);
+        }
+      }
       break;
     }
     case 'death': if (!ev.initial && (!log.character || ev.character === log.character)) engine?.onDeath(); break;
@@ -178,15 +190,34 @@ function useEsc() {
   native.useHotkeys('campaign', escMenu ? ['esc'] : []);
 }
 
+// GdE 0.6: the guide is written in Portuguese; data/en/guide.json (by step id) and en/campaign-bonuses.json (same
+// order) carry the English the English interface shows. Texts are swapped in place so the engine keeps its steps.
+let english = null;
+function applyGuideLang() {
+  if (!english) return;
+  const en = uiLang() === 'en';
+  data.all.forEach((step, i) => {
+    const tr = en ? english.guide[step.id] : null;
+    step.title = tr?.title ?? english.pt.steps[i].title;
+    step.notes = tr?.notes ?? english.pt.steps[i].notes;
+  });
+  data.bonuses.forEach((b, i) => Object.assign(b, english.pt.bonuses[i], en && english.bonuses ? english.bonuses[i] : {}));
+}
+
 export async function startCampaign(c) {
   ctx = c;
   try {
     const get = (p) => fetch('../assets/gde/' + p).then((r) => r.json());
-    const [guide, areas, bonuses] = await Promise.all([get('guide.json'), get('areas.json'), get('campaign-bonuses.json').catch(() => ({ bonuses: [] }))]);
+    const [guide, areas, bonuses, guideEn, bonusesEn] = await Promise.all([get('guide.json'), get('areas.json'), get('campaign-bonuses.json').catch(() => ({ bonuses: [] })),
+      get('en/guide.json').catch(() => ({})), get('en/campaign-bonuses.json').catch(() => [])]);
     data = { all: C.flatten(guide), areas: C.areaMap(areas.areas), bonuses: bonuses.bonuses ?? [] };
+    english = { guide: guideEn, bonuses: Array.isArray(bonusesEn) && bonusesEn.length === data.bonuses.length ? bonusesEn : null,
+      pt: { steps: data.all.map((x) => ({ title: x.title, notes: x.notes })), bonuses: data.bonuses.map((b) => ({ ...b })) } };
+    applyGuideLang();
   } catch (e) { console.error('campaign data', e); return; }
-  engine = C.createEngine({ all: data.all, areas: data.areas, cfg: () => cfg.guide, stepId: st.stepId, onStep: (id) => { st.stepId = id; persist(); } });
-  onLangChange(() => { hudSent = ''; changed(); });
+  engine = C.createEngine({ all: data.all, areas: data.areas, cfg: () => cfg.guide, stepId: st.stepId, onStep: (id) => { st.stepId = id; persist(); },
+    ended: st.ended, onEnded: (v) => { st.ended = v; persist(); changed(); } });
+  onLangChange(() => { hudSent = ''; applyGuideLang(); changed(); });
   setInterval(tick, 1000);
   if (!native.available()) return;
   native.on('native:log', onLog);
@@ -227,7 +258,7 @@ function header() {
   return `<div class="ev-head"><div><span class="eyebrow">${t('cmp.x.eyebrow')}</span><h2>${t('cmp.x.title')}</h2></div>
     <span class="cp-who lvl-${lvl.state}" title="${esc(t(lvl.key))}">${who}</span>
     <nav class="rx-tabs" role="tablist" aria-label="${esc(t('cmp.x.title'))}">${tab('progress', 'route')}${tab('rewards', 'gift')}${tab('perf', 'timer')}${tab('settings', 'gear')}</nav></div>
-    ${uiLang() === 'en' ? `<p class="cp-note">${t('cmp.x.ptOnly')}</p>` : ''}
+    ${uiLang() === 'en' && !english?.bonuses ? `<p class="cp-note">${t('cmp.x.ptOnly')}</p>` : ''}
     ${logBanner()}`;
 }
 
@@ -247,7 +278,7 @@ function progressView() {
   const cur = engine.index();
   const list = engine.stepsOfAct(viewAct).map((s) => {
     const idx = steps.indexOf(s);
-    const state = idx < cur ? 'done' : idx === cur ? 'current' : 'todo';
+    const state = idx < cur || (idx === cur && engine.finished()) ? 'done' : idx === cur ? 'current' : 'todo';
     return `<li class="${state}${log.areaId === s.area ? ' in-area' : ''}"><button type="button" data-act="goto" data-id="${s.id}" title="${esc(localize(s.title))}">
       ${state === 'done' ? `<span class="q-ic ok">${gi('check', 16, 2.4)}</span>` : `<span class="q-ic">${gi(routeIcon(s), 16, 1.8)}</span>`}
       <span class="q-name">${esc(areaName(s.area))}</span>${rewardList(s).length ? `<span class="q-gift">${gi('gift', 14)}</span>` : ''}</button></li>`;
@@ -276,12 +307,12 @@ function progressView() {
       <div class="cp-actions">
         <button type="button" class="btn sm" data-act="prev" ${engine.hasPrev() ? '' : 'disabled'}>${gi('arrowLeft', 16)} ${t('campaign.back')}</button>
         <button type="button" class="btn sm ghost" data-act="reset-guide" title="${esc(t('campaign.reset'))}" aria-label="${esc(t('campaign.reset'))}">${gi('reset', 15)}</button>
-        <button type="button" class="btn sm primary" data-act="next" ${engine.hasNext() ? '' : 'disabled'}>${t(engine.hasNext() ? 'campaign.next' : 'campaign.end')} ${gi('arrowRight', 16)}</button>
+        <button type="button" class="btn sm primary" data-act="next" ${engine.finished() ? 'disabled' : ''}>${t(engine.hasNext() ? 'campaign.next' : engine.finished() ? 'campaign.end' : 'camp.x.finish')} ${gi(engine.hasNext() ? 'arrowRight' : 'check', 16)}</button>
       </div>`;
   }
   const strip = acts.map((act) => {
     const ls = steps.filter((s) => s.act === act);
-    const done = ls.filter((s) => steps.indexOf(s) < cur).length;
+    const done = ls.filter((s) => steps.indexOf(s) < cur || (steps.indexOf(s) === cur && engine.finished())).length;
     return `<button type="button" class="cp-seg${engine.currentAct() === act ? ' current' : ''}${act === viewAct ? ' viewing' : ''}" data-act="act" data-v="${act}" title="${esc(actLabel(act))}">
       <span class="n">${shortAct(act)}</span><span class="bar"><span style="width:${ls.length ? (done / ls.length) * 100 : 0}%"></span></span></button>`;
   }).join('');
@@ -333,7 +364,7 @@ function rewardsView() {
 function perfView() {
   const steps = engine.steps();
   const best = C.bestRun(st.history);
-  const rows = C.perfRows(steps, engine.index(), engine.acts(), engine.currentAct(), st.timer.run, best);
+  const rows = C.perfRows(steps, engine.index() + (engine.finished() ? 1 : 0), engine.acts(), engine.currentAct(), st.timer.run, best);
   const cmp = rows.filter((a) => a.secs > 0 && a.rec > 0);
   const od = best && st.timer.run && cmp.length ? cmp.reduce((n, a) => n + (a.secs - a.rec), 0) : null;
   const shown = rows.filter((a) => a.secs > 0 || a.rec > 0);

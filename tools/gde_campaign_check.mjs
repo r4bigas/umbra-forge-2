@@ -165,4 +165,49 @@ assert.equal(rows[0].diffPos, true);
 assert.deepEqual(C.titleParts('Derrote The Bloated Miller'), { pre: 'Derrote ', hl: 'The Bloated Miller', post: '' });
 assert.deepEqual(C.titleParts('Fale com Renly'), { pre: 'Fale com Renly', hl: '', post: '' });
 
+// GdE 0.6.6: the last step can be completed (by "next" or by reaching its target), and leaving it clears that
+{
+  let ended = false;
+  const e = C.createEngine({ all, areas, cfg: () => cfg, stepId: all[all.length - 1].id, onStep: () => {}, onEnded: (v) => { ended = v; }, now: () => clock });
+  assert.ok(e.isLast() && !e.finished());
+  e.next();
+  assert.ok(e.finished() && ended, 'next on the last step completes it');
+  e.prev();
+  assert.ok(!e.finished() && !ended, 'going back clears completion');
+  e.next();
+  assert.ok(!e.finished(), 'next from the second-last step only moves to the last');
+  const last = all[all.length - 1];
+  clock += 600_000; // past the grace after a manual click
+  if (last.target) { e.onArea('g_some_other', false); e.onArea(last.target, false); assert.ok(e.finished(), 'reaching the last target completes it'); }
+}
+
+// GdE 0.6.6: a new character (level 1–2, Act 1) starts a new run; a young run only takes the name
+{
+  const t0 = Date.parse('2026-12-02T10:00:00Z');
+  const old = { ...C.newRun(), startedAt: new Date(t0 - 3600_000).toISOString(), character: 'Velha' };
+  old.acts[0] = 1800;
+  const tm = { run: old, currentAct: 2, manualPause: true, history: [] };
+  assert.equal(C.timerOnLevel(tm, 'Velha', 2, 1, t0, 0), null, 'same character: no change');
+  assert.equal(C.timerOnLevel(tm, 'Outra', 30, 1, t0, 0), null, 'a party member at level 30 is not a new character');
+  assert.equal(C.timerOnLevel(tm, 'Outra', 2, 3, t0, 0), null, 'outside Act 1: not a new run');
+  const r = C.timerOnLevel(tm, 'Nova', 2, 1, t0, t0 - 120_000);
+  assert.ok(r && r.archived === old && r.tm.history[0] === old, 'old run archived');
+  assert.equal(r.tm.run.character, 'Nova');
+  assert.equal(Math.round(r.tm.run.acts[0]), 120, 'first minutes since Riverbank kept');
+  assert.equal(r.tm.currentAct, 1);
+  const young = { ...C.newRun(), startedAt: new Date(t0 - 60_000).toISOString(), character: 'Velha' };
+  const y = C.timerOnLevel({ run: young, currentAct: 1, history: [] }, 'Nova', 1, 1, t0, 0);
+  assert.ok(y && !y.archived && y.tm.run.id === young.id && y.tm.run.character === 'Nova', 'young run takes the new name');
+  const unnamed = C.timerOnLevel({ run: C.newRun(), currentAct: 1, history: [] }, 'Alguem', 3, 1, t0, 0);
+  assert.equal(unnamed.tm.run.character, 'Alguem', 'run learns its character from level 3');
+}
+
+// English guide texts (data/en): every step and bonus has one
+{
+  const en = JSON.parse(readFileSync(new URL('../assets/gde/en/guide.json', import.meta.url), 'utf8'));
+  assert.deepEqual(all.filter((s) => !en[s.id]?.title).map((s) => s.id), [], 'steps without English');
+  const benn = JSON.parse(readFileSync(new URL('../assets/gde/en/campaign-bonuses.json', import.meta.url), 'utf8'));
+  assert.equal(benn.length, bonuses.length, 'English bonuses in the same order');
+}
+
 console.log(`gde campaign check ok: ${all.length} steps, ${bonuses.length} bonuses`);

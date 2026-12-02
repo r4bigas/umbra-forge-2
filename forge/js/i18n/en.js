@@ -1202,4 +1202,10 @@ export default {
   'obs.x.warn': 'The link works on this computer only (127.0.0.1) and carries a secret key: do not show it on stream. OBS only reads; it sends nothing to the app.',
   'obs.x.regenConfirm': 'Make a new key? Links copied before stop working.',
   'obs.x.clients': '{n} source(s) connected',
+  // GdE 0.6 sync: game window detection
+  'nat.game.title': 'Game window',
+  'nat.game.about': 'The app recognises PoE2 by the foreground window: the client\'s class with the "Path of Exile 2" title, the title alone, or the class alone. If your client has another title (another language, a launcher), type part of it here. Browsers and PoE1 never count.',
+  'nat.game.ph': 'Part of the window title (optional)',
+  // GdE 0.6 sync: campaign
+  'camp.x.finish': 'Complete campaign',
 };

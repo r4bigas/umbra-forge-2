@@ -79,8 +79,7 @@ mod sys {
         if h.is_null() { return None; }
         let class = wide(GetClassNameW, h);
         let title = wide(GetWindowTextW, h);
-        // the PoE client uses the POEWindowClass class; PoE2's title is "Path of Exile 2"
-        let poe = class == "POEWindowClass" && title.to_lowercase().contains("path of exile 2");
+        let poe = !super::match_game(&class, &title).is_empty();
         Some((poe, class, h as isize))
     }
     pub fn restore(h: isize) -> bool { h != 0 && unsafe { SetForegroundWindow(h as HWND) } != 0 }
@@ -114,6 +113,32 @@ mod sys {
     pub fn kb(_vk: u16, _up: bool) {}
     pub fn clip_seq() -> u32 { 0 }
     pub fn idle_secs() -> u32 { 0 }
+}
+
+/// Extra text (Settings: "game window title") that counts as the game when the foreground window's title has it.
+static EXTRA_TITLE: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
+pub fn set_extra_title(t: &str) { *EXTRA_TITLE.write().unwrap() = t.trim().to_lowercase(); }
+
+fn browser_title(t: &str) -> bool {
+    let low = t.to_lowercase();
+    ["google chrome", "microsoft edge", "microsoft​ edge", "mozilla firefox", "brave", "opera", "vivaldi", "chromium", " arc", "youtube", "twitch", "discord", "reddit", "página", "pagina", "page"]
+        .iter().any(|b| low.contains(b))
+}
+
+/// Which rule recognised PoE2 in the foreground window, or "" (GdE 0.5.4 detection cascade, without its executable
+/// check: the game process is never opened here). Rules, in order: the client's window class with a PoE2 title; the
+/// player's own title text; a title that starts with "Path of Exile 2"; the client's class with any title other
+/// than PoE1's bare "Path of Exile".
+pub fn match_game(class: &str, title: &str) -> &'static str {
+    let t = title.trim();
+    let low = t.to_lowercase();
+    let poe_class = class == "POEWindowClass";
+    if poe_class && low.contains("path of exile 2") { return "class+title"; }
+    let extra = EXTRA_TITLE.read().unwrap();
+    if !extra.is_empty() && low.contains(extra.as_str()) && !browser_title(t) { return "player title"; }
+    if low.starts_with("path of exile 2") && t.chars().count() <= 60 && !browser_title(t) { return "title"; }
+    if poe_class && low != "path of exile" { return "class"; }
+    ""
 }
 
 /// Focus detection works on this system (Windows).
@@ -239,5 +264,19 @@ mod tests {
         assert_eq!(vk_of("?"), 0);
         assert_eq!(modifiers_of("Ctrl+Alt+D"), vec!["ctrl", "alt"]);
         assert_eq!(modifiers_of("F5"), Vec::<&str>::new());
+    }
+    #[test]
+    fn game_detection_cascade() {
+        assert_eq!(match_game("POEWindowClass", "Path of Exile 2"), "class+title");
+        assert_eq!(match_game("SomeOtherClass", "Path of Exile 2"), "title");
+        assert_eq!(match_game("Chrome_WidgetWin_1", "Path of Exile 2 build guide - YouTube - Google Chrome"), "");
+        assert_eq!(match_game("Notepad", "path of exile 2 notes.txt - Notepad but a very long title that goes on and on and on"), "");
+        assert_eq!(match_game("POEWindowClass", "Path of Exile"), "", "PoE1");
+        assert_eq!(match_game("POEWindowClass", "Path of Exile 2 (DX12)"), "class+title");
+        assert_eq!(match_game("POEWindowClass", "PoE2 beta"), "class");
+        assert_eq!(match_game("UnrealWindow", "My PoE Client"), "");
+        set_extra_title("My PoE Client");
+        assert_eq!(match_game("UnrealWindow", "My PoE Client"), "player title");
+        set_extra_title("");
     }
 }

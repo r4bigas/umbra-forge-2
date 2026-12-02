@@ -2,6 +2,21 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.2.0 (2026-12-02)
+
+Sincronizado com o Guia do Exilado 0.6.6 (o motor do PoB2 continua na 0.23.1, a mais nova).
+
+- Campanha em inglês: no modo inglês, os passos, notas e bônus do guia aparecem em inglês.
+- Campanha: o último passo pode ser concluído, e o cronômetro começa uma corrida nova ao trocar de personagem.
+- Guia da campanha corrigido (Azak Bog no passo de Matlan Waterways).
+- Detecção do jogo mais tolerante: reconhece o PoE2 pela classe e pelo título da janela, só pelo título ou só pela
+  classe, e aceita um trecho de título definido em Integração com o jogo → Janela do jogo. Navegadores e PoE1 não contam.
+- Checagem de preço: itens Twice Corrupted, Sanctified e Foil Unique; melhoria de corrupção conta como enchant; mods com
+  bônus de qualidade aparecem com o valor do jogo; Legado do Mago sem o intervalo de cores; liga salva que acabou volta
+  para a automática.
+- Popup de item: o botão Modificadores funciona para tábuas, relíquias e joias.
+- Padrões de modificadores de waystone atualizados.
+
 ## 0.1.0 (2026-12-01)
 
 Primeira versão pública.

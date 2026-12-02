@@ -303,6 +303,10 @@ export function buildPlan(item, data, range) {
   if (!plan.canToggleBase && !plan.fixedLabel) plan.fixedLabel = plan.baseType ?? plan.categoryLabel;
   // waystone: corrupted does not matter for the price; others: the item's state
   plan.filters.corrupted = isWaystone ? 'any' : item.corrupted ? 'yes' : 'no';
+  // GdE 0.6.6: Twice Corrupted and Sanctified items are priced as such; a Foil Unique has its own price
+  plan.filters.twiceCorrupted = !isWaystone && !!item.twiceCorrupted;
+  plan.filters.sanctified = !isWaystone && !!item.sanctified;
+  plan.foil = isUnique && !!item.foil;
   if (!plan.category && !plan.unique && !plan.filters.byBase && !plan.gem) return { ...plan, mode: 'unsupported', reason: 'unsupported' };
 
   // mods -> site filters. As EE2 none is on: only the pseudo mods and important properties are.
@@ -342,7 +346,7 @@ export function buildSearchQuery(plan, listing, currencyOption) {
   else if (f.byBase && plan.baseType) query.type = plan.baseType;
   else if (plan.category) set('type_filters', 'category', { option: plan.category });
   const range = (v, withMax = true) => { const r = {}; if (v.min) r.min = v.min; if (withMax && v.max) r.max = v.max; return r; };
-  if (plan.unique) set('type_filters', 'rarity', { option: 'unique' });
+  if (plan.unique) set('type_filters', 'rarity', { option: plan.foil ? 'uniquefoil' : 'unique' });
   else if (f.rarity.enabled) set('type_filters', 'rarity', { option: f.rarity.value });
   const setRange = (group, key, v) => { const r = range(v); if (v.enabled && Object.keys(r).length) set(group, key, r); };
   setRange('type_filters', 'ilvl', f.ilvl);
@@ -353,7 +357,9 @@ export function buildSearchQuery(plan, listing, currencyOption) {
   setRange('map_filters', 'map_tier', f.tier);
   if (f.corrupted !== 'any') set('misc_filters', 'corrupted', { option: f.corrupted === 'yes' ? 'true' : 'false' });
   if (f.noMirrored) set('misc_filters', 'mirrored', { option: 'false' });
-  if (f.noSanctified && f.corrupted !== 'yes') set('misc_filters', 'sanctified', { option: 'false' });
+  if (f.twiceCorrupted && f.corrupted === 'yes') set('misc_filters', 'twice_corrupted', { option: 'true' });
+  if (f.sanctified) set('misc_filters', 'sanctified', { option: 'true' });
+  else if (f.noSanctified && f.corrupted !== 'yes') set('misc_filters', 'sanctified', { option: 'false' });
   const cur = f.currency || currencyOption;
   if (cur) set('trade_filters', 'price', { option: cur });
   if (f.listed) set('trade_filters', 'indexed', { option: f.listed });

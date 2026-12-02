@@ -199,4 +199,53 @@ assert.equal(tip.rarity, 'rare'); assert.equal(tip.icon, '', 'icons only from th
 assert.deepEqual(tip.title, ['Grim Visor', 'Expert Leather Cap']);
 assert.equal(tip.sections.find((s) => s[0].kind === 'explicit')[0].text, '+85 to maximum Life');
 
+// GdE 0.6.6 parser additions: Twice Corrupted, corruption enhancement (enchant), quality-scaled mods, Mage's Legacy range
+{
+  const tc = parseItem(`Item Class: Rings
+Rarity: Rare
+Grim Band
+Ruby Ring
+--------
+Item Level: 80
+--------
+{ Corruption Enhancement — Life }
++20(15-25) to maximum Life
+--------
+{ Prefix Modifier "Hale" (Tier: 1) — Life, 40% Increased }
++50(40-60) to maximum Life
+--------
+Twice Corrupted`);
+  assert.ok(tc.corrupted && tc.twiceCorrupted, 'twice corrupted');
+  assert.equal(tc.mods[0].kind, 'enchant');
+  assert.equal(tc.mods[0].origin, 'corrupted');
+  assert.equal(tc.mods[1].incr, 40);
+  assert.equal(tc.mods[1].lines[0].find((x) => x.value !== undefined).value, 70, '50 * 1.4 as the game shows it');
+  assert.equal(tc.mods[1].baseLines[0].find((x) => x.value !== undefined).value, 50, 'base value kept');
+  const q = P.buildSearchQuery(P.buildPlan(tc, data, 10), 'online');
+  assert.equal((q.query ?? q).filters.misc_filters?.filters.twice_corrupted?.option, 'true', 'twice_corrupted sent');
+  const legacy = parseItem(`Item Class: Jewels
+Rarity: Unique
+Legacy of Silver
+Sapphire
+--------
+Item Level: 80
+--------
+Legacy of Silver(Amethyst-Topaz)
+10% increased Mana Regeneration Rate`);
+  assert.ok(!JSON.stringify(legacy.mods).includes('Amethyst'), 'colour range dropped');
+  assert.equal(modifiersPage(legacy), 'Sapphire', 'jewel page is the base');
+  assert.equal(modifiersPage({ itemClass: 'Tablets', base: '', name: 'Precursor Tablet of the Hunt', properties: [] }), 'Precursor Tablet');
+  const foil = parseItem(`Item Class: Helmets
+Rarity: Unique
+Goldrim
+Felt Cap
+--------
+Item Level: 80
+--------
++30% to all Elemental Resistances
+--------
+Foil Unique`);
+  assert.ok(foil.foil);
+}
+
 console.log('gde price check ok');

@@ -1203,4 +1203,10 @@ export default {
   'obs.x.warn': 'O link só funciona neste computador (127.0.0.1) e tem uma chave secreta: não mostre o link na live. O OBS só lê; ele não manda nada para o app.',
   'obs.x.regenConfirm': 'Gerar uma chave nova? Os links copiados antes param de funcionar.',
   'obs.x.clients': '{n} fonte(s) conectada(s)',
+  // GdE 0.6 sync: game window detection
+  'nat.game.title': 'Janela do jogo',
+  'nat.game.about': 'O app reconhece o PoE2 pela janela em primeiro plano: classe do cliente e título "Path of Exile 2", só o título, ou só a classe. Se o seu cliente tem outro título (outro idioma, um launcher), escreva aqui um trecho dele. Navegadores e o PoE1 nunca contam.',
+  'nat.game.ph': 'Trecho do título da janela (opcional)',
+  // GdE 0.6 sync: campaign
+  'camp.x.finish': 'Concluir campanha',
 };

@@ -30,6 +30,8 @@ pub fn default_config() -> Value {
             "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "escMenu": true
         },
         "omnikey": true,
+        // extra text of the game window title that counts as PoE2 (detection cascade, win.rs match_game)
+        "game": { "title": "" },
         "overlays": {},
         "obs": { "enabled": false, "port": 47631, "key": "" }
     })
@@ -81,6 +83,7 @@ impl Core {
     pub fn start(user_dir: PathBuf, sink: Sink) -> Self {
         let file = user_dir.join("native.json");
         let saved = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+        win::set_extra_title(merge_config(&saved)["game"]["title"].as_str().unwrap_or(""));
         let core = Core {
             st: Arc::new(Mutex::new(CoreState { cfg: merge_config(&saved), tail: log::LogTail::new(), restart: true, status: Value::Null, snapshot: Vec::new() })),
             file,
@@ -149,6 +152,7 @@ impl Core {
     /// Replaces the config (merged over the defaults), saves it, restarts the follower when the log settings changed.
     pub fn set_config(&self, next: &Value) -> Result<Value, String> {
         let cfg = merge_config(next);
+        win::set_extra_title(cfg["game"]["title"].as_str().unwrap_or(""));
         let mut st = self.st.lock().unwrap();
         if st.cfg["log"] != cfg["log"] { st.restart = true; }
         st.cfg = cfg.clone();

@@ -672,19 +672,7 @@
           "area": "g3_6_2",
           "kind": "boss",
           "title": "Derrote Zicoatl e pegue o medalhão",
-          "target": "g3_town",
-          "optionals": [
-            {
-              "text": "Ignagduk, the Bog Witch (Azak Bog)",
-              "reward": {
-                "quest": "Tribal Vengeance",
-                "items": "Thawing Charm"
-              },
-              "en": "Ignagduk, the Bog Witch (Azak Bog)",
-              "area": "g3_7",
-              "items": "+30 Spirit"
-            }
-          ]
+          "target": "g3_town"
         },
         {
           "id": "a3-11",
@@ -698,7 +686,19 @@
           "area": "g3_2_2",
           "kind": "quest",
           "title": "Abra as comportas e siga para Drowned City",
-          "target": "g3_8"
+          "target": "g3_8",
+          "optionals": [
+            {
+              "text": "Ignagduk, the Bog Witch (Azak Bog)",
+              "reward": {
+                "quest": "Tribal Vengeance",
+                "items": "Thawing Charm"
+              },
+              "en": "Ignagduk, the Bog Witch (Azak Bog)",
+              "area": "g3_7",
+              "items": "+30 Spirit"
+            }
+          ]
         },
         {
           "id": "a3-13",

@@ -166,7 +166,12 @@ function keysSection() {
 
 function overlaySection() {
   const full = native.full();
-  return `<section class="nat-sec"><h3>${t('nat.ov.title')}</h3>
+  return `<section class="nat-sec"><h3>${t('nat.game.title')}</h3>
+    <p class="nat-note">${t('nat.game.about')}</p>
+    <div class="nat-row"><input type="text" maxlength="80" data-nat="game-title" value="${esc(cfg.game?.title || '')}" placeholder="${esc(t('nat.game.ph'))}" aria-label="${esc(t('nat.game.title'))}" ${full ? '' : 'disabled'}>
+      <button type="button" class="btn sm" data-nat="save-game-title" ${full ? '' : 'disabled'}>${t('common.save')}</button></div>
+  </section>
+  <section class="nat-sec"><h3>${t('nat.ov.title')}</h3>
     <p class="nat-note">${t('nat.ov.about')}</p>
     <div class="nat-row"><button type="button" class="btn sm" data-nat="probe" ${full ? '' : 'disabled'}>${t('nat.ov.test')}</button>
       <button type="button" class="btn sm ghost" data-nat="ov-reset" ${full ? '' : 'disabled'}>${t('nat.ov.reset')}</button>
@@ -210,6 +215,7 @@ function bind(d) {
     else if (act === 'use') saveCfg({ ...cfg, log: { ...cfg.log, file: b.dataset.file } });
     else if (act === 'save-file') saveCfg({ ...cfg, log: { ...cfg.log, file: $('[data-nat="file"]', d).value.trim() || null } });
     else if (act === 'save-char') saveCfg({ ...cfg, log: { ...cfg.log, character: $('[data-nat="character"]', d).value.trim() } });
+    else if (act === 'save-game-title') saveCfg({ ...cfg, game: { ...(cfg.game || {}), title: $('[data-nat="game-title"]', d).value.trim() } });
     else if (act === 'keys-default') { const def = await native.call('config_defaults'); saveCfg({ ...cfg, hotkeys: def.hotkeys, omnikey: def.omnikey }); }
     else if (act === 'probe') {
       // shown even without PoE2 in front, for a few seconds
