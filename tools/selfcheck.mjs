@@ -127,5 +127,8 @@ await import('./gde_popups_check.mjs');
 // game client language: Portuguese items translated, Portuguese searches
 await import('./gde_lang_check.mjs');
 
+// craft simulator (Ferramentas > Craft): engine rules on the class data, runtime i18n keys
+await import('./gde_craft_check.mjs');
+
 // app languages (en / pt / pt-en): dictionaries, t() fallback, game names
 await import('./i18n_check.mjs');

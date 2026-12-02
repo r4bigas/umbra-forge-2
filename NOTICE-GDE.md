@@ -66,6 +66,11 @@ SOFTWARE.
 The tablet, relic and item base search data (`assets/gde/regex/*.json`) and the Portuguese waystone modifier texts
 (`ptPatterns` in `map-mods.json`) come from [PoE2DB](https://poe2db.tw) through Guia do Exilado's import scripts.
 
+The craft simulator data (`assets/gde/craft/*.json`: bases, modifiers, weights, essences, desecrated modifiers, alloys,
+socketables) and the item base art in `assets/gde/icons/bases/` and `assets/gde/icons/misc/` come from PoE2DB through
+Guia do Exilado's `import-poe2db-craft.mjs`. The currency, essence and omen icons in `assets/gde/icons/ninja/` come from
+poe.ninja (the game's own images). Game art is **Path of Exile 2 © Grinding Gear Games**.
+
 ## Exiled Exchange 2 and Awakened PoE Trade
 
 `augments.json` (runes, soul cores and idols by equipment type), `anoints.json` (the oils of each anoint) and the

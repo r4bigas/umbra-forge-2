@@ -1,5 +1,5 @@
 // Ferramentas tab, ported from Guia do Exilado (src/app/pages/tools + core/tools.service.ts, MIT): side menu with
-// Craft and Profit Calculator ("em breve", as in GdE), Alarmes (time picker, active alarms, stopwatch, saved alarms,
+// Craft (GdE 0.6.6's craft simulator, craft.js) and Profit Calculator ("em breve", as in GdE), Alarmes (time picker, active alarms, stopwatch, saved alarms,
 // sound), Diário (GdE's Notas: notes from templates with objectives and progress; named Diário so it is not mistaken
 // for the build's Notas tab) and Trocas (ratio calculator + buy/sell journal with balance). Logic in tools-core.js.
 // Alarms live at module level: the 250 ms ticker starts with the app (startAlarms, from main.js), keeps running while
@@ -13,6 +13,7 @@ import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { t, locale } from '../i18n.js';
 import { native } from '../native.js';
+import { mountCraft } from './craft.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const RING_MS = 12000;
@@ -27,7 +28,6 @@ const TABS = [
   ['macros', 'chat', 'macros.title'],
 ];
 const SOON = {
-  craft: ['nav.craft', 'soon.craft.desc'],
   profit: ['nav.profit', 'soon.profit.desc'],
 };
 
@@ -381,9 +381,11 @@ function paint() {
   const nAct = D.alarms.length;
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('tools.x.alarmsDiaryAndTrades')}</span><h2>${t('nav.tools')}</h2></div></div>
     <div class="tl">
-      <nav class="tl-side" aria-label="${t('nav.tools')}">${TABS.map(([k, ic, label]) => `<button type="button" data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${gi(ic, 18)}<span>${t(label)}</span>${k === 'alarm' && nAct ? `<small>${nAct}</small>` : SOON[k] ? `<small>${t('tools.x.soon')}</small>` : ''}</button>`).join('')}</nav>
-      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : soonView(S.tab)}</div>
+      <nav class="tl-side" aria-label="${t('nav.tools')}">${TABS.map(([k, ic, label]) => `<button type="button" data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${gi(ic, 18)}<span>${t(label)}</span>${k === 'alarm' && nAct ? `<small>${nAct}</small>` : SOON[k] ? `<small>${t('tools.x.soon')}</small>` : k === 'craft' ? '<small>BETA</small>' : ''}</button>`).join('')}</nav>
+      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : S.tab === 'craft' ? '<div class="cr-host"></div>' : soonView(S.tab)}</div>
     </div>`;
+  const host = root.querySelector('.cr-host');
+  if (host) mountCraft(host);
   root.scrollTop = top;
   const f = key && root.querySelector(key);
   if (f) {
@@ -410,6 +412,7 @@ function addTrade() {
 }
 
 function onClick(e) {
+  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled || !root.contains(b)) return;
   const { act, id, v } = b.dataset;
@@ -468,6 +471,7 @@ function onClick(e) {
 }
 
 function onInput(e) {
+  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
   const el = e.target;
   const k = el.dataset?.in;
   const nk = el.dataset?.note;
@@ -507,6 +511,7 @@ function onInput(e) {
 }
 
 function onKey(e) {
+  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
   if (e.key !== 'Enter') return;
   const k = e.target.dataset?.in;
   if (k === 'label' && total() >= 1) onClick({ target: root.querySelector('[data-act="start"]') });
@@ -515,6 +520,7 @@ function onKey(e) {
 }
 
 function onWheel(e) {
+  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
   if (!e.target.closest?.('[data-wheel]')) return;
   e.preventDefault();
   S.min = T.clampMin(S.min + (e.deltaY < 0 ? 1 : -1));
