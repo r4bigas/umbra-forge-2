@@ -8,6 +8,7 @@ import { load, save, OBS_KEYS, obsPush } from './gde/store.js';
 import { copyText } from './gde/clip.js';
 import { PRICE_DEFAULTS } from './overlay/price.js';
 import { quickCfg, setQuick } from './gde/macros-core.js';
+import { clientLang, clientLangChosen, setClientLang } from './gde/client-lang.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -170,6 +171,9 @@ function overlaySection() {
     <p class="nat-note">${t('nat.game.about')}</p>
     <div class="nat-row"><input type="text" maxlength="80" data-nat="game-title" value="${esc(cfg.game?.title || '')}" placeholder="${esc(t('nat.game.ph'))}" aria-label="${esc(t('nat.game.title'))}" ${full ? '' : 'disabled'}>
       <button type="button" class="btn sm" data-nat="save-game-title" ${full ? '' : 'disabled'}>${t('common.save')}</button></div>
+    <div class="nat-row"><label>${t('regex.x.client')}
+      <select data-client>${['', 'en', 'pt'].map((l) => `<option value="${l}" ${(clientLangChosen() ? clientLang() : '') === l ? 'selected' : ''}>${l === '' ? t('nat.client.auto', { lang: clientLang() === 'pt' ? 'Português' : 'English' }) : l === 'en' ? 'English' : 'Português'}</option>`).join('')}</select></label></div>
+    <p class="nat-note">${t('regex.x.clientHint')}</p>
   </section>
   <section class="nat-sec"><h3>${t('nat.ov.title')}</h3>
     <p class="nat-note">${t('nat.ov.about')}</p>
@@ -229,6 +233,7 @@ function bind(d) {
   d.onchange = (e) => {
     const pk = e.target.dataset.price;
     const ok = e.target.dataset.obs;
+    if (e.target.dataset.client !== undefined) { setClientLang(e.target.value); paint(); ctx.toast(t('nat.saved')); return; }
     if (ok === 'enabled') { saveCfg({ ...cfg, obs: { ...cfg.obs, enabled: e.target.checked, key: cfg.obs.key || newKey() } }); return; }
     if (ok === 'port') { const n = Math.round(Number(e.target.value)); if (n >= 1024 && n <= 65535) saveCfg({ ...cfg, obs: { ...cfg.obs, port: n } }); return; }
     if (e.target.dataset.item) { save('item.cfg', { ...itemCfg(), [e.target.dataset.item]: e.target.checked }); startPopups(); ctx.toast(t('nat.saved')); return; }

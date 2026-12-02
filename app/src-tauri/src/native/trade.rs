@@ -16,8 +16,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 const GGG: &str = "https://www.pathofexile.com";
+/// GGG's own Brazilian site: only its data lists (Portuguese modifier and item texts) are read, to translate items
+/// copied on a Portuguese game client (GdE 0.6.6 statsPt). No search, fetch or exchange ever goes there.
+const GGG_PT: &str = "https://br.pathofexile.com";
 const NINJA: &str = "https://poe.ninja";
-const ALLOWED_HOSTS: [&str; 2] = ["www.pathofexile.com", "poe.ninja"];
+const ALLOWED_HOSTS: [&str; 3] = ["www.pathofexile.com", "br.pathofexile.com", "poe.ninja"];
 const MAX_WAIT: Duration = Duration::from_millis(1500);
 const CACHE_TTL: Duration = Duration::from_secs(5 * 60);
 const NINJA_TTL: Duration = Duration::from_secs(30 * 60);
@@ -212,6 +215,24 @@ impl Trade {
         let _ = std::fs::create_dir_all(&self.data_dir);
         let _ = std::fs::write(&file, data.to_string());
         Ok(self.remember("data".into(), data))
+    }
+
+    /// The same lists in Portuguese (same ids, same order), kept on disk for 12 h: the item translator links each
+    /// Portuguese text to the English one by id.
+    pub fn data_pt(&self) -> Result<Value, TradeError> {
+        if let Some(v) = self.cached("data-pt", DATA_TTL) { return Ok(v); }
+        let file = self.data_dir.join("trade-data-pt.json");
+        let fresh = std::fs::metadata(&file).ok().and_then(|m| m.modified().ok()).and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|age| age < DATA_TTL);
+        if fresh {
+            if let Some(v) = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()) { return Ok(self.remember("data-pt".into(), v)); }
+        }
+        let stats = self.http(&format!("{GGG_PT}/api/trade2/data/stats"), None, None)?;
+        let items = self.http(&format!("{GGG_PT}/api/trade2/data/items"), None, None)?;
+        let stat = self.http(&format!("{GGG_PT}/api/trade2/data/static"), None, None)?;
+        let data = json!({ "stats": stats["result"], "items": items["result"], "static": stat["result"] });
+        let _ = std::fs::create_dir_all(&self.data_dir);
+        let _ = std::fs::write(&file, data.to_string());
+        Ok(self.remember("data-pt".into(), data))
     }
 
     pub fn search(&self, league: &str, query: &Value) -> Result<Value, TradeError> {

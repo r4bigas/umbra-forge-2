@@ -49,6 +49,11 @@ Porta a camada nativa do Guia do Exilado (MIT), com as mesmas regras (`docs/SEGU
   prévia do anúncio), lógica em `forge/js/gde/{item-parser,price-core}.js`, rede em `src-tauri/src/native/trade.rs` (só
   www.pathofexile.com e poe.ninja, limites `X-Rate-Limit-*`/`Retry-After` por família, cache, dados do site em disco por 12 h).
   Check: `node tools/gde_price_check.mjs`. As overlays nunca ficam com o foco, salvo a de preço enquanto se digita nela.
+- Cliente do jogo em português (`forge/js/gde/{client-lang,item-lang}.js`): o item copiado num cliente em português é
+  traduzido para inglês antes da leitura (popup, waystone, preço), ligando o texto de cada modificador ao id do site de trade.
+  Para isso o app lê só as listas de dados de `br.pathofexile.com` (o site oficial da GGG em português; nenhuma busca vai
+  para lá). As buscas de Regex e Mapas saem no idioma do cliente (seletor "Cliente do jogo"; sem escolha, o idioma do
+  primeiro item copiado). Check: `node tools/gde_lang_check.mjs`.
 - Menus e popups no jogo (`src-tauri/src/native/popups.rs`, overlays `forge/js/overlay/{macros,regex,item}.js`):
   menu de macros (F3, lista em Ferramentas → Chat macros, `gde.macros.v1`), F5 hideout (uma escolha = uma mensagem:
   Enter, Ctrl+V, Enter, e a área de transferência volta), menu rápido de regex (F6, favoritas da aba Regex; Ctrl+F e

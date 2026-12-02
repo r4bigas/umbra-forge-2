@@ -166,6 +166,7 @@ impl Native {
             "item_hide" => { popups::hide_item(app); Value::Null }
             "price_leagues" => self.trade.leagues().map_err(|e| e.to_json())?,
             "price_data" => self.trade.data().map_err(|e| e.to_json())?,
+            "price_data_pt" => self.trade.data_pt().map_err(|e| e.to_json())?,
             "price_search" => self.trade.search(&s("league"), &args["query"]).map_err(|e| e.to_json())?,
             "price_fetch" => {
                 let ids: Vec<String> = args["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();

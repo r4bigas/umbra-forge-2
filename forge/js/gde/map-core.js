@@ -47,13 +47,14 @@ export const MAP_PROP_MODS = [
   { id: 'p-monsterRarity', key: 'monsterRarity' }, { id: 'p-waystones', key: 'waystones' }, { id: 'p-effectiveness', key: 'effectiveness' },
 ];
 /** Properties that can have a minimum: label on the item (Ctrl+C) and the start of the search term. */
+// ptPrefix: the same in the Portuguese client's text (GdE 0.6.6)
 export const MAP_PROPS = [
-  { key: 'rarity', label: 'Item Rarity', prefix: 'em rarity: \\+?' },
-  { key: 'quantity', label: 'Item Quantity', prefix: 'tity: \\+?' },
-  { key: 'pack', label: 'Monster Pack Size', prefix: 'ck size: \\+?' },
-  { key: 'monsterRarity', label: 'Monster Rarity', prefix: 'er rarity: \\+?' },
-  { key: 'waystones', label: 'Waystone Drop Chance', prefix: 'op chance: \\+?' },
-  { key: 'effectiveness', label: 'Monster Effectiveness', prefix: 'ness: \\+?' },
+  { key: 'rarity', label: 'Item Rarity', prefix: 'em rarity: \\+?', ptPrefix: 'raridade de itens: \\+?' },
+  { key: 'quantity', label: 'Item Quantity', prefix: 'tity: \\+?', ptPrefix: 'quantidade de itens: \\+?' },
+  { key: 'pack', label: 'Monster Pack Size', prefix: 'ck size: \\+?', ptPrefix: 'grupos de monstros: \\+?' },
+  { key: 'monsterRarity', label: 'Monster Rarity', prefix: 'er rarity: \\+?', ptPrefix: 'raridade de monstros: \\+?' },
+  { key: 'waystones', label: 'Waystone Drop Chance', prefix: 'op chance: \\+?', ptPrefix: 'o de pedra-guia: \\+?' },
+  { key: 'effectiveness', label: 'Monster Effectiveness', prefix: 'ness: \\+?', ptPrefix: 'efetividade do monstro: \\+?' },
 ];
 
 /** Farm presets (3 stars = priority, 2 = desirable, 1 = interesting). */
@@ -256,8 +257,49 @@ const COMMON = ['waystone tier', 'waystone drop chance', 'item quantity', 'item 
 const plain = (p) => p.toLowerCase().replace(/\s+/g, ' ').trim();
 const segments = (line) => line.split('#').map((p) => p.trim()).filter(Boolean);
 
+/** The common waystone lines in the Portuguese client's text (only so a token does not hit them by mistake). */
+const COMMON_PT = ['nível da pedra-guia', 'chance de obtenção de pedra-guia', 'quantidade de itens', 'raridade de itens', 'tamanho de grupos de monstros',
+  'raridade de monstros', 'efetividade do monstro', 'renascimentos disponíveis', 'nível do item', 'corrompido', 'não identificado', 'pedra-guia',
+  'pedras-guia encontradas na área', 'raridade de itens encontrados nesta área', 'tamanho de grupos', 'monstros mágicos e raros', 'modificadores de monstros',
+  'efetividade', 'monstros raros'];
+
+/** Portuguese client (GdE 0.6.6): tokens from ptPatterns; accented letters become "." (the game search is a regex). */
+function buildMapTokensPt(defs) {
+  const texts = defs.map((d) => ({ id: d.id, lines: (d.ptPatterns ?? []).map((p) => p.map(plain)).flat() }));
+  const out = new Map();
+  const dotted = (seg) => seg.replace(/[^a-z' #-]/g, '.');
+  for (const { id, lines } of texts) {
+    if (!lines.length) continue;
+    const banned = [...texts.filter((x) => x.id !== id).flatMap((x) => x.lines), ...COMMON_PT].map((b) => b.replace(/#/g, ' '));
+    const ok = (tok) => {
+      if (!/^[a-z][a-z.' -]*[a-z]$/.test(tok) || (tok.match(/\./g) ?? []).length > 2) return false;
+      if (tok.split(' ').some((w) => w.length === 1)) return false;
+      const rx = new RegExp(tok);
+      return lines.every((l) => segments(l).some((s) => rx.test(s))) && !banned.some((b) => rx.test(b));
+    };
+    const segs = segments(lines[0]);
+    const pick = (allowSpace) => {
+      for (let len = 4; len <= 24; len++) {
+        for (const seg of segs) {
+          const d = dotted(seg);
+          for (let i = 0; i + len <= d.length; i++) {
+            const tok = d.slice(i, i + len);
+            if (!allowSpace && tok.includes(' ')) continue;
+            if (ok(tok)) return tok;
+          }
+        }
+      }
+      return '';
+    };
+    const best = pick(false) || pick(true);
+    if (best) out.set(id, best);
+  }
+  return out;
+}
+
 /** Token per mod (id -> short substring found in no other mod nor common line). Mods without one are left out. */
-export function buildMapTokens(defs) {
+export function buildMapTokens(defs, lang = 'en') {
+  if (lang === 'pt') return buildMapTokensPt(defs);
   const texts = defs.map((d) => ({ id: d.id, lines: d.patterns.map((p) => p.map(plain)).flat() }));
   const out = new Map();
   for (const { id, lines } of texts) {
@@ -311,14 +353,14 @@ export function atLeastNum(n) {
 }
 
 /** {avoid, want, findMode: 'any'|'all', mins, useAvoid, useFind} -> { text, avoidUsed, wantUsed, noToken, cut, minsUsed } */
-export function buildMapSearch(input, tokens) {
+export function buildMapSearch(input, tokens, lang = 'en') {
   const res = { text: '', avoidUsed: [], wantUsed: [], noToken: [], cut: [], minsUsed: [] };
   const terms = [];
   const total = (extra) => [...terms, ...extra].filter(Boolean).join(' ').length;
   if (input.useFind) {
     for (const p of MAP_PROPS) {
       const min = input.mins[p.key] ?? 0;
-      const t = min > 0 ? `"${p.prefix}${atLeastNum(min)}%"` : '';
+      const t = min > 0 ? `"${lang === 'pt' ? p.ptPrefix : p.prefix}${atLeastNum(min)}%"` : '';
       if (!t || total([t]) > SEARCH_LIMIT) continue;
       terms.push(t);
       res.minsUsed.push(p.key);
@@ -355,7 +397,7 @@ export function buildMapSearch(input, tokens) {
 }
 
 /** MapInfoService.searchBy: avoid from N skulls and/or find from N stars ("all" = every wanted mod). */
-export function searchBy(mi, defs, tokens, o) {
+export function searchBy(mi, defs, tokens, o, lang = 'en') {
   const mods = defs.filter((m) => m.id !== '000' && !m.legacy);
   const avoidMin = rankOfSkulls(Math.max(1, o.avoidSkulls));
   const avoid = mods.filter((m) => !m.prop && rankOf(mi, m.id) >= avoidMin).sort((a, b) => rankOf(mi, b.id) - rankOf(mi, a.id)).map((m) => m.id);
@@ -364,9 +406,9 @@ export function searchBy(mi, defs, tokens, o) {
   const map = new Map(tokens);
   for (const p of MAP_PROP_MODS) {
     const prop = MAP_PROPS.find((x) => x.key === p.key);
-    map.set(p.id, prop.prefix + atLeastNum(Math.max(1, mi.mins?.[p.key] ?? 0)) + '%');
+    map.set(p.id, (lang === 'pt' ? prop.ptPrefix : prop.prefix) + atLeastNum(Math.max(1, mi.mins?.[p.key] ?? 0)) + '%');
   }
-  return buildMapSearch({ avoid, want, findMode: o.all ? 'all' : 'any', mins: {}, useAvoid: o.avoid, useFind: o.find }, map);
+  return buildMapSearch({ avoid, want, findMode: o.all ? 'all' : 'any', mins: {}, useAvoid: o.avoid, useFind: o.find }, map, lang);
 }
 
 // ---------------------------------------------------------------- profiles (MapInfoService), pure: mi -> new mi

@@ -13,6 +13,8 @@ import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
 import * as MT from './map-tracker.js';
+import { clientLang, ptReady, setClientLang, toEnglish, toEnglishAsync } from './client-lang.js';
+import { isPtItemText } from './item-lang.js';
 import { native } from '../native.js';
 import { t, locale, gameName } from '../i18n.js';
 
@@ -46,6 +48,12 @@ const S = {
   atlasQ: '', atlasSel: null, atlasFollow: true, atlasMin: 0,
 };
 let defs = null; let tokens = null; let atlas = null;
+const wayText = () => toEnglish(S.way);
+/** Portuguese waystone text: loads the translator (app only) and repaints when it is ready. */
+function translateWay() {
+  if (!isPtItemText(S.way) || ptReady() || !native.full()) return;
+  toEnglishAsync(S.way, native).then(() => paint()).catch(() => {});
+}
 let mi = (() => {
   const def = M.DEFAULT_MAPINFO(), saved = load('mapinfo', {});
   // keep a saved field only when it has the default's shape (null ranks would break rankOf)
@@ -118,7 +126,9 @@ const criteriaView = () => `<section class="panel"><p class="muted">${t('mp.crit
   ${S.catalogOpen ? catalog() : ''}</section>`;
 
 // ---------------------------------------------------------------- RegEx (Busca rápida)
-const search = () => M.searchBy(mi, defs, tokens, S.opts);
+// the search is built in the game client's language (GdE 0.6.6): Portuguese tokens come from map-mods.json ptPatterns
+const tokensFor = (lang) => (tokens[lang] ??= M.buildMapTokens(defs, lang));
+const search = () => M.searchBy(mi, defs, tokensFor(clientLang()), S.opts, clientLang());
 const labels = (ids) => ids.map(M.labelOf).join(', ');
 function searchView() {
   const o = S.opts;
@@ -141,6 +151,8 @@ function searchView() {
       <p class="muted">${esc(wantNames.join(', ') || t('mp.q.none.want'))}</p>`)}
   </div>
   <div class="mp-result"><h3>${t('mp.q.result')}</h3>
+    <div class="seg rx-client" role="radiogroup" aria-label="${t('regex.x.client')}" title="${esc(t('regex.x.clientHint'))}"><span class="muted">${t('regex.x.client')}</span>
+      ${['en', 'pt'].map((l) => `<button type="button" role="radio" aria-checked="${clientLang() === l}" data-act="client-lang" data-v="${l}">${l === 'en' ? 'English' : 'Português'}</button>`).join('')}</div>
     ${!o.avoid && !o.find ? `<p class="muted">${t('mp.q.r.none')}</p>` : ''}
     ${o.avoid ? `<p>✓ ${t('mp.q.r.avoid', { n: o.avoidSkulls })}</p>` : ''}
     ${o.find ? `<p>✓ ${o.all ? t('mp.q.r.all', { n: o.minStars }) : t('mp.q.r.any', { n: o.minStars })}</p>` : ''}
@@ -155,7 +167,8 @@ function searchView() {
 
 // ---------------------------------------------------------------- Waystone (paste) + PoB2 build evaluation
 function gdeVerdict() {
-  const item = M.parseItemText(S.way, defs);
+  // a waystone copied on a Portuguese client is read in English once the translator is ready
+  const item = M.parseItemText(wayText(), defs);
   if (!S.way.trim()) return `<p class="muted">${t('map.x.pasteAWaystoneText')}</p>`;
   if (!item) return `<p class="muted">${t('map.x.thisDoesNotLook')}</p>`;
   if (!M.isMap(item)) return `<p class="muted">${t('map.x.thisItemIsNot')}</p>`;
@@ -329,7 +342,7 @@ async function pobEval() {
   S.pob = { loading: true };
   paint();
   try {
-    const ev = await engine.call('map_eval', { text: S.way, tier: S.tier });
+    const ev = await engine.call('map_eval', { text: wayText(), tier: S.tier });
     S.tier = ev.tier;
     S.pob = ev;
   } catch (er) { S.pob = null; throw er; } finally { paint(); }
@@ -386,7 +399,8 @@ async function onClick(e) {
   const { act, id, kind, name } = b.dataset;
   const n = Number(b.dataset.n);
   try {
-    if (act === 'view') { S.view = b.dataset.v; if (S.view === 'atlas') loadAtlas(); paint(); }
+    if (act === 'client-lang') { setClientLang(b.dataset.v); paint(); }
+    else if (act === 'view') { S.view = b.dataset.v; if (S.view === 'atlas') loadAtlas(); paint(); }
     else if (act === 'skull') setRank(id, M.rankOfSkulls(M.skullsOf(M.rankOf(mi, id)) === n ? 0 : n));
     else if (act === 'star') setInterest(id, M.interestOf(mi, id) === n ? 0 : n);
     else if (act === 'hide') setMi({ ...mi, hidden: { ...mi.hidden, [id]: !M.isHidden(mi, id) } });
@@ -427,7 +441,7 @@ function onInput(e) {
   const k = el.dataset.in;
   if (k === 'pick') S.pickQuery = el.value;
   else if (k === 'filter') S.filter = el.value;
-  else if (k === 'way') { S.way = el.value; S.pob = null; }
+  else if (k === 'way') { S.way = el.value; S.pob = null; translateWay(); }
   else if (k === 'form') S.form.text = el.value;
   else if (k === 'atlas') S.atlasQ = el.value;
   else if (k === 'atlas-follow') S.atlasFollow = el.checked;
@@ -489,7 +503,7 @@ export async function renderMaps(el, c) {
   if (!defs) {
     try {
       defs = M.defsFrom(await (await fetch('../assets/gde/map-mods.json')).json());
-      tokens = M.buildMapTokens(defs);
+      tokens = {};
       M.useDefs(defs); // English mod labels (modes en / pt-en) come from these defs
     } catch (er) { ctx.toast(t('map.x.couldNotReadThe'), false, true); return; }
     paint();

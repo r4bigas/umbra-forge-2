@@ -4,6 +4,8 @@
 // currency exchange) and shows the listings. Searching again needs a click. Network: native/trade.rs only.
 // The window never takes the game's focus, except while the player types in a number field (price_focus).
 import { parseItem } from '../gde/item-parser.js';
+import { isPtItemText } from '../gde/item-lang.js';
+import { noticeItem, toEnglishAsync } from '../gde/client-lang.js';
 import * as P from '../gde/price-core.js';
 import { load } from '../gde/store.js';
 import { locale, uiLang } from '../i18n.js';
@@ -166,6 +168,16 @@ export function mount(root, { t, native }) {
     locked = lock; problem = ''; showHidden = false; collapsed = false; dirty = false; plan = null; tipId = ''; augOpen = false; augPicked = ''; augQuery = ''; dd = '';
     token++; busy = false; error = ''; listings = []; bulk = []; total = 0; reference = null; queryId = ''; searched = false;
     native.call('price_tip', { tip: null }).catch(() => {});
+    // an item copied on a Portuguese client is read as English (GdE 0.6.6 item-lang)
+    if (isPtItemText(text)) {
+      const my = token;
+      preparing = true; paint();
+      const r = await toEnglishAsync(text, native);
+      if (my !== token) return;
+      preparing = false;
+      if (r.error) { problem = t('price.x.ptFailed'); return paint(); }
+      text = r.text;
+    } else noticeItem(text);
     item = parseItem(text);
     if (!item) { problem = t('price.notItem'); return paint(); }
     listing = cfg().listing;

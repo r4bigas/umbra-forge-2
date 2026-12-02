@@ -124,5 +124,8 @@ await import('./gde_price_check.mjs');
 // macros, quick regex data and the Atlas run tracker (Client.txt)
 await import('./gde_popups_check.mjs');
 
+// game client language: Portuguese items translated, Portuguese searches
+await import('./gde_lang_check.mjs');
+
 // app languages (en / pt / pt-en): dictionaries, t() fallback, game names
 await import('./i18n_check.mjs');

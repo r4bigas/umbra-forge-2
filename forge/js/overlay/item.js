@@ -4,6 +4,7 @@
 // player's criteria of the Mapas tab (a click on a modifier changes its rating, as in GdE).
 import { gi } from '../gde/icons.js';
 import { parseItem, modifiersPage } from '../gde/item-parser.js';
+import { toEnglishAsync } from '../gde/client-lang.js';
 import * as M from '../gde/map-core.js';
 import { load, save } from '../gde/store.js';
 import { gameName, term } from '../i18n.js';
@@ -83,5 +84,15 @@ export function mount(root, { t, native }) {
       draw();
     }
   });
-  return { update(p) { if (p?.type === 'show') { raw = p.text; expanded = false; draw(); } } };
+  let seq = 0;
+  return {
+    async update(p) {
+      if (p?.type !== 'show') return;
+      // a Portuguese client's item is read (and sent to Craft of Exile) in English (GdE 0.6.6 item-lang)
+      const my = ++seq;
+      raw = p.text; expanded = false; draw();
+      const r = await toEnglishAsync(p.text, native);
+      if (my === seq && r.pt) { raw = r.text; draw(); }
+    },
+  };
 }

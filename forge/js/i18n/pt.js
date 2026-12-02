@@ -1239,4 +1239,9 @@ export default {
   'regex.x.mod.needBoth': 'Marque pelo menos um prefixo e um sufixo.',
   'regex.x.mod.failed': 'Não foi possível carregar os modificadores.',
   'regex.x.mod.retry': 'Tentar de novo',
+  // GdE 0.6.6: game client language
+  'regex.x.client': 'Cliente do jogo',
+  'regex.x.clientHint': 'A busca do jogo compara com o texto que o seu cliente mostra: escolha o idioma em que você joga. Sem escolha, o app usa o idioma do primeiro item que você copiar no jogo.',
+  'nat.client.auto': 'Automático ({lang})',
+  'price.x.ptFailed': 'Não foi possível carregar a tradução do item em português (site de trade). Tente de novo em instantes.',
 };

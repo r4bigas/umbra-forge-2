@@ -1238,4 +1238,9 @@ export default {
   'regex.x.mod.needBoth': 'Check at least one prefix and one suffix.',
   'regex.x.mod.failed': 'Could not load the modifiers.',
   'regex.x.mod.retry': 'Try again',
+  // GdE 0.6.6: game client language
+  'regex.x.client': 'Game client',
+  'regex.x.clientHint': 'The game\'s search compares with the text your client shows: pick the language you play in. Without a choice, the app uses the language of the first item you copy in the game.',
+  'nat.client.auto': 'Automatic ({lang})',
+  'price.x.ptFailed': 'Could not load the translation of the Portuguese item (trade site). Try again in a moment.',
 };

@@ -4,8 +4,9 @@
 // (saved searches; favourites form the quick-access order that the in-game F6 menu will use in phase 2).
 // Dropped from GdE: the F6 quick menu and its Ajustes tab (needs the overlay and global hotkeys) and the gem-list tab
 // GdE no longer shows. GdE's game-language switch is the app language mode: item classes and mods show pt only in 'pt'.
-import { SEARCH_LIMIT, VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex } from './vendor-regex.js';
+import { SEARCH_LIMIT, VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex, optionAllowed } from './vendor-regex.js';
 import { REGEX_LIBRARY } from './regex-library.js';
+import { clientLang, setClientLang } from './client-lang.js';
 import { ATTRS, DROP_CLASSES, buildModSearch, hasMin, modData, modTokens, numberAtLeast, retryData, statLines } from './mod-regex.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
@@ -70,7 +71,7 @@ function setSaved(list) {
 const isQuick = (s) => s.fav && s.variants.length;
 
 // ---------------------------------------------------------------- builder (Criar)
-const result = () => buildVendorRegex(S);
+const result = () => buildVendorRegex({ ...S, lang: clientLang() });
 const isOn = (g, id) => S.options.has(g + ':' + id);
 const toggle = (set, key) => (set.has(key) ? set.delete(key) : set.add(key));
 const num = (v, max = 99) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
@@ -107,7 +108,9 @@ function hotSet() {
 
 function modsFiltered() {
   const q = S.modQuery.trim().toLowerCase();
-  const groups = MOD_ORDER.map((id) => VENDOR_GROUPS.find((g) => g.id === id)).filter(Boolean);
+  // GdE 0.6.6: with a class picked, modifiers that class never has are hidden (Spirit on boots...)
+  const groups = MOD_ORDER.map((id) => VENDOR_GROUPS.find((g) => g.id === id)).filter(Boolean)
+    .map((g) => ({ ...g, options: g.options.filter((o) => optionAllowed(S.classes, g.id, o.id)) })).filter((g) => g.options.length);
   if (!q) return groups;
   return groups
     .map((g) => ({ ...g, options: g.options.filter((o) => o.en.toLowerCase().includes(q) || o.pt.toLowerCase().includes(q)) }))
@@ -164,9 +167,6 @@ function saveVendor(fav) {
 }
 
 // ---------------------------------------------------------------- tablets, relics and item bases (GdE 0.6.6 mod-regex)
-// The game's search compares with the client's own text; until the client-language setting exists the patterns are
-// the English client's (as the vendor builder).
-const clientLang = () => 'en';
 const MOD_RARITIES = { tablet: ['rare', 'magic', 'normal'], relic: [], base: ['rare', 'magic', 'normal'] };
 const BASE_CLASSES = () => [...VENDOR_CLASSES.flatMap((g) => g.options), ...DROP_CLASSES];
 const modSel = () => S.mod[S.cat];
@@ -312,7 +312,8 @@ function modClick(act, b) {
 function libAll() {
   const favs = getSaved().filter(isQuick);
   const order = (text) => favs.findIndex((s) => s.variants.includes(text));
-  return REGEX_LIBRARY.map((e) => ({ ...e, fav: order(e.text) >= 0, favOrder: order(e.text) }));
+  // the search in the game client's language (each library entry has both)
+  return REGEX_LIBRARY.map((e) => { const text = clientLang() === 'pt' ? e.textPt : e.text; return { ...e, text, fav: order(text) >= 0, favOrder: order(text) }; });
 }
 function libItems() {
   const q = S.libFilter.trim().toLowerCase();
@@ -619,6 +620,8 @@ function paint() {
   const top = root.scrollTop;
   const tab = (k, ic, label) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-act="tab" data-v="${k}">${gi(ic, 17)} ${label}</button>`;
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('regex.x.vendorAndStashSearches')}</span><h2>Regex</h2></div>
+      <div class="seg rx-client" role="radiogroup" aria-label="${t('regex.x.client')}" title="${esc(t('regex.x.clientHint'))}"><span class="muted">${t('regex.x.client')}</span>
+        ${['en', 'pt'].map((l) => `<button type="button" role="radio" aria-checked="${clientLang() === l}" data-act="client-lang" data-v="${l}">${l === 'en' ? 'English' : 'Português'}</button>`).join('')}</div>
       <nav class="rx-tabs" role="tablist" aria-label="Regex">${tab('vendor', 'sliders', t('regex.tab.create'))}${tab('library', 'library', t('regex.tab.library'))}${tab('saved', 'bookmark', t('regex.tab.saved'))}</nav></div>
     ${S.tab === 'vendor' ? catBar() + (S.cat === 'vendor' ? vendorView() : modView()) : S.tab === 'library' ? libraryView() : savedView()}`;
   root.scrollTop = top;
@@ -640,6 +643,7 @@ function onClick(e) {
   if (act.startsWith('mod-') && modClick(act, b)) return;
   switch (act) {
     case 'tab': S.tab = v; break;
+    case 'client-lang': setClientLang(v); break;
     case 'cat': S.cat = v; S.saveName = ''; S.statQuery = ''; S.baseQuery = ''; break;
     case 'class': toggle(S.classes, id); break;
     case 'opt': toggle(S.options, g + ':' + id); break;
@@ -655,7 +659,7 @@ function onClick(e) {
     case 'lib-sec': S.libSection = v; S.libSel = null; break;
     case 'lib-sel': S.libSel = id; break;
     case 'lib-star': return libStar(libFav());
-    case 'copy-lib': return void copy(libE()?.text);
+    case 'copy-lib': return void copy(libFav()?.text);
     case 'customize': customize(libE()); break;
     case 'filters': S.filtersOpen = !S.filtersOpen; break;
     case 'cat': S.catFilter = v; S.filtersOpen = false; break;
