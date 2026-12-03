@@ -932,3 +932,9 @@ body.engine .web-only { display: none !important; }
 .hp-link i { color: var(--text-3); font-style: normal; }
 .dialog .hp-note { display: flex; gap: 6px; margin: 10px 0 0; color: var(--text-3); font-size: 12.5px; }
 .hp-foot { display: flex; justify-content: space-between; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; }
+
+/* ready build in the import dialog (Builds prontas) */
+.import-source { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg-2); color: var(--text-2); font-size: 13.5px; }
+.import-source p { margin: 0; }
+.import-source b { color: var(--text); }
+.import-guides { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

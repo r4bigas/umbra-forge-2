@@ -7,6 +7,7 @@ import { gi } from './icons.js';
 import { t, uiLang, gameName, localize } from '../i18n.js';
 import { native } from '../native.js';
 import { parseCatalog, filterBuilds, PURPOSES, LANGS } from './builds-core.js';
+import { REPO } from '../help.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CLASS_ICON = { Ranger: 'target', Warrior: 'swords', Witch: 'spark', Sorceress: 'bolt', Mercenary: 'shield', Monk: 'dumbbell', Huntress: 'hood', Druid: 'drop' };
@@ -107,7 +108,25 @@ function detailView(b) {
       ${c.mobalytics ? `<button type="button" class="btn ghost" data-act="link" data-v="${esc(c.mobalytics)}">${gi('route', 16)} Mobalytics</button>` : ''}
       ${c.maxroll ? `<button type="button" class="btn ghost" data-act="link" data-v="${esc(c.maxroll)}">${gi('route', 16)} Maxroll</button>` : ''}
     </div></div>` : ''}
-    <p class="bd-note">${esc(t('builds.x.note'))}</p>`;
+    <h3 class="bd-sec">${esc(t('builds.x.importH'))}</h3>
+    <div class="bd-import"><p>${esc(t(b.pob ? 'builds.x.importDCode' : 'builds.x.importD'))}</p>
+      <button type="button" class="btn primary" data-action="import" data-build="${esc(b.id)}">${gi('download', 16)} ${esc(t('builds.x.import'))}</button></div>
+    <p class="bd-note">${esc(t('builds.x.note'))}</p>
+    <button type="button" class="btn ghost bd-suggest" data-act="suggest" data-v="${esc(b.id)}" title="${esc(t('builds.x.suggestTip'))}">${gi('chat', 16)} ${esc(t('builds.x.fix'))} ↗</button>`;
+}
+
+// What the planner's import dialog needs to bring a ready build in (main.js openImport): its name, its PoB code when the
+// catalog ships one, and the creator guides where the player copies the code (opened in the system browser).
+export function importContext(id) {
+  const b = builds().find((x) => x.id === id);
+  if (!b) return null;
+  return { name: b.name, code: b.pob ?? '', guides: b.links.filter((l) => l.type !== 'video').map((l) => ({ label: `${t('builds.t.' + l.type)}${l.label ? ` · ${l.label}` : ''}`, url: l.url })) };
+}
+
+// Suggestions go to THIS project's GitHub issues (never the Guia do Exilado's): a new build, or a fix for one.
+function suggest(id) {
+  const b = id && builds().find((x) => x.id === id);
+  openLink(`${REPO}/issues/new?title=${encodeURIComponent(b ? t('builds.x.issueFix', { name: b.name }) : t('builds.x.issueNew'))}`);
 }
 
 function paint() {
@@ -115,7 +134,8 @@ function paint() {
   const a = document.activeElement;
   const focus = a && root.contains(a) && a.dataset?.in ? [a.selectionStart, a.selectionEnd] : null;
   const b = S.open && builds().find((x) => x.id === S.open);
-  root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${esc(t('builds.x.eyebrow'))}</span><h2>${esc(t('nav.builds'))}</h2></div></div>
+  root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${esc(t('builds.x.eyebrow'))}</span><h2>${esc(t('nav.builds'))}</h2></div>
+      ${b ? '' : `<button type="button" class="btn ghost" data-act="suggest" data-v="" title="${esc(t('builds.x.suggestTip'))}">${gi('chat', 16)} ${esc(t('builds.x.suggest'))} ↗</button>`}</div>
     <div class="bd">${b ? detailView(b) : libraryView()}</div>`;
   if (focus) { const el = root.querySelector('[data-in="query"]'); el?.focus(); try { el?.setSelectionRange(...focus); } catch { /* */ } }
 }
@@ -135,6 +155,7 @@ function onClick(e) {
     case 'back': S.open = null; break;
     case 'fav': e.stopPropagation(); toggleFav(v); break;
     case 'link': e.stopPropagation(); openLink(v); return;
+    case 'suggest': suggest(v); return;
     default: return;
   }
   paint();

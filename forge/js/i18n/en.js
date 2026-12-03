@@ -1592,4 +1592,15 @@ export default {
   'camp.search': 'Search a reward or place (e.g. {g:charm:l}, Deshar, act 3)',
   'camp.searchClear': 'Clear',
   'camp.searchNone': 'Nothing found with this search or filter.',
+  // import a ready build into the planner; suggestions go to the Umbra Forge 2 GitHub
+  'builds.x.importH': 'Open in the planner',
+  'builds.x.import': 'Import into the planner',
+  'builds.x.importD': 'Open a guide above, use its export to Path of Building (PoB) button and copy the code. Then click Import into the planner and paste it.',
+  'builds.x.importDCode': 'This build comes with its PoB code: one click opens it in the planner.',
+  'builds.x.suggest': 'Suggest a build',
+  'builds.x.fix': 'Suggest a fix',
+  'builds.x.suggestTip': 'Opens an issue on the Umbra Forge 2 GitHub',
+  'builds.x.issueNew': 'Build suggestion',
+  'builds.x.issueFix': 'Fix for build {name}',
+  'import.fromBuild': 'Build <b>{name}</b>: in the creator\'s guide, use the export to Path of Building (PoB) button, copy the code and paste it below.',
 };

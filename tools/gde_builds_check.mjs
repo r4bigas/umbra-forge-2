@@ -25,6 +25,15 @@ for (const c of cat.creators) for (const k of ['youtube', 'twitch', 'mobalytics'
 // cleaning: bad links, external images and unknown values are dropped
 const bad = parseCatalog({ creators: [], builds: [{ id: 'x', name: 'X', image: 'https://evil/x.png', purposes: ['endgame', 'pvp'], links: [{ type: 'video', url: 'http://a' }, { type: 'mobalytics', url: 'https://mobalytics.gg/a' }] }] }).builds[0];
 assert.deepEqual([bad.image, bad.purposes, bad.links.length], ['', ['endgame'], 1]);
+// optional PoB code: only code characters are kept
+const code = (pob) => parseCatalog({ builds: [{ id: 'x', name: 'X', pob }] }).builds[0].pob;
+assert.equal(code(' eNrtfWl34ji26abcdefghij_- '), 'eNrtfWl34ji26abcdefghij_-');
+assert.equal(code('<script>alert(1)</script>xxxxxxxxxxxxx'), undefined);
+assert.equal(code('short'), undefined);
+// suggestions open this project's GitHub (allowed by open_url), never the Guia do Exilado's
+const src = readFileSync(new URL('../forge/js/gde/builds.js', import.meta.url), 'utf8');
+assert.ok(src.includes('${REPO}/issues/new') && !/zahduk\/guia-do-exilado/.test(src));
+assert.ok(okUrl('https://github.com/r4bigas/umbra-forge-2/issues/new?title=x'));
 
 const f = { query: '', cls: '', asc: '', purpose: '', lang: '', onlyFavs: false, favs: [] };
 assert.equal(filterBuilds(cat.builds, f).length, cat.builds.length);

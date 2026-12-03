@@ -7,7 +7,8 @@ import { renderMaps, mapsBuildChanged } from './gde/maps.js';
 import { renderRegex } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
-import { renderBuilds } from './gde/builds.js';
+import { renderBuilds, importContext } from './gde/builds.js';
+import { native } from './native.js';
 import { renderTools, startAlarms } from './gde/tools.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
@@ -639,10 +640,14 @@ function renderSide() {
 }
 
 // ---------------------------------------------------------------- import / export
-function openImport() {
+// ctx (from Builds prontas, gde/builds.js importContext): { name, code, guides: [{ label, url }] } of a ready build
+function openImport(ctx = null) {
   const d = $('#import-dialog');
   $('#import-error').hidden = true;
-  $('#import-code').value = '';
+  $('#import-code').value = ctx?.code ?? '';
+  const src = $('#import-source');
+  src.hidden = !ctx;
+  src.innerHTML = ctx ? `<p>${t('import.fromBuild', { name: esc(ctx.name) })}</p>${ctx.guides.length ? `<div class="import-guides">${ctx.guides.map((g) => `<button type="button" class="btn ghost" data-url="${esc(g.url)}">${esc(g.label)} ↗</button>`).join('')}</div>` : ''}` : '';
   d.showModal();
   $('#import-code').focus();
 }
@@ -658,6 +663,7 @@ async function doImport(ev) {
       await engine.call('load_code', { code: code.trim() });
       $('#import-dialog').close();
       await pullTree();
+      if (groupOf(ui.view) !== 'build') setView('tree'); // imported from the Exilado tabs (Builds prontas)
       goClass();
       toast(t('toast.imported'));
     } catch (e) { err.textContent = String(e).replace(/^.*?error: /i, ''); err.hidden = false; }
@@ -679,6 +685,7 @@ async function doImport(ev) {
     const missing = b.nodes.filter((id) => !tree.nodes.has(id)).length;
     $('#import-dialog').close();
     renderBuild();
+    if (groupOf(ui.view) !== 'build') setView('tree');
     goClass();
     toast(t('toast.importedWeb', { tree: b.treeVersion && b.treeVersion !== tree.version.replace('.', '_') ? t('toast.importTree', { from: b.treeVersion.replace('_', '.'), to: tree.version }) : '',
       missing: missing ? t('toast.importMissing', { n: missing }) : '' }));
@@ -909,7 +916,7 @@ function bindShell() {
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
-      ({ lang: () => langMenu(), settings: () => openSettings({ toast, icon }), help: openHelp, import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
+      ({ lang: () => langMenu(), settings: () => openSettings({ toast, icon }), help: openHelp, import: () => openImport(a.dataset.build ? importContext(a.dataset.build) : null), export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
         reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast(t('toast.treeReset'), true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),
@@ -948,7 +955,11 @@ function bindShell() {
   $('#lang-menu').addEventListener('keydown', langMenuKeys);
   onLangChange(langChanged);
   $('#import-form').addEventListener('submit', doImport);
-  $('#import-dialog').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  $('#import-dialog').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) { e.currentTarget.close(); return; }
+    const u = e.target.closest('[data-url]')?.dataset.url; // a ready build's guide: system browser (open_url allowlist)
+    if (u) { if (native.full()) native.call('open_url', { url: u }).catch(() => toast(t('builds.x.linkFail'), false, true)); else window.open(u, '_blank', 'noopener,noreferrer'); }
+  });
   $('#import-cancel').addEventListener('click', () => $('#import-dialog').close());
   document.addEventListener('keydown', (e) => {
     const typing = e.target.matches?.('input, textarea, select');

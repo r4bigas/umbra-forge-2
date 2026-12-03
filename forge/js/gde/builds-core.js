@@ -29,6 +29,8 @@ export function parseCatalog(raw) {
       league: str(o?.league, 60) || undefined, playstyle: str(o?.playstyle, 60) || undefined, damage: str(o?.damage, 60) || undefined,
       investment: str(o?.investment, 60) || undefined, difficulty: str(o?.difficulty, 60) || undefined, difficultyEn: str(o?.difficultyEn, 60) || undefined,
       links,
+      // optional Path of Building code shipped with the catalog: imported straight into the planner (no network)
+      pob: typeof o?.pob === 'string' && /^[A-Za-z0-9_\-+/=]{20,200000}$/.test(o.pob.trim()) ? o.pob.trim() : undefined,
     };
   }).filter((b) => b.id && b.name);
   return { creators, builds };

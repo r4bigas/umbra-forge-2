@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { native } from './native.js';
 import { gi } from './gde/icons.js';
 
-const REPO = 'https://github.com/r4bigas/umbra-forge-2';
+export const REPO = 'https://github.com/r4bigas/umbra-forge-2';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // hotkey groups: action ids of app.rs ACTIONS (labels reuse the settings' nat.key.* texts)
 const GROUPS = [
