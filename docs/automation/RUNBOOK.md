@@ -14,7 +14,9 @@ The upstream list and the versions already ported are in [upstreams.json](upstre
 
 ## 0. Start
 
-- Work in `D:\Path of noob\umbra2`. Use Node for scripts. Python is not installed, so never call it.
+- Work in `D:\Path of noob\umbra2`. Use Node for scripts.
+- Python 3.13 is at `%LOCALAPPDATA%\Programs\Python\Python313\python.exe`, with zstandard, pillow and
+  texture2ddecoder. Use it only for `tools/build_tree_data.py`, and always run it with `-I`.
 - Take the lock with `node tools/upstream_check.mjs --lock`. Exit code 3 means another run is active: stop at once and
   report "outra execução em andamento".
 - Release the lock at the end of every run, success or not: `node tools/upstream_check.mjs --unlock`.
@@ -59,9 +61,15 @@ The engine runs unmodified from the local install, so there is no code to copy.
    - Missing values, NaN, zero DPS or engine errors are a failure.
 4. Passive tree: compare the newest folder in `%APPDATA%\Path of Building Community (PoE2)\TreeData` (e.g. `0_6`)
    with `version` in `assets/tree/tree.json`.
-   - If the install has a newer tree, the UI tree must be rebuilt with `tools/build_tree_data.py`, which needs Python.
-   - Do not publish then. Report "árvore nova <ver>: precisa do Python para gerar assets/tree".
-   - Every other check may still run.
+   - If the install has a newer tree, rebuild the UI tree. It takes about 10 minutes, so run it in the background:
+     `"%LOCALAPPDATA%\Programs\Python\Python313\python.exe" -I tools/build_tree_data.py --poe2 <ver>`
+     (e.g. `0_6`). It replaces `assets/tree/`.
+   - Then check:
+     - `assets/tree/tree.json` has the new `version`;
+     - the node count is plausible, close to the previous tree's;
+     - the planner tree draws on the dev server with no console errors and no "tree mismatch" banner.
+   - A new tree is a **minor** version.
+   - If the generator fails, restore the tree with `git checkout -- assets/tree` and do not publish. Report the error.
 5. If PoB2 renamed or removed something the bridge uses (boot/api_sweep errors), fix `app/src-tauri/src` and the views
    only when the fix is small and clear. Otherwise stop (see "When to stop").
 6. After the tests pass, record the version with `node tools/upstream_check.mjs --mark pob2=<installed version>`.
@@ -158,7 +166,7 @@ Stop without publishing when any of these is true:
 - a test still fails after two fix attempts;
 - the port needs a product decision (a new tab, a removed feature, a new network host, a new permission or hotkey);
 - the change touches the GGG, network or OBS rules above;
-- a new passive tree needs Python;
+- the new passive tree could not be generated;
 - the repository is not clean or has diverged.
 
 Then:
