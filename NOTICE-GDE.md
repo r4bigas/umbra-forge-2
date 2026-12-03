@@ -117,6 +117,14 @@ the game data. Path of Exile 2 names are © Grinding Gear Games.
 (`forge/js/gde/guides-data.js`, from poe2db pages) and its cover `assets/gde/guides/craft-basico.webp` (made for Guia do
 Exilado, not taken from the game).
 
+## Builds prontas
+
+`builds.json` (the curated creator builds and creators of the Builds prontas tab) was generated from Guia do Exilado's
+`content/builds` and `content/creators` folders; the build summaries were written by the Guia do Exilado project, and the
+builds and guides belong to their creators (linked in each entry). The ascendancy illustrations in `assets/gde/builds/`
+are official **Path of Exile 2 © Grinding Gear Games** art (the ascendancies' BaseClassIllustrations, via PoE2DB), as in
+Guia do Exilado. The YouTube and Twitch logos are from simple-icons (CC0).
+
 ## Act art
 
 `assets/gde/art/ato-*.webp` (Campanha tab) were made for Guia do Exilado from text prompts (its `docs/ARTE_PROMPTS.md`),

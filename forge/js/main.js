@@ -7,6 +7,7 @@ import { renderMaps, mapsBuildChanged } from './gde/maps.js';
 import { renderRegex } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
+import { renderBuilds } from './gde/builds.js';
 import { renderTools, startAlarms } from './gde/tools.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
@@ -869,7 +870,7 @@ function setGroup(g) {
   const v = usable(nav[g]) ? nav[g] : $$('.tabs [data-goto]').map((b) => b.dataset.goto).find((x) => groupOf(x) === g && usable(x));
   if (v) setView(v);
 }
-const GDE_VIEWS = { campaign: renderCampaign, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, tools: renderTools };
+const GDE_VIEWS = { campaign: renderCampaign, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, builds: renderBuilds, tools: renderTools };
 
 function setView(v) {
   ui.view = v;

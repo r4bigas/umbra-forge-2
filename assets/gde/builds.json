@@ -1,0 +1,395 @@
+{
+ "source": "Guia do Exilado 0.6.6 content/",
+ "creators": [
+  {
+   "id": "animeprincess",
+   "name": "animeprincess",
+   "youtube": "https://www.youtube.com/@anime.princess",
+   "twitch": "https://www.twitch.tv/animeprincess",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "deadrabb1t",
+   "name": "DEADRABB1T",
+   "youtube": "https://www.youtube.com/channel/UCrjIqMTwQGk6Vw2Tgz7Jb0A",
+   "twitch": "https://www.twitch.tv/deadrabb1t",
+   "mobalytics": "https://mobalytics.gg/poe-2/profile/deadrabb1t/builds",
+   "maxroll": ""
+  },
+  {
+   "id": "ds_lily",
+   "name": "ds_lily",
+   "youtube": "https://www.youtube.com/@dslily",
+   "twitch": "https://www.twitch.tv/ds_lily",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "fgkorbyn21",
+   "name": "FGKorbyn21",
+   "youtube": "https://www.youtube.com/@FGKorbyn21",
+   "twitch": "https://www.twitch.tv/fgkorbyn21",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "palsteron",
+   "name": "Palsteron",
+   "youtube": "https://www.youtube.com/@Palsteron",
+   "twitch": "https://www.twitch.tv/palsteron",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "peuget2",
+   "name": "Peuget2",
+   "youtube": "https://www.youtube.com/channel/UCFzGidn_t6Mtw_hV3Ve9o2Q",
+   "twitch": "https://www.twitch.tv/Peuget2",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "ruetoo",
+   "name": "Ruetoo",
+   "youtube": "https://www.youtube.com/@Ruetoo0023",
+   "twitch": "https://www.twitch.tv/ruetoo",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "zahduk",
+   "name": "Zahduk",
+   "youtube": "https://www.youtube.com/@zahduk",
+   "twitch": "https://www.twitch.tv/zahduk",
+   "mobalytics": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds",
+   "maxroll": ""
+  }
+ ],
+ "builds": [
+  {
+   "id": "ice-shot",
+   "name": "Ice Shot",
+   "class": "Ranger",
+   "ascendancy": "Deadeye",
+   "skill": "Ice Shot",
+   "summary": "Ice Shot no arco: clear rápido, controle com Freeze e leveling confortável. Tem guia de leveling e de endgame.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "pt-BR"
+   ],
+   "creator": "zahduk",
+   "image": "builds/deadeye.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia de leveling",
+     "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/707d6652-763e-4acb-9ae6-dc97e934a596",
+     "labelEn": "Leveling guide"
+    },
+    {
+     "type": "mobalytics",
+     "label": "Guia de endgame",
+     "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/a13f6297-434c-4943-affa-f8c4682576a5",
+     "labelEn": "Endgame guide"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Ice Shot with a bow: fast clearing, Freeze control and comfortable leveling. Has a leveling guide and an endgame guide."
+  },
+  {
+   "id": "gemling-grenades",
+   "name": "Gemling Grenades",
+   "class": "Mercenary",
+   "ascendancy": "Gemling Legionnaire",
+   "skill": "Grenades",
+   "summary": "Granadas do início da campanha ao endgame: ótimo League Starter, que depende pouco de equipamento.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "pt-BR"
+   ],
+   "creator": "zahduk",
+   "image": "builds/gemling-legionnaire.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia de leveling",
+     "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/263c5a38-a89b-4e39-a84b-dc7bba96b03b",
+     "labelEn": "Leveling guide"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Grenades from the start of the campaign to the endgame: a great League Starter that depends little on gear."
+  },
+  {
+   "id": "chaos-dot-lich",
+   "name": "Chaos DoT Lich",
+   "class": "Witch",
+   "ascendancy": "Lich",
+   "skill": "Contagion",
+   "summary": "Lich com muita defesa e dano de caos ao longo do tempo: um League Starter confortável, do nível 1 ao endgame.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "deadrabb1t",
+   "image": "builds/lich.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia completo",
+     "url": "https://mobalytics.gg/poe-2/builds/chaos-dot-lich-starter-deadrabbit",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "",
+     "url": "https://www.youtube.com/watch?v=APHc82wJtk4"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Lich with lots of defense and chaos damage over time: a comfortable League Starter, from level 1 to the endgame."
+  },
+  {
+   "id": "plants-abyssal-lich",
+   "name": "Plants Abyssal Lich",
+   "class": "Witch",
+   "ascendancy": "Abyssal Lich",
+   "skill": "Entangle",
+   "summary": "Plantas (Entangle e Thrashing Vines) com Thunderstorm. Começa de Lich e vira Abyssal Lich depois de derrotar o Kulemak.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "deadrabb1t",
+   "image": "builds/abyssal-lich.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia completo",
+     "url": "https://mobalytics.gg/poe-2/profile/deadrabb1t/builds/0-4-plants-lich",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "leveling",
+     "labelEn": "leveling",
+     "url": "https://www.youtube.com/watch?v=LcsZgSnv3a8"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Plants (Entangle and Thrashing Vines) with Thunderstorm. Starts as a Lich and becomes an Abyssal Lich after you defeat Kulemak."
+  },
+  {
+   "id": "grim-pillars",
+   "name": "Grim Pillars",
+   "class": "Druid",
+   "ascendancy": "Oracle",
+   "skill": "Grim Pillars",
+   "summary": "Totens de feitiço espalham Grim Pillars pela tela e explodem com Entangle. Do Ato 1 ao endgame, sem itens únicos específicos.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "palsteron",
+   "image": "builds/oracle.webp",
+   "links": [
+    {
+     "type": "maxroll",
+     "label": "Guia completo",
+     "url": "https://maxroll.gg/poe2/build-guides/grim-pillars-spell-totem-oracle-build-guide",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "",
+     "url": "https://www.youtube.com/watch?v=P0BCRspKmqE"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "summaryEn": "Spell totems spread Grim Pillars across the screen and detonate them with Entangle. Act 1 to the endgame, no specific uniques."
+  },
+  {
+   "id": "twister-gemling",
+   "name": "Twister Gemling",
+   "class": "Mercenary",
+   "ascendancy": "Gemling Legionnaire",
+   "skill": "Whirling Slash",
+   "summary": "Whirling Slash e Twisters enchendo a tela de projéteis: um League Starter forte para o Gemling Legionnaire.",
+   "purposes": [
+    "league-start"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "animeprincess",
+   "image": "builds/gemling-legionnaire.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia completo",
+     "url": "https://mobalytics.gg/poe-2/builds/animeprincess-twister-gemling-league-starter",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "",
+     "url": "https://www.youtube.com/watch?v=-2McWzd0w-8"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Whirling Slash and Twisters filling the screen with projectiles: a strong League Starter for the Gemling Legionnaire."
+  },
+  {
+   "id": "tactician-buff-stacker",
+   "name": "Tactician Buff Stacker",
+   "class": "Mercenary",
+   "ascendancy": "Tactician",
+   "skill": "Mirage Archer",
+   "summary": "Empilha buffs e usa o Mirage Archer para detonar as Stormblast Bolts, até automaticamente nos chefes.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "ruetoo",
+   "image": "builds/tactician.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia completo",
+     "url": "https://mobalytics.gg/poe-2/builds/ruetoo-tactician-mirage",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "",
+     "url": "https://www.youtube.com/watch?v=aCyOjnQYDr0"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "summaryEn": "Stacks buffs and uses the Mirage Archer to detonate Stormblast Bolts, even automatically on bosses."
+  },
+  {
+   "id": "giga-bonk-martial-artist",
+   "name": "Giga Bonk Martial Artist",
+   "class": "Monk",
+   "ascendancy": "Martial Artist",
+   "skill": "Falling Thunder",
+   "summary": "Falling Thunder no Monk, do League Start ao endgame, com variações de leveling e de orçamento. O criador ainda está atualizando.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "fgkorbyn21",
+   "image": "builds/martial-artist.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia completo",
+     "url": "https://mobalytics.gg/poe-2/builds/martial-artist-league-starter-build",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "",
+     "url": "https://www.youtube.com/watch?v=xi6zlaAMGsA"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "difficulty": "Iniciante",
+   "summaryEn": "Falling Thunder on the Monk, from League Start to the endgame, with leveling and budget variations. The creator is still updating it.",
+   "difficultyEn": "Beginner"
+  },
+  {
+   "id": "oil-barrage-martial-artist",
+   "name": "Oil Barrage Martial Artist",
+   "class": "Monk",
+   "ascendancy": "Martial Artist",
+   "skill": "Oil Barrage",
+   "summary": "Oil Barrage: um dos League Starters mais fortes, que derruba quase tudo rápido a partir do nível 31. O criador ainda está atualizando.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "peuget2",
+   "image": "builds/martial-artist.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia completo",
+     "url": "https://mobalytics.gg/poe-2/builds/oil-barrage-martial-artist-league-starter-to-endgame",
+     "labelEn": "Full guide"
+    },
+    {
+     "type": "video",
+     "label": "por J_Macc",
+     "labelEn": "by J_Macc",
+     "url": "https://www.youtube.com/watch?v=bZeb3oyoZ0s"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Oil Barrage: one of the strongest League Starters, taking down almost everything fast from level 31. The creator is still updating it."
+  },
+  {
+   "id": "djinn-sorceress",
+   "name": "Djinn Sorceress",
+   "class": "Sorceress",
+   "ascendancy": "Disciple of Varashta",
+   "skill": "Minions",
+   "summary": "Guia de leveling da Sorceress com minions (Disciple of Varashta). O guia de endgame é separado, no mesmo autor.",
+   "purposes": [
+    "league-start"
+   ],
+   "languages": [
+    "en"
+   ],
+   "creator": "ds_lily",
+   "image": "builds/disciple-of-varashta.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia de leveling",
+     "url": "https://mobalytics.gg/poe-2/builds/djinn-sorceress-leveling",
+     "labelEn": "Leveling guide"
+    },
+    {
+     "type": "video",
+     "label": "",
+     "url": "https://www.youtube.com/watch?v=jkhMAuIUI_A"
+    }
+   ],
+   "league": "Forbidden Rites 0.5.5",
+   "summaryEn": "Leveling guide for the Sorceress with minions (Disciple of Varashta). The endgame guide is separate, from the same author."
+  }
+ ]
+}

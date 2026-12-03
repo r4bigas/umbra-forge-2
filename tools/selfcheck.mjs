@@ -130,5 +130,8 @@ await import('./gde_lang_check.mjs');
 // craft simulator (Ferramentas > Craft): engine rules on the class data, runtime i18n keys
 await import('./gde_craft_check.mjs');
 
+// Builds prontas: creator build catalog, links allowed by open_url, filters
+await import('./gde_builds_check.mjs');
+
 // app languages (en / pt / pt-en): dictionaries, t() fallback, game names
 await import('./i18n_check.mjs');

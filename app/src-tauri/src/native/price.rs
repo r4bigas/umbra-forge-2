@@ -194,7 +194,9 @@ pub fn focus<R: Runtime>(app: &AppHandle<R>, on: bool) -> Value {
 /// Links our windows may open in the browser: the same search on the trade site, poe.ninja pages and the item
 /// popup's references (wiki, poe2db, Craft of Exile).
 pub fn open_url(url: &str) -> Result<(), String> {
-    let ok = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/", "https://www.poe2wiki.net/index.php?search=", "https://poe2db.tw/us/", "https://www.craftofexile.com/?game=poe2"].iter().any(|p| url.starts_with(p))
+    let ok = ["https://www.pathofexile.com/trade2/", "https://poe.ninja/poe2/", "https://www.poe2wiki.net/index.php?search=", "https://poe2db.tw/us/", "https://www.craftofexile.com/?game=poe2",
+        // creator build guides of the Builds prontas tab (assets/gde/builds.json)
+        "https://mobalytics.gg/", "https://maxroll.gg/", "https://www.youtube.com/", "https://www.twitch.tv/"].iter().any(|p| url.starts_with(p))
         && url.chars().all(|c| c.is_ascii_graphic() && c != '"' && c != '\'' && c != '`');
     if !ok { return Err("url not allowed".into()); }
     std::process::Command::new("explorer").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
