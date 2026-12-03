@@ -2,6 +2,21 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.3.0 (2026-12-03)
+
+Novidades grandes do Guia do Exilado 0.6.6.
+
+- Simulador de craft (BETA) em Ferramentas → Craft: bases de todas as classes, orbes, essências, omens, runas e núcleos
+  de alma, com ícones e preços do poe.ninja (só no app).
+- Aba "Builds prontas": builds de criadores com busca, filtros por classe, ascendência, objetivo e idioma, e favoritas.
+- Central de ajuda (botão "?"): primeiros passos, atalhos que você configurou e links para relatar erros ou sugerir
+  ideias no GitHub.
+- Campanha → Recompensas refeita: totais, busca, filtro por ato e por status, detalhes de cada bônus e "ir para o
+  passo". O passo mostra os bônus permanentes dele, e o HUD também.
+- Checagem de preço refeita como no Guia 0.6.6.
+- Cliente do jogo em português: itens e buscas funcionam.
+- Regex para tábuas, relíquias e bases de item.
+
 ## 0.2.0 (2026-12-02)
 
 Sincronizado com o Guia do Exilado 0.6.6 (o motor do PoB2 continua na 0.23.1, a mais nova).
