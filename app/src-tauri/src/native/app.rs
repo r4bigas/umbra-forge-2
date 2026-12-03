@@ -113,7 +113,7 @@ impl Native {
         Ok(match cmd {
             "env" => {
                 let st = self.st.lock().unwrap();
-                json!({ "native": true, "available": win::AVAILABLE, "poeFocused": st.poe, "focus": win::foreground_info() })
+                json!({ "native": true, "version": env!("CARGO_PKG_VERSION"), "available": win::AVAILABLE, "poeFocused": st.poe, "focus": win::foreground_info() })
             }
             "hotkeys_use" => {
                 let list: HashSet<String> = args["actions"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).filter(|x| ACTIONS.contains(x)).map(String::from).collect()).unwrap_or_default();

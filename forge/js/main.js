@@ -13,6 +13,7 @@ import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { openSettings, startPrice, startPopups, startObs } from './settings.js';
+import { openHelp } from './help.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -770,6 +771,7 @@ function renderBuild() {
 
 // ---------------------------------------------------------------- shell
 const ICONS = {
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5"/><path d="M12 17h.01"/>',
   import: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
@@ -907,7 +909,7 @@ function bindShell() {
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
-      ({ lang: () => langMenu(), settings: () => openSettings({ toast, icon }), import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
+      ({ lang: () => langMenu(), settings: () => openSettings({ toast, icon }), help: openHelp, import: openImport, export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
         reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast(t('toast.treeReset'), true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),

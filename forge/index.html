@@ -50,6 +50,7 @@
       <span class="game-version" id="game-version" title="Versão do jogo (árvore mais recente do PoB2)" data-i18n-title="nav.gameVersion">PoE2</span>
     </nav>
     <div class="bar-actions">
+      <button type="button" class="icon-btn" id="help-btn" data-action="help" aria-label="Central de ajuda" title="Central de ajuda" data-i18n-aria="help.title" data-i18n-title="help.title" data-icon="help"></button>
       <button type="button" class="icon-btn" id="settings-btn" data-action="settings" aria-label="Integração com o jogo" title="Integração com o jogo" data-i18n-aria="nat.title" data-i18n-title="nat.title" data-icon="gear"></button>
       <span class="lang-wrap">
         <button type="button" class="icon-btn" id="lang-btn" data-action="lang" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu" aria-label="Idioma" title="Idioma" data-i18n-aria="lang.button" data-i18n-title="lang.button" data-icon="globe"></button>
@@ -219,6 +220,11 @@
     <h2 id="settings-title" data-i18n="nat.title">Integração com o jogo</h2>
     <div id="settings-body"></div>
     <div class="dialog-actions"><button type="button" class="btn ghost" onclick="this.closest('dialog').close()" data-i18n="common.close">Fechar</button></div>
+  </dialog>
+
+  <dialog id="help-dialog" class="dialog wide" aria-labelledby="help-title">
+    <h2 id="help-title" data-i18n="help.title">Central de ajuda</h2>
+    <div class="hp-body"></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

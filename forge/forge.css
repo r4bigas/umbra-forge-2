@@ -907,3 +907,28 @@ body.engine .web-only { display: none !important; }
 .nat-opt { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; font-size: 13px; }
 .nat-opt > span { display: flex; flex-direction: column; gap: 2px; }
 .nat-sec h4 { margin: 12px 0 4px; font-size: 13px; color: var(--text-2); }
+
+/* ---------------------------------------------------------------- help center (help.js; GdE 0.6.6 help-dialog) */
+#help-dialog { width: min(920px, calc(100% - 32px)); }
+.hp-cols { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; margin-top: 12px; }
+@media (max-width: 760px) { .hp-cols { grid-template-columns: 1fr; } }
+.hp-col h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 600 17px var(--font-display); color: var(--brass-hi); }
+.hp-col h3:not(:first-child) { margin-top: 18px; }
+.hp-steps { margin: 0; padding-left: 20px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+.hp-steps li { margin-bottom: 6px; }
+.hp-steps b { color: var(--text); }
+.hp-gt { display: block; margin: 10px 0 4px; color: var(--brass); font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; }
+.hp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; color: var(--text-2); }
+.hp-row kbd { padding: 2px 8px; border: 1px solid var(--line-3); border-bottom-width: 2px; border-radius: 6px; background: var(--bg-2); color: var(--text); font: 12px var(--font-mono); }
+.hp-row .off { color: var(--text-3); font-size: 12px; }
+.hp-more { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 0; border: 0; background: transparent; color: var(--brass); font: inherit; font-size: 13px; cursor: pointer; }
+.hp-more:hover { color: var(--brass-hi); }
+.hp-link { display: flex; width: 100%; align-items: center; gap: 12px; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.hp-link:hover { border-color: var(--brass); }
+.hp-link > .ico { flex: none; color: var(--brass); }
+.hp-link span { display: flex; flex: 1; flex-direction: column; gap: 2px; }
+.hp-link b { font-size: 14px; }
+.hp-link small { color: var(--text-3); font-size: 12px; }
+.hp-link i { color: var(--text-3); font-style: normal; }
+.dialog .hp-note { display: flex; gap: 6px; margin: 10px 0 0; color: var(--text-3); font-size: 12.5px; }
+.hp-foot { display: flex; justify-content: space-between; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; }
