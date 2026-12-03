@@ -2,6 +2,12 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.3.1 (2026-12-03)
+
+- Builds prontas: botão "Importar no planejador" em cada build. Ele abre a importação com os guias do criador; copie o
+  código do PoB no guia, cole e a build abre na árvore.
+- Builds prontas: "Sugerir build" e "Sugerir correção" abrem uma issue no GitHub do Umbra Forge 2.
+
 ## 0.3.0 (2026-12-03)
 
 Novidades grandes do Guia do Exilado 0.6.6.
