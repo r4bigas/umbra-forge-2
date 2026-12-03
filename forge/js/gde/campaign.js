@@ -12,7 +12,6 @@ import { native } from '../native.js';
 import { t, getLang, uiLang, locale, gameName, localize, onLangChange } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const CAT_ICON = { resist: 'shield', spirit: 'spark', passive: 'route', vitals: 'heart', choice: 'sliders', other: 'gem' };
 const CSV_FILE = 'campanhas-poe2.csv';
 const DEFAULT_CFG = {
   guide: { leagueStart: true, showOptionals: true, autoAdvance: true },
@@ -34,6 +33,14 @@ let escMenu = true;
 let characterSet = false; // a character name is set in the integration settings (the log filters it already)
 let overGame = false;
 const V = { view: 'progress', viewAct: null, legend: false };
+// Rewards view filters (GdE RewardsService.list): kept while moving between tabs, not saved
+const R = { query: '', act: 0, status: 'all', open: new Set(), closed: new Set() };
+const KIND_ICON = { passive: 'branch', spirit: 'spark', resist: 'shield', life: 'heart', mana: 'drop', choice: 'target', other: 'gift' };
+const plainArea = (name) => name.replace(/^The /i, '').toLowerCase();
+/** Where a bonus is, only when it is not the place already on screen (optional areas, side rooms). */
+const bonusPlace = (b, shownArea) => { const where = localize(b.where); return plainArea(where) === plainArea(shownArea) ? '' : where; };
+let bonusCache = null; // { all, list } of C.bonusSteps
+const bonusStepList = () => (bonusCache?.all === data.all ? bonusCache.list : (bonusCache = { all: data.all, list: C.bonusSteps(data.all, data.bonuses) }).list);
 
 const persist = () => save('campaign.v1', st);
 const saveCfg = () => save('campaign.cfg', cfg);
@@ -136,7 +143,10 @@ function snapshot() {
   const favs = favCount();
   const lvl = C.levelInfo(log.level, log.areaLevel, log.areaId, data.areas);
   const r = reason();
+  // permanent bonuses of the step (GdE 0.6.6 HUD); on an optional area, only the ones of that area
+  const bonuses = step ? C.bonusesOfStep(bonusStepList(), step.id).filter((b) => !focus || b.area === here) : [];
   return {
+    bonuses: bonuses.map((b) => ({ title: b.title, where: bonusPlace(b, focus && here ? areaName(here) : areaName(step?.area)) })),
     actLabel: step ? actLabel(step.act) : '',
     areaName: focus && here ? areaName(here) : step ? areaName(step.area) : t('cmp.x.hudWaiting'),
     stepTitle: focusInfo ? focusInfo.text : step ? localize(step.title) : '',
@@ -296,6 +306,7 @@ function progressView() {
       <h3 class="cp-goal">${G(step.title, 24)}</h3>
       ${step.notes?.length ? `<p class="cp-desc">${G(step.notes[0])}</p>` : ''}
       <div class="cp-rule"></div>
+      ${stepBonuses(step)}
       ${rws.length ? `<div class="cp-blk"><span class="k">${gi('gift', 15)} ${t('camp.rewardHere')}</span>${rws.map((r) => `<div>${rewardLine(r.from, r.items, 22)}</div>`).join('')}</div>` : ''}
       ${C.stepIsTown(step) ? `<div class="cp-blk"><span class="k">${gi('bag', 15)} ${t('camp.vendor')}</span><span class="v">${t('camp.vendorFavs', { n: favCount() })} · <button type="button" class="linkish" data-act="regex">${t('cmp.x.openRegex')} →</button></span></div>` : ''}
       ${cfg.guide.showOptionals && step.optionals?.length ? `<div class="cp-blk"><span class="k">${gi('plus', 15)} ${t('camp.optionals')}</span><ul class="cp-opts">${step.optionals.map((o) => {
@@ -343,22 +354,48 @@ function progressView() {
     </footer>`;
 }
 
+function stepBonuses(step) {
+  const bns = C.bonusesOfStep(bonusStepList(), step.id);
+  if (!bns.length) return '';
+  return `<div class="cp-blk"><span class="k">${gi('gift', 15)} ${t('camp.permHere')}</span><ul class="cp-sbonus">${bns.map((x) => {
+    const place = bonusPlace(x, areaName(step.area));
+    return `<li><b>${esc(x.title)}</b>${place ? ` <span class="place">${esc(place)}</span>` : ''}<p>${esc(localize(x.how))}</p>
+      ${x.options?.length ? `<ul>${x.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}${x.warn ? `<p class="warn">⚠ ${esc(x.warn)}</p>` : ''}</li>`;
+  }).join('')}</ul></div>`;
+}
+
 function rewardsView() {
-  const pm = C.permanent(data.all, data.bonuses, engine.current()?.id);
-  return `<section class="panel cp-rwhead">
-      <div class="cp-sums"><div><b>${pm.passive.got}/${pm.passive.total}</b><span>${t('camp.sum.passive')}</span></div><div><b>${pm.spirit.got}/${pm.spirit.total}</b><span>Spirit</span></div></div>
-      <div class="cp-count"><span>${t('camp.collected')}</span><b>${pm.got}/${pm.total}</b></div>
-    </section>
-    <div class="cp-bar"><span style="width:${pm.total ? (pm.got / pm.total) * 100 : 0}%"></span></div>
-    ${C.BONUS_CATS.filter((c) => pm.groups[c].length).map((c) => `<section class="panel cp-cat">
-      <header>${gi(CAT_ICON[c], 24)}<div><b>${t('camp.cat.' + c)}</b><small>${t('camp.cat.' + c + 'Sub')}</small></div><span class="c-n">${pm.groups[c].filter((x) => x.done).length}/${pm.groups[c].length}</span></header>
-      <ul>${pm.groups[c].map((r) => `<li class="${r.done ? 'done' : ''}">
-        <span class="ck">${r.done ? gi('check', 15, 2.6) : ''}</span>
-        <div class="r-body"><div class="r-line"><b>${esc(r.b.title)}</b><span class="r-w">${esc(localize(r.b.where))}</span><span class="r-a">${esc(actLabel(r.b.act, true))}</span></div>
-          <p class="r-how">${esc(localize(r.b.how))}</p>
-          ${r.b.options?.length ? `<ul class="r-opts">${r.b.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}
-          ${r.b.warn ? `<p class="r-warn">⚠ ${esc(r.b.warn)}</p>` : ''}</div>
-        <button type="button" class="linkish" data-act="goto-progress" data-id="${r.stepId}">${t('campaign.goTo')}</button></li>`).join('')}</ul></section>`).join('')}`;
+  const rows = C.rewardRows(data.all, data.bonuses, engine.current()?.id, engine.finished());
+  const tot = C.rewardTotals(rows);
+  // the area is searchable by both names, whatever the game language
+  const textsOf = ({ b, kind }) => [C.KIND_WORDS[kind], b.written, b.title, b.where, localize(b.where), data.areas.get(b.area)?.name, areaName(b.area), b.how, ...(b.options ?? []), b.warn];
+  const groups = C.rewardGroups(rows, R, textsOf);
+  const searching = !!R.query.trim();
+  const actName = (a) => (a === 0 ? t('camp.r.allActs') : a === 5 ? t('camp.r.interludes') : actLabel(a));
+  const stat = (cls, icon, n, label) => `<div class="rw-stat ${cls}"><span class="n">${gi(icon, 18)} ${n}</span><span class="l">${esc(label)}</span></div>`;
+  const list = groups.map((g) => {
+    const shown = searching || !R.closed.has(g.act);
+    const items = shown ? `<ul>${g.rows.map((r) => {
+      const open = R.open.has(r.key);
+      return `<li class="${r.behind ? 'behind' : ''}${r.now ? ' now' : ''}"><div class="rw-row">
+        <button type="button" class="main" data-act="rw-row" data-v="${r.key}" aria-expanded="${open}"><span class="ck">${r.behind ? gi('check', 13, 3) : ''}</span>
+          <span class="where">${esc(localize(r.b.where))}</span><span class="what">${gi(KIND_ICON[r.kind], 18).replace('class="ico"', `class="ico kind ${r.kind}"`)}<b>${esc(r.b.title)}</b></span></button>
+        <button type="button" class="ic" data-act="goto-progress" data-id="${r.stepId}" title="${esc(t('campaign.goTo'))}" aria-label="${esc(t('campaign.goTo'))}">${gi('pin', 17)}</button>
+        <button type="button" class="ic" data-act="rw-row" data-v="${r.key}" title="${esc(t('camp.r.details'))}" aria-label="${esc(t('camp.r.details'))}">${gi(open ? 'chevronDown' : 'chevronRight', 16)}</button></div>
+        ${open ? `<div class="rw-detail"><p>${esc(localize(r.b.how))}</p>${r.b.options?.length ? `<ul class="opts">${r.b.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}${r.b.warn ? `<p class="warn">⚠ ${esc(r.b.warn)}</p>` : ''}
+          <button type="button" class="linkish" data-act="goto-progress" data-id="${r.stepId}">${t('campaign.goTo')} →</button></div>` : ''}</li>`;
+    }).join('')}</ul>` : '';
+    return `<section class="rw-act"><button type="button" class="rw-act-h" data-act="rw-act" data-v="${g.act}" aria-expanded="${shown}" ${searching ? 'disabled' : ''}>
+      <b>${esc(actLabel(g.act))}</b><span class="rule"></span><span class="count">${g.got}/${g.total}</span>${searching ? '' : gi(shown ? 'chevronDown' : 'chevronRight', 16)}</button>${items}</section>`;
+  }).join('');
+  return `<section class="rw-stats">${stat('', 'branch', `${tot.passive.got}/${tot.passive.total}`, t('camp.cat.passive'))}${stat('', 'spark', `${tot.spirit.got}/${tot.spirit.total}`, t('camp.cat.spirit'))}
+      ${stat('gold', 'gift', `${tot.got}/${tot.total}`, t('camp.r.rewards'))}${stat('good', 'check', `${tot.pct}%`, t('camp.r.done'))}</section>
+    <div class="cp-bar"><span style="width:${tot.pct}%"></span></div>
+    <div class="rw-search"><input type="text" data-in="rw-query" value="${esc(R.query)}" placeholder="${esc(t('camp.search'))}" aria-label="${esc(t('camp.search'))}" spellcheck="false">
+      ${R.query ? `<button type="button" class="linkish" data-act="rw-clear">${t('camp.searchClear')}</button>` : ''}</div>
+    <nav class="rw-chips">${[0, 1, 2, 3, 4, 5].map((a) => `<button type="button" class="${R.act === a ? 'on' : ''}" aria-pressed="${R.act === a}" data-act="rw-actf" data-v="${a}">${esc(actName(a))}</button>`).join('')}</nav>
+    <nav class="rw-chips small">${['all', 'behind', 'ahead'].map((x) => `<button type="button" class="${R.status === x ? 'on' : ''}" aria-pressed="${R.status === x}" data-act="rw-status" data-v="${x}">${t('camp.r.' + x)}</button>`).join('')}</nav>
+    ${list || `<p class="muted">${t('camp.searchNone')}</p>`}`;
 }
 
 function perfView() {
@@ -459,6 +496,11 @@ function onClick(e) {
     case 'act': V.viewAct = Number(v); break;
     case 'act-step': { const acts = engine.acts(); const i = acts.indexOf(V.viewAct ?? engine.currentAct()); const n = acts[i + Number(v)]; if (n) V.viewAct = n; break; }
     case 'legend': V.legend = !V.legend; break;
+    case 'rw-row': { const k = Number(v); if (!R.open.delete(k)) R.open.add(k); break; }
+    case 'rw-act': { const k = Number(v); if (!R.closed.delete(k)) R.closed.add(k); break; }
+    case 'rw-actf': R.act = Number(v); break;
+    case 'rw-status': R.status = v; break;
+    case 'rw-clear': R.query = ''; break;
     case 'prev': engine.prev(); V.viewAct = null; break;
     case 'next': engine.next(); V.viewAct = null; break;
     case 'reset-guide': if (confirm(t('campaign.resetConfirm'))) { engine.reset(); V.viewAct = null; } break;
@@ -494,6 +536,16 @@ export function renderCampaign(el, c) {
   ctx = { ...ctx, ...c, goto: ctx?.goto ?? c.goto };
   el.onclick = onClick;
   el.onchange = onChange;
+  el.oninput = (e) => {
+    if (e.target.dataset?.in !== 'rw-query') return;
+    const { selectionStart: a, selectionEnd: b } = e.target;
+    R.query = e.target.value;
+    paint();
+    const inp = root.querySelector('[data-in="rw-query"]');
+    inp?.focus();
+    try { inp?.setSelectionRange(a, b); } catch { /* */ }
+  };
+  el.onkeydown = (e) => { if (e.key === 'Escape' && e.target.dataset?.in === 'rw-query' && R.query) { R.query = ''; paint(); } };
   V.viewAct = null;
   paint();
 }

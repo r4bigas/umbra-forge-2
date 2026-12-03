@@ -299,6 +299,98 @@ export function permanent(all, bonuses, curId) {
   return { groups, total, got, passive: points('passive'), spirit: points('spirit') };
 }
 
+// ---------------------------------------------------------------- Rewards view (GdE 0.6.6 rewards.service.ts, reward-search.ts,
+// campaign-rewards.component.ts): one line per permanent reward in guide order, nothing marked by hand.
+
+/**
+ * Step that shows each permanent bonus: the one in its area; otherwise the one that has the area as an optional, or
+ * leads to it. Bonuses without any of these (or `atEnd`) stay on the last step of the act. `doneId` is the step that has
+ * to be left behind to count it as collected: for optional areas it is the last one of the act (the player may skip them).
+ */
+export function bonusSteps(all, bonuses) {
+  return bonuses.map((b) => {
+    const act = all.filter((s) => s.act === b.act);
+    const last = act[act.length - 1];
+    const own = b.atEnd ? undefined : act.find((s) => s.area === b.area);
+    const side = b.atEnd || own ? undefined : act.find((s) => s.optionals?.some((o) => typeof o !== 'string' && o.area === b.area));
+    const found = own ?? side ?? (b.atEnd ? undefined : act.find((s) => s.target === b.area));
+    const stepId = (found ?? last)?.id ?? '';
+    return { b, stepId, doneId: side ? (last?.id ?? '') : stepId };
+  });
+}
+
+/** Permanent bonuses shown on a step (progress view and HUD). */
+export const bonusesOfStep = (steps, stepId) => steps.filter((x) => x.stepId === stepId).map((x) => x.b);
+
+export const kindOf = (b) => (b.cat !== 'vitals' ? b.cat : /mana/i.test(b.title) ? 'mana' : 'life');
+
+/** Reward rows in guide order: `behind` = the guide went past it (the player should have it), `now` = on this step. */
+export function rewardRows(all, bonuses, curId, finished) {
+  const curPos = curId ? all.findIndex((s) => s.id === curId) : -1;
+  return bonusSteps(all, bonuses).map(({ b, stepId, doneId }, key) => {
+    const pos = all.findIndex((s) => s.id === stepId);
+    const donePos = all.findIndex((s) => s.id === doneId);
+    const behind = donePos >= 0 && (donePos < curPos || !!finished);
+    return { key, b, kind: kindOf(b), stepId, pos, behind, now: !behind && stepId === curId };
+  }).sort((a, b) => a.pos - b.pos || a.key - b.key);
+}
+
+/** Totals of the rows: rewards collected, and passive / spirit points. */
+export function rewardTotals(rows) {
+  const got = rows.filter((r) => r.behind).length;
+  const sum = (kind) => {
+    const of = rows.filter((r) => r.kind === kind);
+    const value = (list) => list.reduce((n, r) => n + (r.b.value ?? 0), 0);
+    return { got: value(of.filter((r) => r.behind)), total: value(of) };
+  };
+  return { got, total: rows.length, pct: rows.length ? Math.round((got / rows.length) * 100) : 0, passive: sum('passive'), spirit: sum('spirit') };
+}
+
+const plainText = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Words that find a whole type of reward in either language, whatever the game language (never shown). */
+export const KIND_WORDS = {
+  passive: 'pontos passivos passive points', spirit: 'espirito spirit', resist: 'resistencia resistance',
+  life: 'vida life', mana: 'mana', choice: 'bonus escolha choice', other: 'outros other',
+};
+/** "act 3", "ato 3": filters by act number (a lone digit would also match "+2", "30%"...). 5 to 7 are the interludes. */
+const ACT_RE = /\b(?:ato|act)\s*([1-7])\b/;
+const NUM = '([1-3]|i{1,3})(?![\\p{L}\\d])';
+/** "interlude", "interlúdios", "int. II", "int 2": one interlude or all three. "int" alone is Intelligence. */
+const INTERLUDE_RE = new RegExp(`\\b(?:interlud(?:io|e)s?(?!\\p{L})(?:\\s*${NUM})?|int\\.(?:\\s*${NUM})?|int(?:\\s+|(?=\\d))${NUM})`, 'u');
+
+/** Search of the permanent rewards: every word typed must appear, ignoring case and accents. */
+export function rewardMatcher(query) {
+  let rest = plainText(query);
+  const interlude = INTERLUDE_RE.exec(rest);
+  const act = interlude ? null : ACT_RE.exec(rest);
+  let acts = null;
+  const typed = interlude?.slice(1).find(Boolean);
+  if (interlude) acts = typed ? [4 + (Number(typed) || typed.length)] : [5, 6, 7];
+  else if (act) acts = [Number(act[1])];
+  rest = rest.replace((interlude ?? act)?.[0] ?? '', ' ');
+  const words = rest.split(/\s+/).filter(Boolean).map((w) => (w === 'int' ? 'intelligence' : w));
+  return (itemAct, texts) => {
+    if (acts && !acts.includes(itemAct)) return false;
+    const all = plainText(texts.filter(Boolean).join(' '));
+    return words.every((w) => all.includes(w));
+  };
+}
+
+/** Acts with at least one row that passes the filters (act 0 = all, 5 = the interludes); counters are of the whole act. */
+export function rewardGroups(rows, { act = 0, status = 'all', query = '' }, textsOf) {
+  const match = query.trim() ? rewardMatcher(query.trim()) : null;
+  const shown = rows.filter((r) => {
+    if (act && (act === 5 ? r.b.act < 5 : r.b.act !== act)) return false;
+    if (status !== 'all' && r.behind !== (status === 'behind')) return false;
+    return !match || match(r.b.act, textsOf(r));
+  });
+  return [...new Set(shown.map((r) => r.b.act))].map((a) => {
+    const whole = rows.filter((r) => r.b.act === a);
+    return { act: a, rows: shown.filter((r) => r.b.act === a), got: whole.filter((r) => r.behind).length, total: whole.length };
+  });
+}
+
 /** Progress and time per act against the best run. */
 export function perfRows(steps, curIndex, acts, currentAct, run, best) {
   return acts.map((act) => {

@@ -163,6 +163,27 @@ assert.equal(rows[0].act, 1); assert.ok(rows[0].done === 10 && rows[0].pct > 0);
 assert.equal(rows[0].diffPos, true);
 
 assert.deepEqual(C.titleParts('Derrote The Bloated Miller'), { pre: 'Derrote ', hl: 'The Bloated Miller', post: '' });
+// Rewards view (GdE 0.6.6): guide order, behind/now, totals, search and filters
+const rw0 = C.rewardRows(all, bonuses, all[0].id, false);
+assert.equal(rw0.length, bonuses.length);
+assert.ok(rw0.every((r, i) => i === 0 || r.pos >= rw0[i - 1].pos), 'guide order');
+assert.ok(rw0.every((r) => r.stepId && !r.behind), 'every bonus has a step; none behind at the start');
+const rwEnd = C.rewardRows(all, bonuses, all[all.length - 1].id, true);
+assert.ok(rwEnd.every((r) => r.behind), 'all behind when the guide is finished');
+const rtot = C.rewardTotals(rwEnd);
+assert.deepEqual([rtot.got, rtot.pct], [bonuses.length, 100]);
+assert.ok(rtot.passive.total > 0 && rtot.passive.got === rtot.passive.total);
+const bsteps = C.bonusSteps(all, bonuses);
+assert.equal(bsteps.reduce((n, x) => n + C.bonusesOfStep(bsteps, x.stepId).filter((b) => b === x.b).length, 0), bonuses.length, 'each bonus shows on one step');
+const textsOf = ({ b, kind }) => [C.KIND_WORDS[kind], b.title, b.where, b.how];
+assert.ok(C.rewardGroups(rw0, { act: 3 }, textsOf).every((g) => g.act === 3));
+assert.ok(C.rewardGroups(rw0, { act: 5 }, textsOf).every((g) => g.act >= 5));
+assert.equal(C.rewardGroups(rw0, { status: 'behind' }, textsOf).length, 0);
+const resAct2 = C.rewardGroups(rw0, { query: 'resistência ato 2' }, textsOf);
+assert.ok(resAct2.length === 1 && resAct2[0].act === 2 && resAct2[0].rows.every((r) => r.kind === 'resist'), 'kind word + act in the search');
+assert.ok(C.rewardMatcher('int 2')(6, ['x']) && !C.rewardMatcher('int 2')(5, ['x']), 'interlude 2 = act 6');
+assert.ok(C.rewardMatcher('int')(1, ['+5 to Intelligence']) && !C.rewardMatcher('int')(1, ['passive points']), 'int alone = Intelligence');
+
 assert.deepEqual(C.titleParts('Fale com Renly'), { pre: 'Fale com Renly', hl: '', post: '' });
 
 // GdE 0.6.6: the last step can be completed (by "next" or by reaching its target), and leaving it clears that

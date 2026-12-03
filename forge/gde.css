@@ -1087,3 +1087,54 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .bd-csoc { display: flex; flex-wrap: wrap; gap: 6px; }
 .bd-note { margin: 0; color: var(--text-3); font-size: 12.5px; }
 @media (max-width: 760px) { .bd-detail { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- campaign Rewards view and step bonuses (GdE 0.6.6 campaign-rewards) */
+.rw-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.rw-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.rw-stat .n { display: inline-flex; align-items: center; gap: 7px; font: 700 22px var(--font-display); color: var(--text); }
+.rw-stat .n .ico { color: var(--brass); }
+.rw-stat .l { color: var(--text-3); font-size: 12px; }
+.rw-stat.gold .n { color: var(--brass-hi); }
+.rw-stat.good .n, .rw-stat.good .n .ico { color: var(--ok); }
+.rw-search { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; }
+.rw-search input { flex: 1; height: 38px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--bg-2); color: var(--text); font: inherit; font-size: 13.5px; }
+.rw-search input:focus { outline: none; border-color: var(--brass); }
+.rw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.rw-chips button { padding: 5px 12px; border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.rw-chips.small button { padding: 3px 10px; font-size: 12px; }
+.rw-chips button.on { border-color: var(--brass); background: rgba(194, 160, 90, .14); color: var(--brass-hi); }
+.rw-act { margin-top: 12px; }
+.rw-act-h { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 2px; border: 0; background: transparent; color: var(--brass-hi); font: inherit; cursor: pointer; }
+.rw-act-h:disabled { cursor: default; }
+.rw-act-h b { font: 600 16px var(--font-display); }
+.rw-act-h .rule { flex: 1; height: 1px; background: var(--line-2); }
+.rw-act-h .count { color: var(--text-3); font-size: 12.5px; }
+.rw-act ul { margin: 0; padding: 0; list-style: none; }
+.rw-act > ul > li { border-bottom: 1px solid var(--line); }
+.rw-act > ul > li.now { background: rgba(194, 160, 90, .08); }
+.rw-row { display: flex; align-items: center; gap: 4px; }
+.rw-row .main { display: grid; flex: 1; grid-template-columns: 22px minmax(8rem, 14rem) 1fr; align-items: center; gap: 10px; padding: 8px 4px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.rw-row .ck { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--line-3); border-radius: 5px; color: var(--ok); }
+.rw-act li.behind .ck { border-color: var(--ok); background: rgba(120, 200, 120, .12); }
+.rw-act li.behind .what b { color: var(--text-3); }
+.rw-row .where { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+.rw-row .what { display: inline-flex; align-items: center; gap: 8px; }
+.rw-row .kind.passive { color: #8fd3ff; }
+.rw-row .kind.spirit { color: #d9a2ff; }
+.rw-row .kind.resist { color: #ffb45a; }
+.rw-row .kind.life { color: #ff7a7a; }
+.rw-row .kind.mana { color: #7fa8ff; }
+.rw-row .kind.choice, .rw-row .kind.other { color: var(--brass); }
+.rw-row .ic { padding: 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; }
+.rw-row .ic:hover { background: var(--surface-2); color: var(--text); }
+.rw-detail { padding: 0 8px 10px 36px; color: var(--text-2); font-size: 13px; }
+.rw-detail p { margin: 0 0 6px; }
+.rw-detail .opts { margin: 0 0 6px; padding-left: 18px; list-style: disc; }
+.rw-detail .warn, .cp-sbonus .warn { color: #ffd27a; }
+.cp-sbonus { margin: 4px 0 0; padding: 0; list-style: none; }
+.cp-sbonus > li { margin-bottom: 8px; }
+.cp-sbonus b { color: var(--brass-hi); }
+.cp-sbonus .place { margin-left: 6px; color: var(--text-3); font-size: 12px; }
+.cp-sbonus p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
+.cp-sbonus ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-2); font-size: 12.5px; }
+@media (max-width: 760px) { .rw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rw-row .main { grid-template-columns: 22px 1fr; } .rw-row .where { display: none; } }

@@ -1579,4 +1579,17 @@ export default {
   'help.x.releases': 'New versions',
   'help.x.releases.d': 'Download the latest installer',
   'help.x.supportNote': 'Umbra Forge 2 support happens in GitHub issues. The app is free and not affiliated with Grinding Gear Games.',
+  // GdE 0.6.6: camp.r., camp.search, camp.permHere
+  'camp.permHere': 'Permanent bonus',
+  'camp.r.rewards': 'Rewards',
+  'camp.r.done': 'Completed',
+  'camp.r.allActs': 'All',
+  'camp.r.interludes': 'Interludes',
+  'camp.r.all': 'All',
+  'camp.r.behind': 'Should have by now',
+  'camp.r.ahead': 'Still to get',
+  'camp.r.details': 'How to get it',
+  'camp.search': 'Search a reward or place (e.g. {g:charm:l}, Deshar, act 3)',
+  'camp.searchClear': 'Clear',
+  'camp.searchNone': 'Nothing found with this search or filter.',
 };

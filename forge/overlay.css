@@ -292,3 +292,5 @@ body.obs, body.obs * { pointer-events: none !important; cursor: default !importa
 .cx-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line-2, #3a332b); background: var(--surface-2, #1c1916); color: var(--text-2, #ccc); border-radius: 99px; padding: 2px 8px; font: inherit; font-size: 11.5px; cursor: pointer; }
 .cx-chip.on { color: var(--text, #eee); border-color: var(--brass, #d9b468); }
 .pc-tbl.bulk .th, .pc-tbl.bulk .tr { grid-template-columns: minmax(0, 1fr) 70px 50px 64px; }
+.hud-line.bonus { color: #ffd27a; font-size: 15px; }
+.hud-line.bonus .ico { flex: none; color: #ffcf4a; }

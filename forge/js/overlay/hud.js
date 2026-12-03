@@ -25,6 +25,7 @@ export function mount(root, { t, send }) {
         <div class="hud-info">
           <div class="hud-line obj">${gi(kindIcon(s.stepKind), 21, 2)}${s.optionalFocus ? `<span class="opt-tag">(${esc(t('hud.optional'))})</span>` : ''}
             <span class="title">${G(tp.pre, 23)}${tp.hl ? `<em>${G(tp.hl, 23)}</em>` : ''}${G(tp.post, 23)}</span></div>
+          ${(s.bonuses ?? []).slice(0, 2).map((b) => `<div class="hud-line bonus">${gi('gift', 19, 2.2)}<span class="bonus-text">${esc(b.where ? b.title + ' · ' + b.where : b.title)}</span></div>`).join('')}
           ${s.rewards.slice(0, 2).map((r) => `<div class="hud-line rw">${rewardLine(r.from, r.items, 20, false, ICONS)}</div>`).join('')}
           ${s.optionals.slice(0, 2).map((o) => `<div class="hud-line opt">${gi('plus', 19, 2.2)}<span class="opt-tag">(${esc(t('hud.optional'))})</span><span class="opt-text">${esc(o.text)}</span>${o.reward.length ? rewardLine('', o.reward, 19, true, ICONS) : ''}</div>`).join('')}
           ${s.destination ? `<div class="hud-line dest">${gi('pin', 21, 2)}<span class="muted">${esc(t('hud.destination'))} ·</span><span class="dest-name">${esc(s.destination)}</span></div>` : ''}
