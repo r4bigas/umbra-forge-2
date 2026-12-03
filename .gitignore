@@ -8,3 +8,4 @@ setup/payload/
 setup/payload.zip
 setup/gen/
 app/bundle/
+.auto/

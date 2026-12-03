@@ -1,0 +1,45 @@
+{
+  "_doc": "Upstreams Umbra Forge 2 follows (README 'Inspirações e créditos'). 'ported' = the last upstream version already brought into the app; tools/upstream_check.mjs compares it with the upstream's latest GitHub release. Update it with: node tools/upstream_check.mjs --mark <id>=<version>",
+  "upstreams": [
+    {
+      "id": "pob2",
+      "name": "Path of Building Community (PoE2)",
+      "repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2",
+      "kind": "engine",
+      "ported": "0.23.1",
+      "what": "The calculation engine, used unmodified from the local PoB2 install (%APPDATA%\\Path of Building Community (PoE2)), which PoB2 updates itself. A new engine reaches players through a new installer (it bundles the engine)."
+    },
+    {
+      "id": "gde",
+      "name": "Guia do Exilado",
+      "repo": "zahduk/guia-do-exilado",
+      "kind": "port",
+      "ported": "0.6.6",
+      "what": "Source of the Exilado tab (campaign, HUD, maps, regex, economy, guides, builds, craft, price check, alarms, macros, OBS). Port features and data changes."
+    },
+    {
+      "id": "exile-ui",
+      "name": "Exile-UI",
+      "repo": "Lailloken/Exile-UI",
+      "kind": "ideas",
+      "ported": "1.66.4",
+      "what": "Ideas and data (act tracker, area and map data) that usually reach the app through Guia do Exilado. Port only game-data fixes that the app also has; skip AHK-specific features."
+    },
+    {
+      "id": "ee2",
+      "name": "Exiled Exchange 2",
+      "repo": "kvan7/Exiled-Exchange-2",
+      "kind": "ideas",
+      "ported": "0.16.3",
+      "what": "Model of the price check (Ctrl+D): item parsing, stat matching, trade query and rate limits. Port parser/stat fixes for PoE2 items."
+    },
+    {
+      "id": "apt",
+      "name": "Awakened PoE Trade",
+      "repo": "SnosMe/awakened-poe-trade",
+      "kind": "ideas",
+      "ported": "3.30.103",
+      "what": "Original model of the price check (mostly Path of Exile 1). Usually nothing to port: only rate-limit or trade-API behaviour changes that also apply to PoE2."
+    }
+  ]
+}
