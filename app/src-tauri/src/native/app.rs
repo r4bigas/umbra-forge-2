@@ -138,7 +138,14 @@ impl Native {
             "overlay_size" => {
                 let w = app.get_webview_window(&label(&s("kind"))).ok_or("overlay not open")?;
                 let (x, y) = (args["w"].as_f64().unwrap_or(300.0), args["h"].as_f64().unwrap_or(200.0));
-                w.set_size(tauri::LogicalSize::new(x.clamp(40.0, 2000.0), y.clamp(30.0, 2000.0))).map_err(|e| e.to_string())?;
+                let (x, y) = (x.clamp(40.0, 2000.0), y.clamp(30.0, 2000.0));
+                // docked to the bottom: keep the bottom edge where it is, the HUD grows or shrinks upwards
+                if self.core.config()["overlays"][s("kind").as_str()]["dock"] == "bottom" {
+                    if let (Ok(p), Ok(sf)) = (w.outer_position(), w.scale_factor()) {
+                        if let Some(dy) = dock_y(&w, (y * sf).round() as i32) { let _ = w.set_position(PhysicalPosition::new(p.x, dy)); }
+                    }
+                }
+                w.set_size(tauri::LogicalSize::new(x, y)).map_err(|e| e.to_string())?;
                 Value::Null
             }
             "overlay_send" => { self.send_overlay(app, &s("kind"), args["payload"].clone()); Value::Null }
@@ -265,6 +272,21 @@ pub fn keep_foreground(before: isize) {
     if now != before && win::foreground_is_ours() { win::restore_foreground(before); }
 }
 
+// Bottom magnet: the campaign HUD dropped with its bottom edge within DOCK_PX of the bottom of its screen sticks
+// there, and stays stuck while its height changes (overlay_size grows it upwards). Dragging it away undocks it.
+const DOCKABLE: [&str; 1] = ["hud"];
+const DOCK_PX: f64 = 40.0;
+/// transparent margin under the HUD card (window height = card + 12 px, #ov padding 3 px in hud mode): it may hang
+/// below the screen so the card itself touches the edge
+const DOCK_INSET: f64 = 9.0;
+
+/// The y that puts the window's card on the bottom edge of the screen the window is on, for a window `height` px tall.
+fn dock_y<R: Runtime>(w: &tauri::WebviewWindow<R>, height: i32) -> Option<i32> {
+    let m = w.current_monitor().ok().flatten()?;
+    let sf = w.scale_factor().ok()?;
+    Some(m.position().y + m.size().height as i32 - height + (DOCK_INSET * sf).round() as i32)
+}
+
 fn default_pos<R: Runtime>(app: &AppHandle<R>) -> PhysicalPosition<i32> {
     let m = app.primary_monitor().ok().flatten();
     let (w, h) = m.as_ref().map_or((1920, 1080), |m| (m.size().width as i32, m.size().height as i32));
@@ -380,7 +402,22 @@ fn tick<R: Runtime>(app: &AppHandle<R>, st_m: &Arc<Mutex<State>>, core: &Core, r
         let ready: Vec<String> = m.iter().filter(|(_, v)| v.2.elapsed() > Duration::from_millis(500) && !mouse_down).map(|(k, _)| k.clone()).collect();
         ready.into_iter().filter_map(|k| m.remove(&k).map(|v| (k, v.0, v.1))).collect()
     };
-    for (kind, x, y) in done { core.set_overlay_pos(&kind, x, y); }
+    for (kind, x, mut y) in done {
+        let mut docked = false;
+        if DOCKABLE.contains(&kind.as_str()) {
+            if let Some(w) = app.get_webview_window(&label(&kind)) {
+                if let (Ok(size), Ok(sf)) = (w.outer_size(), w.scale_factor()) {
+                    if let Some(dy) = dock_y(&w, size.height as i32) {
+                        if ((y - dy) as f64).abs() <= DOCK_PX * sf {
+                            docked = true;
+                            if y != dy { y = dy; let _ = w.set_position(PhysicalPosition::new(x, y)); }
+                        }
+                    }
+                }
+            }
+        }
+        core.set_overlay_pos(&kind, x, y, docked);
+    }
 }
 
 /// Where each mirrored overlay is on the primary screen, for the OBS page (only while a source is connected).

@@ -163,9 +163,10 @@ impl Core {
     }
 
     /// Saves one overlay position without touching the rest.
-    pub fn set_overlay_pos(&self, kind: &str, x: i32, y: i32) {
+    /// Saves where the player left an overlay; `docked` = stuck to the bottom of its screen (app.rs dock_y).
+    pub fn set_overlay_pos(&self, kind: &str, x: i32, y: i32, docked: bool) {
         let mut cfg = self.config();
-        cfg["overlays"][kind] = json!({ "x": x, "y": y });
+        cfg["overlays"][kind] = if docked { json!({ "x": x, "y": y, "dock": "bottom" }) } else { json!({ "x": x, "y": y }) };
         let _ = self.set_config(&cfg);
     }
 
@@ -220,7 +221,7 @@ mod tests {
     use super::*;
     #[test]
     fn config_merge() {
-        let c = merge_config(&json!({ "hotkeys": { "omnikey": "", "priceCheck": 5, "bogus": "x" }, "log": { "file": "C:/x.txt" }, "omnikey": "yes", "overlays": { "hud": { "x": 1, "y": 2 } } }));
+        let c = merge_config(&json!({ "hotkeys": { "omnikey": "", "priceCheck": 5, "bogus": "x" }, "log": { "file": "C:/x.txt" }, "omnikey": "yes", "overlays": { "hud": { "x": 1, "y": 2, "dock": "bottom" } } }));
         assert_eq!(c["hotkeys"]["omnikey"], "", "empty = off is kept");
         assert_eq!(c["hotkeys"]["priceCheck"], "Ctrl+D", "wrong type falls back");
         assert!(c["hotkeys"].get("bogus").is_none());
@@ -228,6 +229,7 @@ mod tests {
         assert_eq!(c["log"]["character"], "");
         assert_eq!(c["omnikey"], true);
         assert_eq!(c["overlays"]["hud"]["y"], 2);
+        assert_eq!(c["overlays"]["hud"]["dock"], "bottom", "the bottom magnet survives a restart");
         assert_eq!(merge_config(&Value::Null), default_config());
     }
 
