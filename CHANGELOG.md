@@ -2,6 +2,11 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.3.2 (2026-12-04)
+
+- HUD da campanha com ímã na parte de baixo da tela: solte-o perto da borda inferior e ele gruda ali. Quando o passo
+  muda de tamanho, ele cresce para cima e não sai da tela. Arraste para longe para soltar.
+
 ## 0.3.1 (2026-12-03)
 
 - Builds prontas: botão "Importar no planejador" em cada build. Ele abre a importação com os guias do criador; copie o
