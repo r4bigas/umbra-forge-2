@@ -558,6 +558,30 @@ function api.compare_item(a)
 	return res
 end
 
+-- ---------------------------------------------------------------- trade upgrade search ("Buscar upgrade")
+-- GdE 0.7.0 trader_bridge.lua (app/engine/trader.lua) on the open build: { method, params } -> its answer.
+-- Methods: get_meta, detect_slot_for_item, list_slot_mods, generate_query, evaluate_results, parse_url.
+-- Read only: items are tried through PoB's misc calculator or a temporary baseline that is restored.
+local traderModule
+function api.trader(a)
+	local b = build()
+	if not b or not b.itemsTab then error("COMPARE:NO_BUILD", 0) end
+	if not traderModule then
+		local chunk = assert(loadstring(__trader_src, "@trader.lua"))
+		traderModule = chunk()
+	end
+	local fn = a.method ~= "bind" and a.method ~= "handle_json" and traderModule[a.method or ""]
+	if type(fn) ~= "function" then error("TRADER:UNKNOWN_TRADER_METHOD", 0) end
+	traderModule.bind(b)
+	local ok, res = pcall(fn, a.params or {})
+	traderModule.bind(nil)
+	if not ok then
+		if type(res) == "table" then error("TRADER:" .. tostring(res.code or "TRADER_LUA_ERROR") .. ": " .. tostring(res.message or ""), 0) end
+		error("TRADER:TRADER_LUA_ERROR: " .. tostring(res), 0)
+	end
+	return res
+end
+
 -- { text = waystone copy-paste, tier = "HIGH"|"MED"|"LOW" (a tier read from the text wins) }
 -- -> { tier, rows = [{ name, line, sev, why }], unknown = [lines], base, all, overall, partial, unknownCount }
 -- partial: some modifier lines matched no PoB2 affix, so overall only rates the lines PoB2 knows

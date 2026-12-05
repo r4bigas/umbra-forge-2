@@ -8,6 +8,8 @@ use std::time::Instant;
 
 const HEADLESS: &str = include_str!("../../engine/headless.lua");
 const API: &str = include_str!("../../engine/api.lua");
+/// Trade upgrade search (GdE trader_bridge.lua), loaded by api.trader on first use.
+const TRADER: &str = include_str!("../../engine/trader.lua");
 
 type Reply = mpsc::Sender<Result<String, String>>;
 
@@ -379,6 +381,7 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
         g.set("__host_pob_version", v)?;
     }
 
+    g.set("__trader_src", TRADER)?;
     lua.load(HEADLESS).set_name("@headless.lua").exec()?;
     lua.load(API).set_name("@api.lua").exec()?;
     let api: mlua::Table = g.get::<mlua::Table>("pob")?.get("api")?;

@@ -35,7 +35,8 @@ export async function runCompare(st, raw, { native, onChange }) {
       if (r.error) throw new Error('COMPARE:ITEM_PARSE_FAILED');
       text = r.text;
     }
-    if (!/^\s*Item Class:/.test(text)) throw new Error('COMPARE:ITEM_PARSE_FAILED');
+    // a copied item ("Item Class:") or PoB's own text of a trade listing ("Rarity:", Buscar upgrade > Testar)
+    if (!/^\s*(Item Class|Rarity):/.test(text)) throw new Error('COMPARE:ITEM_PARSE_FAILED');
     const res = await engine.call('compare_item', { raw: text, context: st.ctx });
     if (run !== st.run) return;
     st.res = res;
@@ -154,6 +155,12 @@ function resistTiles(t, locale, ev) {
 
 // ---------------------------------------------------------------- Tools tab panel (paste an item, compare, read the table)
 let panel = null;
+/** Puts an item in the Tools panel and compares it when the panel mounts (Buscar upgrade > Testar). */
+export function queueComparePanel(raw) {
+  panel ??= createCompare('panel');
+  panel.raw = raw;
+  panel.queued = true;
+}
 /** Mounts the Tools tab's PoB2 comparison panel into `host` (state kept across tab switches). */
 export function mountComparePanel(host, { t, locale, native }) {
   panel ??= createCompare('panel');
@@ -181,4 +188,5 @@ export function mountComparePanel(host, { t, locale, native }) {
   };
   host.oninput = (e) => { if (e.target.matches('.cmp-raw')) st.raw = e.target.value; };
   paint();
+  if (st.queued) { st.queued = false; runCompare(st, st.raw, { native, onChange: paint }); }
 }
