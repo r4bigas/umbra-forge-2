@@ -13,7 +13,7 @@ import { clientLang, clientLangChosen, setClientLang } from './gde/client-lang.j
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // hotkey actions in the order shown (app.rs ACTIONS)
-const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'macroMenu', 'hideout', 'regexMenu'];
+const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'compareItem', 'macroMenu', 'hideout', 'regexMenu'];
 
 let ctx = null;
 let cfg = null;
@@ -80,7 +80,11 @@ function popupSection() {
   </section>`;
 }
 
-export function startPrice() { native.useHotkeys('price', priceCfg().enabled ? ['priceCheck', 'priceLocked'] : []); }
+export function startPrice() {
+  native.useHotkeys('price', priceCfg().enabled ? ['priceCheck', 'priceLocked'] : []);
+  // PoB2 comparison card (no network): always on, the key can be cleared in the hotkey list
+  native.useHotkeys('compare', ['compareItem']);
+}
 
 function priceSection() {
   const p = priceCfg();

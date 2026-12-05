@@ -11,7 +11,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // hotkey groups: action ids of app.rs ACTIONS (labels reuse the settings' nat.key.* texts)
 const GROUPS = [
   ['help.g.campaign', ['regexMenu', 'omnikey']],
-  ['help.g.price', ['priceCheck', 'priceLocked']],
+  ['help.g.price', ['priceCheck', 'priceLocked', 'compareItem']],
   ['help.g.chat', ['macroMenu', 'hideout']],
 ];
 const pretty = (k) => (String(k).toLowerCase() === 'capslock' ? 'Caps Lock' : k);

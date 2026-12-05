@@ -32,7 +32,7 @@ for (const s of ['party', 'import', 'compare']) for (const k of ['eyebrow', 'tit
 for (const m of read('forge/index.html').matchAll(/data-i18n(?:-html|-title|-aria|-ph|-content)?="([\w.]+)"/g)) used.add(m[1]);
 // t('prefix.' + x): built keys, checked by the expansions below instead
 for (const k of [...used]) if (k.endsWith('.')) used.delete(k);
-for (const a of ['omnikey', 'priceCheck', 'priceLocked', 'macroMenu', 'hideout', 'regexMenu']) used.add('nat.key.' + a); // settings.js ACTIONS
+for (const a of ['omnikey', 'priceCheck', 'priceLocked', 'compareItem', 'macroMenu', 'hideout', 'regexMenu']) used.add('nat.key.' + a); // settings.js ACTIONS
 assert.deepEqual([...used].filter((k) => !(k in PT)), [], 'keys used but not defined');
 
 // modes

@@ -26,7 +26,7 @@ pub fn default_config() -> Value {
     json!({
         "log": { "file": null, "character": "" },
         "hotkeys": {
-            "omnikey": "CapsLock", "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D",
+            "omnikey": "CapsLock", "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D", "compareItem": "Ctrl+Shift+C",
             "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "escMenu": true
         },
         "omnikey": true,

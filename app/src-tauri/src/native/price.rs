@@ -4,6 +4,8 @@
 // One player key press = one Ctrl+Alt+C on the item and one search. Two modes, as Exiled Exchange 2:
 //  - priceCheck (Ctrl+D): closes by itself when the mouse moves away; holding the hotkey's modifier keeps it;
 //  - priceLocked (Ctrl+Alt+D): stays until Esc, × or a click outside; the same key again closes it.
+// compareItem (Ctrl+Shift+C, GdE 0.7.0) copies the item the same way and shows the PoB2 comparison card in this window,
+// locked like priceLocked; the comparison itself runs in the build engine (no network).
 // The window never takes the game's focus, except while the player types in one of its number fields.
 use super::app::Native;
 use super::win;
@@ -39,8 +41,8 @@ impl Default for PriceSt {
 
 const WIDTH: f64 = 420.0;
 
-/// A price hotkey was pressed (PoE2 in front, checked by the caller).
-pub fn pressed<R: Runtime>(app: &AppHandle<R>, locked: bool, accel: String) {
+/// A price or compare hotkey was pressed (PoE2 in front, checked by the caller). `mode`: "price" or "compare".
+pub fn pressed<R: Runtime>(app: &AppHandle<R>, locked: bool, mode: &'static str, accel: String) {
     let Some(n) = app.try_state::<Native>() else { return };
     {
         let mut p = n.price.lock().unwrap();
@@ -67,7 +69,7 @@ pub fn pressed<R: Runtime>(app: &AppHandle<R>, locked: bool, accel: String) {
             }
         }
         if let Some(n) = app.try_state::<Native>() { n.price.lock().unwrap().pending = false; }
-        if let Some(t) = text { show(&app, t, locked, &accel); }
+        if let Some(t) = text { show(&app, t, locked, mode, &accel); }
     });
 }
 
@@ -81,7 +83,7 @@ fn place<R: Runtime>(app: &AppHandle<R>, anchor: (f64, f64)) -> Option<(Physical
     Some((PhysicalPosition::new(x.max(pos.x), pos.y + (6.0 * sf) as i32), size.height as f64 / sf - 12.0))
 }
 
-fn show<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool, accel: &str) {
+fn show<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool, mode: &str, accel: &str) {
     let Some(n) = app.try_state::<Native>() else { return };
     let anchor = app.cursor_position().map(|c| (c.x, c.y)).unwrap_or((0.0, 0.0));
     let _ = n.show_overlay(app, "price", true, true);
@@ -93,7 +95,7 @@ fn show<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool, accel: &str)
         let now = Instant::now();
         *p = PriceSt { visible: true, locked, shown_at: now, anchor, engaged: false, hold: win::modifiers_of(accel), last_key: p.last_key, pending: false, game: p.game, guard_until: now + Duration::from_millis(1500), click_was_down: false, typing: false, pinned: false };
     }
-    n.send_overlay(app, "price", json!({ "type": "show", "text": text, "locked": locked }));
+    n.send_overlay(app, "price", json!({ "type": "show", "text": text, "locked": locked, "mode": mode }));
 }
 
 pub fn hide<R: Runtime>(app: &AppHandle<R>) {
@@ -205,7 +207,7 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 /// Opens the window with an item text without the copy step (settings test, development).
-pub fn show_text<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool) {
+pub fn show_text<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool, mode: &str) {
     if let Some(n) = app.try_state::<Native>() { n.price.lock().unwrap().game = win::foreground_handle(); }
-    show(app, text, locked, "");
+    show(app, text, locked, if mode == "compare" { "compare" } else { "price" }, "");
 }

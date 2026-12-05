@@ -13,6 +13,7 @@ import { toTip } from '../gde/price-tip.js';
 import { socketedAugments } from '../gde/price-extraction.js';
 import { CATALYSTS, applyCatalyst, canCatalyst, catalystAmounts } from '../gde/price-catalyst.js';
 import { load, save } from '../gde/store.js';
+import { compareClick, compareHTML, contextSwitch, createCompare, runCompare } from '../gde/compare-view.js';
 import { getLang, locale, uiLang } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -265,7 +266,24 @@ export function mount(root, { t, native }) {
     if (!cfg().defaultAll || p.mode !== 'search' || p.statsIgnored) return p;
     return { ...p, stats: p.stats.map((s) => (s.kind === 'stat' && !s.hidden && s.tradeId ? { ...s, enabled: true } : s)) };
   }
+  // compare hotkey: the same window shows the PoB2 comparison card instead of the price check (gde/compare-view.js)
+  let cmp = null;
+  function startCompare(text, lock) {
+    ++checkNo; locked = lock; pinned = false; tipId = ''; dd = ''; leagueMenu = false;
+    call('price_tip', { tip: null }).catch(() => {});
+    cmp ??= createCompare('overlay');
+    runCompare(cmp, text, { native, onChange: paint });
+  }
+  function paintCompare() {
+    root.innerHTML = `<div class="pc cmp ov-card" data-hit style="max-height:${Math.max(240, screen.availHeight - 24)}px">
+      <div class="pc-top"><span class="ov-grip" data-drag title="${esc(t('nat.ov.drag'))}"></span>
+        <span class="cmp-title">${esc(t('compare.title'))}${locked ? ' 🔒' : ''}</span>${contextSwitch(cmp, t)}
+        <button type="button" class="pc-pin${pinned ? ' on' : ''}" data-act="pin" title="${esc(t(pinned ? 'price.unpin' : 'price.pin'))}" aria-label="pin">${SVG_PIN}</button>
+        <button type="button" class="ov-x" data-act="close" title="${esc(t('price.close'))}" aria-label="${esc(t('price.close'))}">×</button></div>
+      <div class="pc-body">${compareHTML(cmp, t, locale())}</div></div>`;
+  }
   async function start(text, lock) {
+    cmp = null;
     const check = ++checkNo;
     preparing = false; locked = lock; pinned = false; problem = ''; showHidden = false; collapsed = false; dirty = false; plan = null; item = null;
     tipId = ''; augOpen = false; augPicked = ''; augQuery = ''; catOpen = false; catSel = null; dd = ''; leagueMenu = false; bulkSel = '';
@@ -544,6 +562,7 @@ export function mount(root, { t, native }) {
   }
 
   function paint() {
+    if (cmp) return paintCompare();
     const p = plan;
     const rc = 'r-' + String(p?.rarity || 'normal').toLowerCase();
     const hi = p ? headIcon(p) : '';
@@ -590,6 +609,11 @@ export function mount(root, { t, native }) {
       if (pick.dataset.pick === 'listing') listing = v; else plan.filters = { ...plan.filters, [pick.dataset.pick]: v };
       dd = '';
       return touch();
+    }
+    if (cmp) {
+      const r = compareClick(cmp, e.target);
+      if (r === 'rerun') return runCompare(cmp, undefined, { native, onChange: paint });
+      if (r) return paint();
     }
     const b = e.target.closest('[data-act]');
     if (!b || b.disabled) return;
@@ -750,7 +774,7 @@ export function mount(root, { t, native }) {
   prepare();
   return {
     update(p) {
-      if (p?.type === 'show') start(p.text, p.locked);
+      if (p?.type === 'show') { if (p.mode === 'compare') startCompare(p.text, p.locked); else start(p.text, p.locked); }
       else if (p?.type === 'hidden') { tipId = ''; dd = ''; leagueMenu = false; }
     },
   };

@@ -446,6 +446,118 @@ local function parseWaystone(text)
 	return tier, found, unknown
 end
 
+-- ------------------------------------------------------------------ item comparer (Guia do Exilado 0.7.0 "Comparador PoB2")
+-- PoB's own item comparison (the tooltip's "Equipping this item in X will give you"): for every slot the item fits,
+-- the build's outputs without and with the item (calcFunc { repSlotName, repItem }). The verdict and the 0-100 score are
+-- computed in the UI (forge/js/gde/compare-core.js, from ExileLens). Nothing is equipped and the build is not changed;
+-- an enemy context (map or boss) is applied only for the calculation and the build's own config comes back after it.
+local COMPARE_FIELDS = {
+	"CombinedDPS", "FullDPS", "TotalDPS", "TotalDot", "FullDotDPS", "AverageDamage", "Speed", "HitSpeed",
+	"CritChance", "CritMultiplier", "Life", "LifeUnreserved", "EnergyShield", "Mana", "ManaUnreserved", "Spirit", "SpiritUnreserved",
+	"TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken",
+	"FireResist", "ColdResist", "LightningResist", "ChaosResist", "FireResistOverCap", "ColdResistOverCap", "LightningResistOverCap", "ChaosResistOverCap",
+	"FireResistTotal", "ColdResistTotal", "LightningResistTotal", "ChaosResistTotal",
+	"MissingFireResist", "MissingColdResist", "MissingLightningResist", "MissingChaosResist",
+	"Armour", "Evasion", "BlockChance", "ManaCost", "ManaPerSecondCost", "ManaRegenRecovery", "LifeCost", "LifePerSecondCost",
+	"LifeRegenRecovery", "EnergyShieldRegenRecovery", "MovementSpeedMod", "Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
+	"ManaLeechGainRate", "ESPerSecondCost", "IgniteDPS", "PoisonDPS", "BleedDPS", "TotalDotDPS",
+}
+local MINION_FIELDS = { "CombinedDPS", "TotalDPS", "FullDPS", "TotalDot", "FullDotDPS", "AverageDamage", "Speed", "HitSpeed", "PoisonDPS", "IgniteDPS", "BleedDPS" }
+-- enemy of a typical map / pinnacle boss (GdE bridge.lua CONTEXTS)
+local COMPARE_CONTEXTS = {
+	map = { enemyIsBoss = "None", enemyLevel = 82, enemyFireResist = 40, enemyColdResist = 40, enemyLightningResist = 40, enemyChaosResist = 20 },
+	boss = { enemyIsBoss = "Boss", enemyLevel = 84, enemyFireResist = 50, enemyColdResist = 50, enemyLightningResist = 50, enemyChaosResist = 30 },
+}
+local function compareMetrics(out)
+	local raw = {}
+	if type(out) ~= "table" then return raw end
+	for _, k in ipairs(COMPARE_FIELDS) do if type(out[k]) == "number" and out[k] == out[k] then raw[k] = out[k] end end
+	if type(out.Minion) == "table" then
+		for _, k in ipairs(MINION_FIELDS) do if type(out.Minion[k]) == "number" then raw["Minion." .. k] = out.Minion[k] end end
+	end
+	-- effective cap = clamped resist + missing to cap (overcap does not raise it)
+	for _, el in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		if type(raw[el .. "Resist"]) == "number" and type(raw["Missing" .. el .. "Resist"]) == "number" then raw[el .. "ResistMax"] = raw[el .. "Resist"] + raw["Missing" .. el .. "Resist"] end
+	end
+	if type(build().characterLevel) == "number" then raw.CharacterLevel = build().characterLevel end
+	return raw
+end
+local function compareBuildInfo()
+	local b = build()
+	local list = b.skillsTab.socketGroupList
+	local group = list[b.mainSocketGroup]
+	local full = {}
+	for _, g in ipairs(list) do
+		if g.includeInFullDPS and g.enabled ~= false and g.slotEnabled ~= false then full[#full + 1] = g.displayLabel or g.label or "" end
+	end
+	local skill = b.calcsTab.mainEnv and b.calcsTab.mainEnv.player and b.calcsTab.mainEnv.player.mainSkill
+	local name = skill and skill.activeEffect and skill.activeEffect.grantedEffect and skill.activeEffect.grantedEffect.name or nil
+	local out = b.calcsTab.mainOutput or {}
+	local minion = type(out.Minion) == "table" and (out.Minion.CombinedDPS or 0) > 0
+	return {
+		main_skill = group and (group.displayLabel or group.label) or nil,
+		main_skill_identity = (name or group) and { skill_name = name or "", damage_owner = minion and "MINION" or "PLAYER",
+			show_average = skill and skill.skillFlags and skill.skillFlags.showAverage and true or false } or nil,
+		full_dps_skills = full,
+	}
+end
+local function compareItemSummary(item)
+	local req = item.requirements or {}
+	return { name = item.name, base = item.baseName, rarity = item.rarity, type = item.type, level_req = req.level,
+		req_str = req.strMod, req_dex = req.dexMod, req_int = req.intMod }
+end
+
+-- { raw = item text (Ctrl+C in the game, English), context = "build"|"map"|"boss" }
+-- -> { item, build, context, slots = [{ slot, label, equipped = { name, base } | nil, baseline, candidate }] }
+function api.compare_item(a)
+	local b = build()
+	if not b or not b.itemsTab then error("COMPARE:NO_BUILD", 0) end
+	local item = new("Item", (tostring(a.raw or ""):gsub("\r", "")))
+	if not item.base then error("COMPARE:ITEM_PARSE_FAILED", 0) end
+	item:NormaliseQuality()
+	local tab = b.itemsTab
+	-- an empty planner (no skill and no item) has nothing to compare against
+	local equipped = false
+	for _, slot in ipairs(tab.orderedSlots) do if tab.items[slot.selItemId] then equipped = true; break end end
+	if not equipped and #(b.skillsTab.socketGroupList or {}) == 0 then error("COMPARE:NO_BUILD", 0) end
+	local ct = b.configTab
+	local ctx = COMPARE_CONTEXTS[a.context or ""]
+	local saved
+	if ctx then
+		saved = {}
+		for k, v in pairs(ctx) do saved[k] = ct.input[k] == nil and json.null or ct.input[k]; ct.input[k] = v end
+		ct:BuildModList()
+		recalc()
+	end
+	local ok, res = pcall(function()
+		local calcFunc, calcBase = b.calcsTab:GetMiscCalculator()
+		local baseline = compareMetrics(calcBase)
+		local slots = {}
+		for _, slot in ipairs(tab.orderedSlots) do
+			local name = slot.slotName
+			local shown = true
+			if slot.shown then local okShown, v = pcall(slot.shown); shown = not okShown or not not v end
+			if tab:IsItemValidForSlot(item, name) and not slot.inactive and shown
+				and (not slot.weaponSet or slot.weaponSet == (tab.activeItemSet.useSecondWeaponSet and 2 or 1))
+				and (not slot.nodeId or b.spec.allocNodes[slot.nodeId]) then
+				local cur = tab.items[slot.selItemId]
+				local okCalc, out = pcall(calcFunc, { repSlotName = name, repItem = item })
+				slots[#slots + 1] = { slot = name, label = slot.label or name, equipped = cur and { name = cur.name, base = cur.baseName } or nil,
+					baseline = baseline, candidate = okCalc and compareMetrics(out) or nil, error = not okCalc and tostring(out) or nil }
+			end
+		end
+		return { item = compareItemSummary(item), build = compareBuildInfo(), context = ctx and a.context or "build", slots = slots }
+	end)
+	if saved then
+		for k, v in pairs(saved) do ct.input[k] = v ~= json.null and v or nil end
+		ct:BuildModList()
+		recalc()
+	end
+	if not ok then error(res, 0) end
+	if #res.slots == 0 then error("COMPARE:NO_SLOT", 0) end
+	return res
+end
+
 -- { text = waystone copy-paste, tier = "HIGH"|"MED"|"LOW" (a tier read from the text wins) }
 -- -> { tier, rows = [{ name, line, sev, why }], unknown = [lines], base, all, overall, partial, unknownCount }
 -- partial: some modifier lines matched no PoB2 affix, so overall only rates the lines PoB2 knows

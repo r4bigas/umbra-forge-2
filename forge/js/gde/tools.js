@@ -14,6 +14,7 @@ import { gi } from './icons.js';
 import { t, locale } from '../i18n.js';
 import { native } from '../native.js';
 import { mountCraft } from './craft.js';
+import { mountComparePanel } from './compare-view.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const RING_MS = 12000;
@@ -21,6 +22,7 @@ const QUICK = [1, 5, 10, 15, 30];
 // labels are i18n keys
 const TABS = [
   ['craft', 'sliders', 'nav.craft'],
+  ['compare', 'swords', 'compare.tool.title'],
   ['profit', 'spark', 'nav.profit'],
   ['alarm', 'timer', 'widget.alarms'],
   ['notes', 'book', 'tools.x.diary'],
@@ -382,10 +384,12 @@ function paint() {
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('tools.x.alarmsDiaryAndTrades')}</span><h2>${t('nav.tools')}</h2></div></div>
     <div class="tl">
       <nav class="tl-side" aria-label="${t('nav.tools')}">${TABS.map(([k, ic, label]) => `<button type="button" data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${gi(ic, 18)}<span>${t(label)}</span>${k === 'alarm' && nAct ? `<small>${nAct}</small>` : SOON[k] ? `<small>${t('tools.x.soon')}</small>` : k === 'craft' ? '<small>BETA</small>' : ''}</button>`).join('')}</nav>
-      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : S.tab === 'craft' ? '<div class="cr-host"></div>' : soonView(S.tab)}</div>
+      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : S.tab === 'craft' ? '<div class="cr-host"></div>' : S.tab === 'compare' ? '<div class="cmp-host"></div>' : soonView(S.tab)}</div>
     </div>`;
   const host = root.querySelector('.cr-host');
   if (host) mountCraft(host);
+  const cmpHost = root.querySelector('.cmp-host');
+  if (cmpHost) mountComparePanel(cmpHost, { t, locale, native });
   root.scrollTop = top;
   const f = key && root.querySelector(key);
   if (f) {
@@ -412,7 +416,7 @@ function addTrade() {
 }
 
 function onClick(e) {
-  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
+  if (e.target.closest?.('.cr-host, .cmp-host')) return; // the Craft workbench handles its own events (craft.js)
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled || !root.contains(b)) return;
   const { act, id, v } = b.dataset;
@@ -471,7 +475,7 @@ function onClick(e) {
 }
 
 function onInput(e) {
-  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
+  if (e.target.closest?.('.cr-host, .cmp-host')) return; // Craft and the PoB2 comparison handle their own events
   const el = e.target;
   const k = el.dataset?.in;
   const nk = el.dataset?.note;
@@ -511,7 +515,7 @@ function onInput(e) {
 }
 
 function onKey(e) {
-  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
+  if (e.target.closest?.('.cr-host, .cmp-host')) return; // Craft and the PoB2 comparison handle their own events
   if (e.key !== 'Enter') return;
   const k = e.target.dataset?.in;
   if (k === 'label' && total() >= 1) onClick({ target: root.querySelector('[data-act="start"]') });
@@ -520,7 +524,7 @@ function onKey(e) {
 }
 
 function onWheel(e) {
-  if (e.target.closest?.('.cr-host')) return; // the Craft workbench handles its own events (craft.js)
+  if (e.target.closest?.('.cr-host, .cmp-host')) return; // Craft and the PoB2 comparison handle their own events
   if (!e.target.closest?.('[data-wheel]')) return;
   e.preventDefault();
   S.min = T.clampMin(S.min + (e.deltaY < 0 ? 1 : -1));

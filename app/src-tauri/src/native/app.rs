@@ -29,7 +29,7 @@ pub const OVERLAYS: &[(&str, f64, f64)] = &[
     ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0),
 ];
 /// Hotkey actions a feature may ask for, by config key.
-pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "macroMenu", "hideout", "regexMenu", "esc"];
+pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "esc"];
 const ESC_HOLD: Duration = Duration::from_millis(250);
 static ESC_WATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// an overlay that ESC should close is open: a tap goes to us (native:hotkey escTap), not to the game
@@ -153,7 +153,7 @@ impl Native {
             "price_hide" => { price::hide(app); Value::Null }
             "price_pin" => { price::pin(app, args["on"].as_bool().unwrap_or(false)); Value::Null }
             // opens the window with an item text (settings test, development): the same window a hotkey opens
-            "price_show" => { price::show_text(app, s("text"), args["locked"].as_bool().unwrap_or(true)); Value::Null }
+            "price_show" => { price::show_text(app, s("text"), args["locked"].as_bool().unwrap_or(true), args["mode"].as_str().unwrap_or("price")); Value::Null }
             "price_focus" => price::focus(app, args["on"].as_bool().unwrap_or(false)),
             "price_tip" => {
                 if args["tip"].is_null() || !price::visible(app) { let _ = self.show_overlay(app, "price-tip", false, false); }
@@ -503,7 +503,8 @@ pub fn on_shortcut<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut, ev: ShortcutEv
         return;
     }
     if action == "esc" { esc_pressed(app); return; }
-    if action == "priceCheck" || action == "priceLocked" { price::pressed(app, action == "priceLocked", accel); return; }
+    if action == "priceCheck" || action == "priceLocked" { price::pressed(app, action == "priceLocked", "price", accel); return; }
+    if action == "compareItem" { price::pressed(app, true, "compare", accel); return; }
     let _ = app.emit("native:hotkey", json!({ "action": action, "accel": accel }));
 }
 

@@ -125,9 +125,39 @@ builds and guides belong to their creators (linked in each entry). The ascendanc
 are official **Path of Exile 2 © Grinding Gear Games** art (the ascendancies' BaseClassIllustrations, via PoE2DB), as in
 Guia do Exilado. The YouTube and Twitch logos are from simple-icons (CC0).
 
+## ExileLens
+
+The PoB2 item comparison (`forge/js/gde/compare-core.js`: the verdict, the 0-100 score, the warnings and the slot
+ranking) is ported from [ExileLens](https://github.com/arewoz/ExileLens) through Guia do Exilado 0.7.0
+(`main/src/pob/pob-verdict.cjs`), with its BALANCED profile.
+
+```
+MIT License
+
+Copyright (c) 2026 ExileLens contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Act art
 
-`assets/gde/art/ato-*.webp` (Campanha tab) were made for Guia do Exilado from text prompts (its `docs/ARTE_PROMPTS.md`),
+`assets/gde/art/ato-*.webp` and `endgame.webp` (Campanha tab) were made for Guia do Exilado from text prompts (its `docs/ARTE_PROMPTS.md`),
 not taken from the game, and are used under its MIT license.
 
 ## Game art
