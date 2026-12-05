@@ -3,7 +3,7 @@
 //   native.available()  any integration at all
 //   native.full()       hotkeys, overlays and keys (app only); the UI says so when false
 //   native.call(cmd, args) -> Promise<result>
-//   native.on(event, fn) -> unsubscribe; events: 'native:log', 'native:env', 'native:hotkey', 'native:overlay', 'native:overlay-msg'
+//   native.on(event, fn) -> unsubscribe; events: 'native:log', 'native:env', 'native:hotkey', 'native:overlay', 'native:overlay-msg', 'native:trade-auth'
 // In the dev server the same watcher runs in serve.rs and its events are polled from /native/poll.
 const TAURI = window.__TAURI__;
 const DEV = !TAURI && location.port === '8741';

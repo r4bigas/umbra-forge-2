@@ -1818,4 +1818,15 @@ export default {
   'pob.up.c.verdict.bad': 'Piora a build',
   'pob.up.c.verdict.mid': 'Quase igual',
   'pob.up.c.noChange': 'Nenhuma mudança nos números principais.',
+  // trade site login (GdE 0.7.0)
+  'pob.up.auth.on': 'Conectado',
+  'pob.up.auth.onAs': 'Conectado: {name}',
+  'pob.up.r.expired': 'O login do site expirou, então a busca foi feita sem conta. Entre de novo para ter resultados melhores.',
+  'set.price.login': 'Conta do site de trade',
+  'set.price.login.d': 'Opcional. Entre na sua conta no site oficial, numa janela do app, para pesquisar como no site logado. O app não vê sua senha; a sessão fica guardada criptografada neste Windows.',
+  'set.price.login.waiting': 'Faça o login na janela que abriu. Ela fecha sozinha quando terminar.',
+  'set.price.login.on': 'Conectado. As pesquisas usam a sua conta do site.',
+  'set.price.login.onAs': 'Conectado como {name}. As pesquisas usam a sua conta do site.',
+  'set.price.login.login': 'Entrar',
+  'set.price.login.logout': 'Sair',
 };

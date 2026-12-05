@@ -127,7 +127,14 @@ www.pathofexile.com (public pages only, never logged in).
   - never open or touch the game process.
 - **Network:** the trade API only on `www.pathofexile.com` and `poe.ninja`.
   - `br.pathofexile.com` is only for item-translation data lists.
-  - Generic User-Agent, no account cookie, no user data in URLs.
+  - Generic User-Agent, no user data in URLs.
+  - Account session (decided by the user on 2026-12-05, from Guia do Exilado 0.7.0): only after the player signs in on
+    the official site in the app's login window (`native/trade_auth.rs`, its own WebView2 profile, no access to the
+    app's commands). The POESESSID cookie is saved encrypted with DPAPI and sent only to `www.pathofexile.com` (search,
+    fetch, exchange). Never log, show or send it anywhere else; "Sair" deletes it. Without a login every request is
+    anonymous.
+  - One player click = one search, except "Buscar upgrade": up to 4 searches and 5 pages per click, each request
+    waiting for the site's limits (at most 15 s), never in the background.
   - `open_url` (app/src-tauri/src/native/price.rs) opens only allowlisted prefixes. Never widen it to a generic domain.
 - **OBS server:** 127.0.0.1 only, secret key, off by default.
 - **Read only:** never write to the PoB/PoB2 installs, Umbra Forge 1, the `_ref` clones or the game folder.

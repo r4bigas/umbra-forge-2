@@ -13,6 +13,7 @@ pub mod obs;
 pub mod popups;
 pub mod price;
 pub mod trade;
+pub mod trade_auth;
 pub mod win;
 
 use serde_json::{json, Value};

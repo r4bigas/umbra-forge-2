@@ -9,7 +9,9 @@
 // click, may tune its minimum with up to 4 searches and fetch up to 5 pages, each request waiting for the gates); per-family rate
 // gates synced from the server's headers (a wait over 1.5 s is reported, never queued); 429 honours Retry-After;
 // 5 min cache for searches/fetches, 30 min for poe.ninja, 12 h for the site's data (on disk); a generic User-Agent,
-// no account, no session cookie, nothing about the player in any URL. Only the item search query is sent.
+// nothing about the player in any URL. Only the item search query is sent. The account session (POESESSID) goes only
+// with search, fetch and exchange requests to www.pathofexile.com, and only after the player signed in on the site
+// (native/trade_auth.rs: saved encrypted with DPAPI); without it every request is anonymous.
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -106,6 +108,8 @@ pub struct Trade {
     st: Mutex<State>,
     data_dir: PathBuf,
     agent: ureq::Agent,
+    /// the trade site login (session saved encrypted); None = anonymous
+    pub auth: super::trade_auth::TradeAuth,
 }
 
 fn host_of(url: &str) -> &str { url.strip_prefix("https://").unwrap_or("").split(['/', '?']).next().unwrap_or("") }
@@ -118,7 +122,8 @@ impl Trade {
             ("exchange", Gate::new(&[(5, 15), (10, 90)])),
         ]);
         let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
-        Self { st: Mutex::new(State { gates, cache: HashMap::new() }), data_dir, agent }
+        let auth = super::trade_auth::TradeAuth::new(data_dir.clone());
+        Self { st: Mutex::new(State { gates, cache: HashMap::new() }), data_dir, agent, auth }
     }
 
     fn cached(&self, key: &str, ttl: Duration) -> Option<Value> {
@@ -133,8 +138,12 @@ impl Trade {
         v
     }
 
-    fn http(&self, url: &str, body: Option<&Value>, gate: Option<&'static str>) -> Result<Value, TradeError> {
+    fn http(&self, url: &str, body: Option<&Value>, gate: Option<&'static str>) -> Result<Value, TradeError> { self.http_as(url, body, gate, None) }
+
+    /// `session`: the account session, sent as a cookie to www.pathofexile.com only.
+    fn http_as(&self, url: &str, body: Option<&Value>, gate: Option<&'static str>, session: Option<&str>) -> Result<Value, TradeError> {
         if !ALLOWED_HOSTS.contains(&host_of(url)) { return Err(TradeError::new("host not allowed")); }
+        let session = session.filter(|_| host_of(url) == "www.pathofexile.com");
         if let Some(g) = gate {
             let wait = {
                 let mut st = self.st.lock().unwrap();
@@ -151,6 +160,7 @@ impl Trade {
         let req = self.agent.request(if body.is_some() { "POST" } else { "GET" }, url)
             .set("Accept", "application/json")
             .set("User-Agent", concat!("UmbraForge/", env!("CARGO_PKG_VERSION"), " (price check)"));
+        let req = match session { Some(s) => req.set("Cookie", &format!("POESESSID={s}")), None => req };
         let res = match body {
             Some(b) => req.set("Content-Type", "application/json").send_string(&b.to_string()),
             None => req.call(),
@@ -171,6 +181,11 @@ impl Trade {
                 st.gates.get_mut(g).unwrap().blocked_until = Some(Instant::now() + Duration::from_secs(retry));
             }
             return Err(TradeError { message: format!("limit:{retry}"), retry });
+        }
+        if session.is_some() && (status == 401 || status == 403) {
+            // the site refused the session: the UI may try again without it
+            self.auth.mark_maybe_expired();
+            return Err(TradeError::new("loginExpired"));
         }
         let text = resp.into_string().unwrap_or_default();
         let json: Option<Value> = serde_json::from_str(&text).ok();
@@ -236,28 +251,32 @@ impl Trade {
         Ok(self.remember("data-pt".into(), data))
     }
 
-    pub fn search(&self, league: &str, query: &Value) -> Result<Value, TradeError> {
-        let key = format!("search:{league}{query}");
+    /// `anon`: never with the account session (Buscar upgrade falls back to it).
+    pub fn search(&self, league: &str, query: &Value, anon: bool) -> Result<Value, TradeError> {
+        let session = if anon { None } else { self.auth.session() };
+        let key = format!("search:{}{league}{query}", if session.is_some() { "auth:" } else { "" });
         if let Some(v) = self.cached(&key, CACHE_TTL) { return Ok(v); }
-        let j = self.http(&format!("{GGG}/api/trade2/search/poe2/{}", urlencode(league)), Some(query), Some("search"))?;
+        let j = self.http_as(&format!("{GGG}/api/trade2/search/poe2/{}", urlencode(league)), Some(query), Some("search"), session.as_deref())?;
         Ok(self.remember(key, json!({ "id": j["id"], "result": j["result"].as_array().cloned().unwrap_or_default(), "total": j["total"].as_u64().unwrap_or(0), "inexact": j["inexact"].as_bool().unwrap_or(false) })))
     }
 
-    pub fn fetch(&self, ids: &[String], query_id: &str) -> Result<Value, TradeError> {
+    pub fn fetch(&self, ids: &[String], query_id: &str, anon: bool) -> Result<Value, TradeError> {
         if ids.is_empty() || ids.len() > 10 { return Err(TradeError::new("bad batch")); }
         let ok_q = !query_id.is_empty() && query_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
         if !ok_q || ids.iter().any(|i| i.is_empty() || !i.chars().all(|c| c.is_ascii_hexdigit())) { return Err(TradeError::new("bad query")); }
         let key = format!("fetch:{}", ids.join(","));
         if let Some(v) = self.cached(&key, CACHE_TTL) { return Ok(v); }
-        let j = self.http(&format!("{GGG}/api/trade2/fetch/{}?query={query_id}&realm=poe2", ids.join(",")), None, Some("fetch"))?;
+        let session = if anon { None } else { self.auth.session() };
+        let j = self.http_as(&format!("{GGG}/api/trade2/fetch/{}?query={query_id}&realm=poe2", ids.join(",")), None, Some("fetch"), session.as_deref())?;
         let list: Vec<Value> = j["result"].as_array().cloned().unwrap_or_default().into_iter().filter(|x| !x.is_null()).collect();
         Ok(self.remember(key, Value::Array(list)))
     }
 
-    pub fn exchange(&self, league: &str, query: &Value) -> Result<Value, TradeError> {
-        let key = format!("exchange:{league}{query}");
+    pub fn exchange(&self, league: &str, query: &Value, anon: bool) -> Result<Value, TradeError> {
+        let session = if anon { None } else { self.auth.session() };
+        let key = format!("exchange:{}{league}{query}", if session.is_some() { "auth:" } else { "" });
         if let Some(v) = self.cached(&key, CACHE_TTL) { return Ok(v); }
-        let j = self.http(&format!("{GGG}/api/trade2/exchange/poe2/{}", urlencode(league)), Some(query), Some("exchange"))?;
+        let j = self.http_as(&format!("{GGG}/api/trade2/exchange/poe2/{}", urlencode(league)), Some(query), Some("exchange"), session.as_deref())?;
         let result: Vec<Value> = match &j["result"] { Value::Array(a) => a.clone(), Value::Object(o) => o.values().cloned().collect(), _ => Vec::new() };
         Ok(self.remember(key, json!({ "id": j["id"], "total": j["total"].as_u64().unwrap_or(0), "result": result })))
     }
@@ -338,8 +357,8 @@ mod tests {
         assert_eq!(urlencode("Runes of Aldur"), "Runes%20of%20Aldur");
         let t = Trade::new(std::env::temp_dir());
         assert!(t.http("https://evil.example/x", None, None).is_err());
-        assert!(t.fetch(&["zz".into()], "abc").is_err(), "ids must be hex");
-        assert!(t.fetch(&["ab".into()], "a/b").is_err(), "query id is checked");
+        assert!(t.fetch(&["zz".into()], "abc", true).is_err(), "ids must be hex");
+        assert!(t.fetch(&["ab".into()], "a/b", true).is_err(), "query id is checked");
         assert_eq!(t.ninja("Standard", "Uniques").unwrap(), Value::Null, "types without exchange prices");
     }
 }

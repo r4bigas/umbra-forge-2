@@ -23,6 +23,9 @@ let cands = [];
 let hk = null;
 let subs = [];
 let leagues = null;
+// trade site login (native trade_auth): { loggedIn, account }, null = not asked yet; waiting = login window open
+let auth = null;
+let authWaiting = false;
 let obsSt = null;
 
 // ---------------------------------------------------------------- OBS mirror (GdE Configurações → Transmissão)
@@ -103,6 +106,9 @@ function priceSection() {
       <span>${t('set.price.core')}</span><select data-price="coreCurrency">${opt('exalted', p.coreCurrency, 'Exalted Orb')}${opt('chaos', p.coreCurrency, 'Chaos Orb')}</select><small class="muted">${t('set.price.core.d')}</small>
       <span>${t('set.price.seller')}</span><input type="checkbox" data-price="showSeller" ${p.showSeller ? 'checked' : ''}><small class="muted">${t('set.price.seller.d')}</small>
     </div>
+    ${full ? `<div class="nat-row nat-login"><b>${t('set.price.login')}</b>
+      <span class="muted">${esc(auth?.loggedIn ? (auth.account ? t('set.price.login.onAs', { name: auth.account }) : t('set.price.login.on')) : authWaiting ? t('set.price.login.waiting') : t('set.price.login.d'))}</span>
+      <button type="button" class="btn ghost" data-nat="${auth?.loggedIn ? 'trade-logout' : 'trade-login'}">${t(auth?.loggedIn ? 'set.price.login.logout' : 'set.price.login.login')}</button></div>` : ''}
   </section>`;
 }
 function setPrice(key, value) {
@@ -235,6 +241,9 @@ function bind(d) {
     } else if (act === 'obs-copy') { if (await copyText(obsUrl(b.dataset.only), ctx.toast)) ctx.toast(t('settings.obsCopied')); }
     else if (act === 'obs-regen') { if (confirm(t('obs.x.regenConfirm'))) saveCfg({ ...cfg, obs: { ...cfg.obs, key: newKey() } }); }
     else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
+    else if (act === 'trade-login') {
+      try { await native.call('trade_login', { title: t('set.price.login') }); authWaiting = true; paint(); } catch (err) { ctx.toast(String(err?.message || err), false, true); }
+    } else if (act === 'trade-logout') { auth = await native.call('trade_logout').catch(() => ({ loggedIn: false, account: '' })); authWaiting = false; paint(); }
   };
   d.onchange = (e) => {
     const pk = e.target.dataset.price;
@@ -279,7 +288,9 @@ export async function openSettings(c) {
       if (el) el.textContent = stateLine();
     }),
     native.on('native:env', (e) => { env = e; }),
+    native.on('native:trade-auth', (st) => { auth = st; authWaiting = false; paint(); }),
   ];
+  if (native.full()) native.call('trade_auth').then((st) => { auth = st; paint(); }).catch(() => {});
   d.addEventListener('close', () => { for (const u of subs) u(); subs = []; }, { once: true });
   await refresh();
 }

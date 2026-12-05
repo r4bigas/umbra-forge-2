@@ -3,7 +3,9 @@
 // The engine builds the query (trader get_meta / generate_query), upgrade-core.js runs the searches and fetches through
 // native/trade.rs (www.pathofexile.com only, waiting for the site's limits), poe.ninja gives the currency rates, and the
 // engine tries every listing (evaluate_results). Started only by the player's click; nothing runs in the background.
-// Not ported yet: the stat weight editor, required/blocked mods, the pasted trade link and the item card shortcut.
+// Signed in on the trade site (native trade_auth), the search uses PoB2's weighted query; a refused session falls back to
+// the anonymous one. Not ported yet: the stat weight editor, required/blocked mods, the pasted trade link and the item
+// card shortcut.
 import { engine } from '../engine.js';
 import { load, save } from './store.js';
 import { DEFAULT_PAGES, DEFAULT_WEIGHTS, MAX_LIMIT_WAIT, MAX_PAGES, SORT_MODES, divineRates, errText, limitWait, normalizeAnonymousQuery, scoreTone, searchUpgrades, sortItems } from './upgrade-core.js';
@@ -19,7 +21,7 @@ const S = {
   meta: null, metaKey: '', slot: saved.slot || '', league: '', leagues: [], listing: LISTINGS.includes(saved.listing) ? saved.listing : 'securable',
   pages: Math.max(1, Math.min(MAX_PAGES, Number(saved.pages) || DEFAULT_PAGES)), sort: SORT_MODES.includes(saved.sort) ? saved.sort : 'statValue',
   maxPrice: Number(saved.maxPrice) > 0 ? Number(saved.maxPrice) : null, maxPriceType: PRICE_CURRENCIES.includes(saved.maxPriceType) ? saved.maxPriceType : '',
-  busy: false, progress: null, error: '', notice: '', result: null, open: '', run: 0,
+  busy: false, progress: null, error: '', notice: '', result: null, open: '', run: 0, auth: { loggedIn: false, account: '' },
 };
 const persist = () => save('upgrade.v1', { slot: S.slot, listing: S.listing, pages: S.pages, sort: S.sort, maxPrice: S.maxPrice, maxPriceType: S.maxPriceType });
 
@@ -41,8 +43,9 @@ export function mountUpgrade(host, { t, locale, native, onTest }) {
     return { offline: t('price.x.offline'), forbidden: t('price.x.forbidden') }[m] ?? t('pob.up.err.generic', { msg: m });
   }
 
-  /** One native trade call; when the site asks to wait (up to 15 s), waits and tries again. */
-  async function req(cmd, args) {
+  /** One native trade call; when the site asks to wait (up to 15 s), waits and tries again. `anon`: without the session. */
+  async function req(cmd, args, anon) {
+    args = { ...args, anon };
     for (let attempt = 0; ; attempt++) {
       try { return await native.call(cmd, args); } catch (e) {
         const w = limitWait(e);
@@ -88,18 +91,31 @@ export function mountUpgrade(host, { t, locale, native, onTest }) {
         include_corrupted: true, include_mirrored: false, include_runes: true,
         max_price: S.maxPrice || undefined, max_price_type: S.maxPriceType || undefined,
       }));
-      // no trade login yet: always the anonymous query (the site refuses weighted groups without an account)
-      const found = await searchUpgrades({ gen, league: S.league, pages: S.pages, authed: false, req, progress: (p) => { if (run === S.run) { S.progress = p; paint(); } } });
+      // signed in: the weighted query; the site refusing the session (or the query) falls back to the anonymous one
+      const progress = (p) => { if (run === S.run) { S.progress = p; paint(); } };
+      let authed = !!S.auth.loggedIn;
+      let expired = false;
+      let found;
+      try {
+        found = await searchUpgrades({ gen, league: S.league, pages: S.pages, authed, req: (c, a) => req(c, a, !authed), progress });
+      } catch (e) {
+        const msg = errText(e);
+        if (!authed || !(msg === 'loginExpired' || /too complex|complexity|exceeds|too many/i.test(msg))) throw e;
+        expired = msg === 'loginExpired';
+        if (expired) S.auth = { loggedIn: false, account: '' };
+        authed = false;
+        found = await searchUpgrades({ gen, league: S.league, pages: S.pages, authed, req: (c, a) => req(c, a, true), progress });
+      }
       let rates = { divine: 1 };
       try { rates = divineRates(await native.call('price_ninja', { league: S.league, kind: 'Currency' })); } catch { /* prices stay in their own currency */ }
       if (run !== S.run) return;
       S.progress = { stage: 'evaluating', count: found.items.length }; paint();
       const ev = await trader('evaluate_results', {
         slot_name: gen.slot_name || slot.slot_name, listings: found.items, stat_weights: DEFAULT_WEIGHTS, augment_behaviour: 'Keep', anoint_behaviour: 'Keep',
-        last_query: found.body, league: S.league, is_anonymous: true, currency_rates: rates,
+        last_query: found.body, league: S.league, is_anonymous: !authed, currency_rates: rates,
       });
       if (run !== S.run) return;
-      S.result = { ...ev, total: Number(found.res.total) || found.items.length, fetched: found.items.length, league: S.league, isWeapon: !!gen.is_weapon, fullTradeUrl: gen.full_trade_url || '' };
+      S.result = { ...ev, total: Number(found.res.total) || found.items.length, fetched: found.items.length, league: S.league, isWeapon: !!gen.is_weapon, fullTradeUrl: gen.full_trade_url || '', authed, expired };
     } catch (e) {
       if (run === S.run) S.error = errMsg(e);
     } finally {
@@ -123,7 +139,7 @@ export function mountUpgrade(host, { t, locale, native, onTest }) {
     const head = `<div class="up-rhead"><b>${esc(t('pob.up.r.title'))}</b><span class="muted">${esc(t('pob.up.r.summary', { n: r.evaluated_count ?? items.length, total: r.total, league: r.league }))}</span>
       <select data-up="sort">${SORT_MODES.map((m) => `<option value="${m}"${m === S.sort ? ' selected' : ''}>${esc(t('pob.up.sort.' + m))}</option>`).join('')}</select>
       ${r.fullTradeUrl ? `<button type="button" class="btn ghost" data-up="site">${esc(t('pob.up.r.openSite'))}</button>` : ''}</div>
-      <p class="muted small">${esc(t(r.isWeapon ? 'pob.up.r.anonWeapon' : 'pob.up.r.anonOther'))}</p>`;
+      ${r.expired ? `<p class="up-err small">${esc(t('pob.up.r.expired'))}</p>` : ''}${r.authed ? '' : `<p class="muted small">${esc(t(r.isWeapon ? 'pob.up.r.anonWeapon' : 'pob.up.r.anonOther'))}</p>`}`;
     if (!items.length) return head + `<p class="muted">${esc(t('pob.up.r.empty'))}</p>`;
     return head + `<div class="up-list">${items.map((it) => {
       const tone = scoreTone(it.score_percent ?? 0);
@@ -153,7 +169,8 @@ export function mountUpgrade(host, { t, locale, native, onTest }) {
     const opt = (v, cur, label) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(label)}</option>`;
     const p = S.progress;
     host.innerHTML = `<section class="up-panel"><h3>${esc(t('pob.up.title'))}</h3><p class="muted">${esc(t('pob.up.sub'))}</p>
-      <p class="muted small">${esc(t('pob.up.auth.hint'))}</p>
+      <div class="up-auth"><span class="up-auth-st${S.auth.loggedIn ? ' on' : ''}">${esc(S.auth.loggedIn ? (S.auth.account ? t('pob.up.auth.onAs', { name: S.auth.account }) : t('pob.up.auth.on')) : t('pob.up.auth.off'))}</span>
+        ${S.auth.loggedIn ? '' : `<span class="muted small">${esc(t('pob.up.auth.hint'))}</span>${native.full() ? `<button type="button" class="btn ghost" data-up="login">${esc(t('set.price.login.login'))}</button>` : ''}`}</div>
       ${S.meta ? `<div class="up-form">
         <label><span>${esc(t('pob.up.slot'))}</span><select data-up="slot">${slots.map((s) => opt(s.slot_name, S.slot, slotName(s) + (s.equipped?.name ? ` — ${s.equipped.name}` : ''))).join('')}</select></label>
         <label><span>${esc(t('pob.up.league'))}</span><select data-up="league">${(S.leagues.length ? S.leagues : [{ id: S.league, text: S.league }]).map((l) => opt(l.id, S.league, l.text)).join('')}</select></label>
@@ -190,6 +207,7 @@ export function mountUpgrade(host, { t, locale, native, onTest }) {
     const it = S.result?.items?.find((x) => x.id === b.dataset.id);
     switch (b.dataset.up) {
       case 'search': runSearch(); break;
+      case 'login': native.call('trade_login', { title: t('set.price.login') }).then(() => flash(t('set.price.login.waiting'))).catch((err) => { S.error = String(err?.message || err); paint(); }); break;
       case 'open': S.open = S.open === b.dataset.id ? '' : b.dataset.id; paint(); break;
       case 'site': if (S.result?.fullTradeUrl) native.call('open_url', { url: S.result.fullTradeUrl }).catch(() => {}); break;
       case 'listing': if (it?.exact_search_url) native.call('open_url', { url: it.exact_search_url }).catch(() => {}); break;
@@ -201,6 +219,9 @@ export function mountUpgrade(host, { t, locale, native, onTest }) {
   S.repaint = paintHere;
   paint();
   loadLeagues();
+  if (native.full()) native.call('trade_auth').then((st) => { S.auth = st; paint(); }).catch(() => {});
+  S.unsubAuth?.();
+  S.unsubAuth = native.on?.('native:trade-auth', (st) => { S.auth = st; paint(); });
   // the open build may have changed since the last visit: its slots and equipped items are read again
   if (!S.busy) loadMeta();
 }

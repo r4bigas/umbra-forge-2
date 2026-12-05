@@ -1817,4 +1817,15 @@ export default {
   'pob.up.c.verdict.bad': 'Worse for the build',
   'pob.up.c.verdict.mid': 'About the same',
   'pob.up.c.noChange': 'No change in the main numbers.',
+  // trade site login (GdE 0.7.0)
+  'pob.up.auth.on': 'Signed in',
+  'pob.up.auth.onAs': 'Signed in: {name}',
+  'pob.up.r.expired': 'The site login expired, so the search ran without an account. Sign in again for better results.',
+  'set.price.login': 'Trade site account',
+  'set.price.login.d': 'Optional. Sign in to your account on the official site, in a window of the app, to search as you would signed in on the site. The app never sees your password; the session is kept encrypted on this Windows user.',
+  'set.price.login.waiting': 'Sign in on the window that opened. It closes by itself when you are done.',
+  'set.price.login.on': 'Signed in. Searches use your site account.',
+  'set.price.login.onAs': 'Signed in as {name}. Searches use your site account.',
+  'set.price.login.login': 'Sign in',
+  'set.price.login.logout': 'Sign out',
 };

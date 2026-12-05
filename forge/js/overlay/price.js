@@ -29,7 +29,11 @@ const SVG_PIN = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="tr
 
 export function mount(root, { t, native }) {
   document.body.classList.add('price-mode');
-  const call = (cmd, args) => native.call(cmd, args);
+  const call = (cmd, args) => native.call(cmd, args).catch((e) => {
+    // the site refused the saved trade login (native trade_auth): the same request once more without it
+    if (['price_search', 'price_fetch', 'price_exchange'].includes(cmd) && /loginExpired/.test(String(e?.message ?? e))) return native.call(cmd, { ...args, anon: true });
+    throw e;
+  });
   // ---------------------------------------------------------------- service state (GdE PriceService)
   let data = null;
   let league = '', leagues = [], autoLeague = false, leagueChecked = false;

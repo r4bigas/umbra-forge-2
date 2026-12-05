@@ -76,7 +76,7 @@ pub struct Native {
     pub price: Arc<Mutex<price::PriceSt>>,
     /// in-game menus and the item popup (popups.rs)
     pub pop: Arc<Mutex<popups::PopSt>>,
-    trade: Trade,
+    pub(crate) trade: Trade,
     /// last payload sent to each overlay: a page that (re)loads asks for it (`overlay_last`)
     last: Mutex<HashMap<String, Value>>,
     /// OBS mirror server (obs.rs), off unless the player turns it on
@@ -175,12 +175,16 @@ impl Native {
             "price_leagues" => self.trade.leagues().map_err(|e| e.to_json())?,
             "price_data" => self.trade.data().map_err(|e| e.to_json())?,
             "price_data_pt" => self.trade.data_pt().map_err(|e| e.to_json())?,
-            "price_search" => self.trade.search(&s("league"), &args["query"]).map_err(|e| e.to_json())?,
+            "price_search" => self.trade.search(&s("league"), &args["query"], args["anon"].as_bool().unwrap_or(false)).map_err(|e| e.to_json())?,
             "price_fetch" => {
                 let ids: Vec<String> = args["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-                self.trade.fetch(&ids, &s("queryId")).map_err(|e| e.to_json())?
+                self.trade.fetch(&ids, &s("queryId"), args["anon"].as_bool().unwrap_or(false)).map_err(|e| e.to_json())?
             }
-            "price_exchange" => self.trade.exchange(&s("league"), &args["query"]).map_err(|e| e.to_json())?,
+            // trade site login (native/trade_auth.rs): status, the login window, sign out
+            "trade_auth" => self.trade.auth.status(args["force"].as_bool().unwrap_or(false)),
+            "trade_login" => { super::trade_auth::login(app, &s("title"))?; Value::Null }
+            "trade_logout" => super::trade_auth::logout(app, &self.trade.auth),
+            "price_exchange" => self.trade.exchange(&s("league"), &args["query"], args["anon"].as_bool().unwrap_or(false)).map_err(|e| e.to_json())?,
             "price_ninja" => self.trade.ninja(&s("league"), &s("kind")).map_err(|e| e.to_json())?,
             "overlay_debug" => {
                 let st = self.st.lock().unwrap();
