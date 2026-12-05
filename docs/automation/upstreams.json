@@ -14,7 +14,7 @@
       "name": "Guia do Exilado",
       "repo": "zahduk/guia-do-exilado",
       "kind": "port",
-      "ported": "0.6.6",
+      "ported": "0.7.0",
       "what": "Source of the Exilado tab (campaign, HUD, maps, regex, economy, guides, builds, craft, price check, alarms, macros, OBS). Port features and data changes."
     },
     {
@@ -56,7 +56,7 @@
           "name": "Early Access Announcements"
         }
       ],
-      "ported": "2026-12-03",
+      "ported": "2026-12-05",
       "what": "The game itself. 'ported' is the date (yyyy-mm-dd) of the newest official patch note or announcement already reviewed. New game data (areas, campaign, items, mods, passive tree) usually reaches the app through PoB2 and Guia do Exilado; read the posts to know what to expect, and port directly only small data fixes the app owns (e.g. renamed areas or currency)."
     }
   ]
