@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as M from '../forge/js/gde/map-core.js';
+import * as WT from '../forge/js/gde/waystone-trade.js';
 
 const defs = M.defsFrom(JSON.parse(readFileSync(new URL('../assets/gde/map-mods.json', import.meta.url), 'utf8')));
 
@@ -145,4 +146,34 @@ assert.equal(M.gdeIdOfPob(['(%d to %d)%% more Monster Life'], defs), '032');
 assert.equal(M.gdeIdOfPob(['Players have %d%% less Recovery Rate of Life and Energy Shield'], defs), '056');
 assert.equal(M.gdeIdOfPob(['Monsters reflect %d%% of Physical Damage'], defs), null);
 
+// Buscar no Trade (GdE 0.7.0 waystone-trade)
+{
+  const q = WT.buildWaystoneTradeQuery({ tierMin: 15, tierMax: 16, rarity: 'rare', corrupted: 'no', delirious: 'no', itemRarity: 30, monsterRarity: 20, effectiveness: 10,
+    want: ['explicit.a', 'explicit.a', 'explicit.b'], wantMode: 'any', avoid: ['explicit.c'], price: { currency: 'exalted', max: 5 } }).query;
+  assert.deepEqual(q.filters.type_filters.filters, { category: { option: 'map.waystone' }, rarity: { option: 'rare' } });
+  assert.deepEqual(q.filters.map_filters.filters, { map_tier: { min: 15 }, map_iir: { min: 30 }, map_rare_monsters: { min: 20 }, map_magic_monsters: { min: 10 } }, 'tier 16 is no max; monster rarity and effectiveness (GdE 0.7.0 fix)');
+  assert.deepEqual(q.filters.misc_filters.filters, { corrupted: { option: 'false' } });
+  assert.deepEqual(q.filters.trade_filters.filters.price, { option: 'exalted', max: 5 });
+  assert.deepEqual(q.stats, [{ type: 'count', value: { min: 1 }, filters: [{ id: 'explicit.a' }, { id: 'explicit.b' }] }, { type: 'not', filters: [{ id: 'explicit.c' }, { id: WT.DELIRIOUS_STAT }] }]);
+  assert.equal(q.status.option, 'securable');
+  const url = WT.buildWaystoneTradeUrl('Fate of the Vaal', {});
+  assert.ok(url.startsWith('https://www.pathofexile.com/trade2/search/poe2/Fate%20of%20the%20Vaal?q=%7B'), 'league and query encoded');
+  assert.deepEqual(JSON.parse(decodeURIComponent(url.split('?q=')[1])).query.filters, { type_filters: { disabled: false, filters: { category: { option: 'map.waystone' } } } }, 'nothing chosen: only the category');
+  // guide modifiers -> trade ids ("less" in game can be "more" on the site)
+  const groups = [{ id: 'explicit', entries: [{ id: 'explicit.x', text: '#% more Monster Life' }, { id: 'explicit.y', text: 'Monsters have #% increased Area of Effect' }, { id: 'explicit.z', text: 'Area has patches of Burning Ground' }] }];
+  const fake = [{ id: '901', patterns: [['20% less Monster Life']] }, { id: '902', patterns: [['Monsters have 30% increased Area of Effect']] }, { id: '903', patterns: [['patches of Burning Ground']] }, { id: '904', patterns: [['Something unknown 5%']] }, { id: 'p-rarity', prop: 'rarity', patterns: [] }];
+  const match = WT.matchWaystoneStats(fake, groups);
+  assert.deepEqual([...match.ids.keys()], ['901', '902', '903'], 'flipped, exact and partial without numbers');
+  assert.deepEqual(match.missing.map((m) => m.id), ['904']);
+  // criteria -> options: skulls avoid, stars want; only the top-starred property in "any" mode
+  const mi = { ranks: { '901': M.rankOfSkulls(3) }, interest: { '902': 2, 'p-rarity': 3, 'p-pack': 1 }, mins: { rarity: 40 }, hidden: {} };
+  const o = { avoid: true, avoidSkulls: 3, find: true, minStars: 1, all: false };
+  const r = WT.tradeOptions(mi, fake.concat([{ id: 'p-pack', prop: 'pack', patterns: [] }]), match, o, WT.DEFAULT_TRADE_FILTERS);
+  assert.deepEqual(r.opts.avoid, ['explicit.x']); assert.deepEqual(r.opts.want, ['explicit.y']);
+  assert.equal(r.opts.itemRarity, 40, 'starred property with its minimum'); assert.equal(r.opts.packSize, undefined);
+  assert.deepEqual(r.skipped, ['p-pack'], 'fewer stars in "any" mode: left out and reported');
+  assert.equal(WT.tradeOptions(mi, fake, match, { ...o, all: true }, WT.DEFAULT_TRADE_FILTERS).opts.wantMode, 'all');
+  assert.deepEqual(WT.normalizeTradeFilters({ tierMin: 20, tierMax: 3, rarity: 'x', corrupted: 'maybe', priceMin: -5 }), { ...WT.DEFAULT_TRADE_FILTERS, tierMin: 16, tierMax: 16 }, 'saved filters checked field by field');
+  assert.deepEqual(['any', 'yes', 'no'].map(WT.nextFlag), ['yes', 'no', 'any']);
+}
 console.log('gde maps check ok:', defs.length, 'defs,', tokens.size, 'tokens');

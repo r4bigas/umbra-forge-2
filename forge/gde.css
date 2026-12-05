@@ -1146,3 +1146,14 @@ button.mp-mm:hover { border-color: var(--line-3); }
 
 /* regex: armed delete (GdE 0.7.0 asks before deleting) */
 .rx-del.danger { color: var(--danger); border-color: var(--danger); padding: 2px 8px; }
+
+/* Mapas > Trade (GdE 0.7.0 maps-trade) */
+.mp-trade h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.mp-tgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 18px; }
+.mp-tf { display: flex; flex-direction: column; gap: 6px; }
+.mp-trow { display: flex; align-items: center; gap: 6px; }
+.mp-trow input { width: 76px; }
+.mp-flags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.mp-flag { border: 1px solid var(--line); background: transparent; color: var(--text-2); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.mp-flag.yes { border-color: var(--danger); color: var(--danger); }
+.mp-flag.no { border-color: var(--ok, #6fcf97); color: var(--ok, #6fcf97); }

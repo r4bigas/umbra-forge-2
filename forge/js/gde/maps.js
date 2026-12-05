@@ -6,6 +6,7 @@
 // Umbra part (only with the engine): the pasted waystone rated against the open build by PoB2 (api.map_eval), and each
 // PoB2 affix rated alone (api.map_rank), which can fill the skulls of the risk profile.
 // The in-game waystone popup is overlay/item.js; a rating changed there arrives here as a 'storage' event.
+// Trade (GdE 0.7.0): the same criteria as a waystone search on the trade site, opened in the browser.
 // Dropped from GdE: the map layout and boss pictures of the Atlas (not shipped).
 import { engine } from '../engine.js';
 import * as M from './map-core.js';
@@ -13,6 +14,7 @@ import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
 import * as MT from './map-tracker.js';
+import * as WT from './waystone-trade.js';
 import { clientLang, ptReady, setClientLang, toEnglish, toEnglishAsync } from './client-lang.js';
 import { isPtItemText } from './item-lang.js';
 import { native } from '../native.js';
@@ -42,6 +44,8 @@ const pct = (v) => `${v > 0 ? '−' : '+'}${Math.abs(v * 100).toFixed(0)}%`;
 const S = {
   view: 'criteria', adding: null, pickQuery: '', catalogOpen: false, filter: '', type: 'all', showLegacy: false,
   opts: { ...DEFAULT_OPTS, ...load('mapsearch.v2', {}) }, regexOpen: false,
+  // Trade tab (GdE 0.7.0): filters, and the site data loaded once (leagues, stat ids, currencies)
+  trade: { filters: WT.normalizeTradeFilters(load('waystonetrade.v2', {})), leagues: [], suggested: '', currencies: WT.FALLBACK_CURRENCIES, match: null, busy: false, error: '', loaded: false },
   form: null, manage: null, renaming: null,
   way: '', expanded: false,
   tier: 'HIGH', pob: null, rank: null, // PoB2 results for the open build
@@ -163,6 +167,84 @@ function searchView() {
     ${skipped}
     <button type="button" class="btn primary rx-wide" data-act="copy-search" ${s.text ? '' : 'disabled'}>${gi('copy', 18)} ${t('mp.q.copy')}</button>
   </div></section>`;
+}
+
+// ---------------------------------------------------------------- Trade (GdE 0.7.0 maps-trade)
+const priceCfg = () => load('price.cfg', {});
+/** Same rule as the price check: the saved league while it still exists (offline or a private league it is kept), else the suggested one. */
+function tradeLeague() {
+  const saved = priceCfg().league;
+  const list = S.trade.leagues;
+  if (saved && (!list.length || /\(PL\d+\)$/.test(saved) || list.some((l) => l.id === saved))) return saved;
+  return S.trade.suggested || saved || 'Standard';
+}
+async function loadTrade() {
+  const T = S.trade;
+  if (T.loaded || T.busy) return;
+  T.busy = true; T.error = '';
+  paint();
+  try {
+    const [l, d] = await Promise.all([native.call('price_leagues'), native.call('price_data')]);
+    T.leagues = l?.list ?? []; T.suggested = l?.suggested ?? '';
+    T.match = WT.matchWaystoneStats(defs.filter((m) => m.id !== '000' && !m.legacy), d?.stats ?? []);
+    const cur = (d?.static ?? []).find((g) => g.id === 'Currency')?.entries ?? [];
+    // "sep" entries (empty text) only separate the groups on the site
+    const list = cur.filter((e) => e.id !== 'sep' && e.text).map((e) => ({ id: e.id, text: e.text }));
+    if (list.length) T.currencies = list;
+    T.loaded = true;
+  } catch (er) {
+    T.error = t('mp.t.error', { msg: String(er?.message ?? er?.tradeError ?? er).split('\n')[0] });
+  } finally { T.busy = false; paint(); }
+}
+function patchTrade(p) {
+  S.trade.filters = WT.normalizeTradeFilters({ ...S.trade.filters, ...p });
+  save('waystonetrade.v2', S.trade.filters);
+  paint();
+}
+const tradeOpts = () => WT.tradeOptions(mi, defs, S.trade.match, S.opts, S.trade.filters, priceCfg().listing || 'securable');
+const flagText = (k, v) => t(`mp.t.f.${k}.${v}`);
+function tradeView() {
+  if (!S.trade.loaded && !S.trade.busy && !S.trade.error) queueMicrotask(loadTrade);
+  const T = S.trade;
+  const f = T.filters;
+  const o = S.opts;
+  const { skipped } = tradeOpts();
+  const league = tradeLeague();
+  const leagues = T.leagues.some((l) => l.id === league) ? T.leagues : [{ id: league, text: league }, ...T.leagues];
+  const cur = T.currencies.find((c) => c.id === f.priceCurrency)?.text ?? f.priceCurrency;
+  const price = f.priceMin && f.priceMax ? t('mp.t.p.range', { min: f.priceMin, max: f.priceMax, cur }) : f.priceMax ? t('mp.t.p.max', { max: f.priceMax, cur }) : f.priceMin ? t('mp.t.p.min', { min: f.priceMin, cur }) : '';
+  const tier = f.tierMin > 1 || f.tierMax < 16 ? `${t('mp.t.tier')} ${f.tierMin}–${f.tierMax}` : '';
+  const filterLine = [tier, f.rarity !== 'any' ? t('mp.t.r.' + f.rarity) : '', price, ...WT.FLAGS.filter((k) => f[k] !== 'any').map((k) => flagText(k, f[k]))].filter(Boolean).join(' · ');
+  const num = (k, min, max, ph = '') => `<input type="number" min="${min}" ${max ? `max="${max}"` : ''} data-tr="${k}" value="${f[k] || ''}" placeholder="${ph}" aria-label="${k}">`;
+  return `<div class="mp-profbar"><label>${gi('shield', 17)} <span class="label">${t('map.profile.build')}</span> ${profSelect('build')}</label><label>${gi('coins', 17)} <span class="label">${t('map.profile.farm')}</span> ${profSelect('farm')}</label></div>
+  <section class="panel mp-trade"><h3>${gi('sliders', 18)} ${t('mp.t.title')}</h3>
+    ${T.error ? `<p class="mp-warn">${esc(T.error)} <button type="button" class="linkish" data-act="tr-retry">${t('common.retry')}</button></p>` : ''}
+    <div class="mp-tgrid">
+      <label class="mp-tf"><span class="label">${t('mp.t.league')}</span><select data-trleague aria-label="${t('mp.t.league')}">${leagues.map((l) => `<option value="${esc(l.id)}" ${l.id === league ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select></label>
+      <div class="mp-tf"><span class="label">${t('mp.t.tier')}</span><span class="mp-trow">${num('tierMin', 1, 16)}<span>–</span>${num('tierMax', 1, 16)}</span></div>
+      <div class="mp-tf"><span class="label">${t('mp.t.rarity')}</span><div class="seg" role="group" aria-label="${t('mp.t.rarity')}">${WT.RARITIES.map((r) => `<button type="button" aria-pressed="${f.rarity === r}" data-act="tr-rarity" data-v="${r}">${t(r === 'any' ? 'mp.t.any' : 'mp.t.r.' + r)}</button>`).join('')}</div></div>
+      <div class="mp-tf"><span class="label">${t('mp.t.price')}</span><span class="mp-trow">${num('priceMin', 0, 0, t('mp.t.min'))}<span>–</span>${num('priceMax', 0, 0, t('mp.t.max'))}
+        <select data-trcur aria-label="${t('mp.t.price')}">${T.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === f.priceCurrency ? 'selected' : ''}>${esc(gameName(c.text))}</option>`).join('')}</select></span></div>
+    </div>
+    <div class="mp-flags">${WT.FLAGS.map((k) => `<button type="button" class="mp-flag ${f[k]}" data-act="tr-flag" data-k="${k}" title="${t('mp.t.flagHint')}">${flagText(k, f[k])}</button>`).join('')}</div>
+  </section>
+  <section class="panel mp-result"><h3>${t('mp.q.result')}</h3>
+    ${!o.avoid && !o.find && !filterLine ? `<p class="muted">${t('mp.q.r.none')}</p>` : ''}
+    ${o.avoid ? `<p>✓ ${t('mp.q.r.avoid', { n: o.avoidSkulls })}</p>` : ''}
+    ${o.find ? `<p>✓ ${o.all ? t('mp.q.r.all', { n: o.minStars }) : t('mp.q.r.any', { n: o.minStars })}</p>` : ''}
+    ${filterLine ? `<p>✓ ${esc(filterLine)}</p>` : ''}
+    ${skipped.length ? `<p class="mp-warn">${gi('info', 16)} ${esc(t('mp.t.skipped', { names: labels(skipped) }))}</p>` : ''}
+    <p class="muted">${t('mp.t.critHint')}</p>
+    <button type="button" class="btn primary rx-wide" data-act="tr-open" ${T.busy ? 'disabled' : ''} title="${t('mp.t.open.d')}">${gi('globe', 18)} ${t('mp.t.open')} ↗</button>
+  </section>`;
+}
+async function openTrade() {
+  await loadTrade();
+  if (!S.trade.match && S.trade.error) return;
+  const league = tradeLeague();
+  const url = WT.buildWaystoneTradeUrl(league, tradeOpts().opts);
+  if (native.full()) await native.call('open_url', { url }); else window.open(url, '_blank', 'noopener');
+  ctx.toast(t('mp.t.opened', { league }));
 }
 
 // ---------------------------------------------------------------- Waystone (paste) + PoB2 build evaluation
@@ -316,7 +398,7 @@ function atlasView() {
 }
 
 // ---------------------------------------------------------------- shell
-const VIEWS = [['criteria', 'sliders', 'mp.tab.criteria'], ['search', 'search', 'mp.tab.search'], ['waystone', 'map', 'map.x.waystone'], ['profiles', 'shield', 'mp.tab.profiles'], ['atlas', 'compass', 'map.tab.atlas']];
+const VIEWS = [['criteria', 'sliders', 'mp.tab.criteria'], ['search', 'search', 'mp.tab.search'], ['trade', 'globe', 'mp.tab.trade'], ['waystone', 'map', 'map.x.waystone'], ['profiles', 'shield', 'mp.tab.profiles'], ['atlas', 'compass', 'map.tab.atlas']];
 function paint() {
   if (!root) return;
   // keep focus, caret and scroll across re-renders (the whole view is rebuilt from state)
@@ -325,7 +407,7 @@ function paint() {
   const scroll = Object.fromEntries([...root.querySelectorAll('[data-scroll]')].map((x) => [x.dataset.scroll, x.scrollTop]));
   const top = root.scrollTop;
   const body = !defs ? `<p class="muted">${t('map.x.loadingModifiers')}</p>`
-    : { criteria: criteriaView, search: searchView, waystone: waystoneView, profiles: profilesView, atlas: atlasView }[S.view]();
+    : { criteria: criteriaView, search: searchView, trade: tradeView, waystone: waystoneView, profiles: profilesView, atlas: atlasView }[S.view]();
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('map.x.waystoneDangersAndInterests')}</span><h2>${t('nav.maps')}</h2></div>
     <nav class="rx-tabs" role="tablist" aria-label="${t('nav.maps')}">${VIEWS.map(([k, ic, l]) => `<button type="button" role="tab" aria-selected="${S.view === k}" data-act="view" data-v="${k}">${gi(ic, 17)} ${t(l)}</button>`).join('')}</nav></div>
     ${body}`;
@@ -412,6 +494,10 @@ async function onClick(e) {
     else if (act === 'setopt') setOpts({ [b.dataset.k]: Number(b.dataset.v) });
     else if (act === 'regex') { S.regexOpen = !S.regexOpen; paint(); }
     else if (act === 'copy-search') { const s = search(); if (s.text && (await copyText(s.text, ctx.toast))) ctx.toast(t('regex.copied')); }
+    else if (act === 'tr-rarity') patchTrade({ rarity: b.dataset.v });
+    else if (act === 'tr-flag') patchTrade({ [b.dataset.k]: WT.nextFlag(S.trade.filters[b.dataset.k]) });
+    else if (act === 'tr-open') await openTrade();
+    else if (act === 'tr-retry') { S.trade.error = ''; await loadTrade(); }
     else if (act === 'expand') { S.expanded = !S.expanded; paint(); }
     else if (act === 'cycle') setRank(id, (M.rankOf(mi, id) + 1) % M.RANK_COUNT);
     else if (act === 'way-clear') { S.way = ''; S.pob = null; paint(); }
@@ -462,6 +548,9 @@ function onChange(e) {
   else if (t.dataset.opt === 'neutral') setMi({ ...mi, hideNeutral: t.checked });
   else if (t.dataset.opt === 'any' || t.dataset.opt === 'all') setOpts({ all: t.dataset.opt === 'all' });
   else if (t.dataset.preset !== undefined) S.form.preset = t.value;
+  else if (t.dataset.tr) patchTrade({ [t.dataset.tr]: Math.max(0, Number(t.value) || 0) || (t.dataset.tr === 'tierMax' ? 16 : t.dataset.tr === 'tierMin' ? 1 : 0) });
+  else if (t.dataset.trleague !== undefined) { save('price.cfg', { ...priceCfg(), league: t.value }); paint(); }
+  else if (t.dataset.trcur !== undefined) patchTrade({ priceCurrency: t.value });
   else if (t.dataset.tier !== undefined) { S.tier = t.value; S.pob = null; S.rank = null; paint(); }
 }
 function onKey(e) {

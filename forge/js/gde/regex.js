@@ -65,10 +65,8 @@ function getSaved() {
 }
 /** Saves a search; the same search saved again updates the entry it already has (GdE 0.7.0: no duplicates). */
 function addSaved(entry) {
-  const key = entry.variants.join('
-');
-  const old = getSaved().find((s) => s.variants.join('
-') === key);
+  const key = entry.variants.join('\n');
+  const old = getSaved().find((s) => s.variants.join('\n') === key);
   const next = old ? { ...old, name: entry.name, fav: entry.fav || old.fav } : entry;
   setSaved([next, ...getSaved().filter((s) => s !== old)]);
 }
