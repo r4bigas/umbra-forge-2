@@ -36,6 +36,8 @@ Statuses:
 | `new` | the upstream released a version newer than `ported` | port it (step 3) |
 | `install-behind` | PoB2 released a version the local PoB2 install does not have yet | You cannot update it: the agent must never write to the PoB2 install, run its updater or download it over the install. Report "Abra o Path of Building (PoE2) para ele se atualizar". This alone is not a reason to publish. |
 | `engine-ready` | the local PoB2 install is newer than `ported` | ship the new engine (step 3, PoB2) |
+| `news` | the official PoE2 forum (GGG) has patch notes or announcements newer than `ported` (a date) | read them (step 3, GGG) |
+| `unreachable` | the GGG forum could not be read (Cloudflare or network) | mention it in the report; not an error, try again next run |
 
 ## 2. Prepare the repository
 
@@ -99,6 +101,20 @@ The engine runs unmodified from the local install, so there is no code to copy.
    - area or map data.
 3. Usually nothing applies. Then only mark the version (`--mark <id>=<ver>`) and do not publish just for that: commit
    `upstreams.json` with message `chore: upstream <id> <ver> reviewed, nothing to port` and push it.
+
+### Path of Exile 2, official forum (`news`, kind `news`)
+
+The check lists the new threads of "Early Access Patch Notes" and "Early Access Announcements" on
+www.pathofexile.com (public pages only, never logged in).
+
+1. Read each new thread (the URLs are in the check output).
+2. Patch notes usually reach the app through PoB2 (calculations, passive tree) and Guia do Exilado (campaign, areas,
+   regex, maps). Port directly only small data fixes the app owns and the upstreams have not covered yet, such as a
+   renamed area or currency, or a changed map mod text that breaks a regex. Anything larger waits for the upstreams.
+3. A new league or a major patch: say so at the top of the report, with the date, and what the user should expect
+   (e.g. "PoB2 and the Guia do Exilado should update in the next days").
+4. Record the date of the newest thread read: `node tools/upstream_check.mjs --mark ggg=<yyyy-mm-dd>`. News alone is
+   not a reason to publish: commit `upstreams.json` with `chore: GGG news <date> reviewed` and push it, as for `ideas`.
 
 ## 4. Rules the port must keep
 

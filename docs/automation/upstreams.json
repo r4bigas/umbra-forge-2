@@ -40,6 +40,24 @@
       "kind": "ideas",
       "ported": "3.30.103",
       "what": "Original model of the price check (mostly Path of Exile 1). Usually nothing to port: only rate-limit or trade-API behaviour changes that also apply to PoE2."
+    },
+    {
+      "id": "ggg",
+      "name": "Path of Exile 2 (GGG official forum)",
+      "url": "https://www.pathofexile.com/forum/view-forum/2212",
+      "kind": "news",
+      "forums": [
+        {
+          "id": 2212,
+          "name": "Early Access Patch Notes"
+        },
+        {
+          "id": 2211,
+          "name": "Early Access Announcements"
+        }
+      ],
+      "ported": "2026-12-03",
+      "what": "The game itself. 'ported' is the date (yyyy-mm-dd) of the newest official patch note or announcement already reviewed. New game data (areas, campaign, items, mods, passive tree) usually reaches the app through PoB2 and Guia do Exilado; read the posts to know what to expect, and port directly only small data fixes the app owns (e.g. renamed areas or currency)."
     }
   ]
 }

@@ -4,8 +4,9 @@
 //   node tools/upstream_check.mjs --json          the same report as JSON
 //   node tools/upstream_check.mjs --mark gde=0.6.7   record a version as ported (edits upstreams.json)
 //   node tools/upstream_check.mjs --lock | --unlock  one agent run at a time (.auto/lock, stale after 4 h)
-// Reads only: GitHub release metadata (gh CLI when logged in, else the public API) and the version in the local PoB2
-// install's manifest.xml. It never writes to the PoB2 install.
+// Reads only: GitHub release metadata (gh CLI when logged in, else the public API), the version in the local PoB2
+// install's manifest.xml and the thread lists of the official PoE2 forums (kind "news": patch notes and announcements,
+// public pages, generic User-Agent, no cookies). It never writes to the PoB2 install.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, appendFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,6 +46,31 @@ function installedPob2() {
   try { return readFileSync(join(dir, 'manifest.xml'), 'utf8').match(/<Version number="([^"]+)"/)?.[1] ?? null; } catch { return null; }
 }
 
+/** Thread list of an official forum page: [{id, title, date (yyyy-mm-dd), url}]. Exported for the checks. */
+export function parseForum(html) {
+  const out = [];
+  const re = /class="title">\s*<a href="\/forum\/view-thread\/(\d+)">\s*([^<]+?)\s*<\/a>[\s\S]*?post_date">,\s*([^<]+)</g;
+  for (let m; (m = re.exec(html));) {
+    const t = new Date(m[3].trim() + ' UTC');
+    if (Number.isNaN(+t)) continue;
+    out.push({ id: m[1], title: m[2].replace(/&amp;/g, '&').replace(/&#039;|&apos;/g, "'").replace(/&quot;/g, '"'), date: t.toISOString().slice(0, 10), url: `https://www.pathofexile.com/forum/view-thread/${m[1]}` });
+  }
+  return out;
+}
+async function forumNews(u) {
+  const posts = [];
+  for (const f of u.forums) {
+    const r = await fetch(`https://www.pathofexile.com/forum/view-forum/${f.id}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', Accept: 'text/html' } });
+    const html = r.ok ? await r.text() : '';
+    const list = parseForum(html);
+    if (!list.length) throw new Error(`${u.id}: forum ${f.id} unreadable (HTTP ${r.status}${/cloudflare/i.test(html) ? ', Cloudflare challenge' : ''})`);
+    for (const p of list) posts.push({ ...p, forum: f.name });
+  }
+  const fresh = posts.filter((p) => p.date > u.ported).sort((a, b) => b.date.localeCompare(a.date));
+  const latest = posts.reduce((a, p) => (p.date > a ? p.date : a), u.ported);
+  return { latest, fresh };
+}
+
 function lock() {
   mkdirSync(AUTO, { recursive: true });
   if (existsSync(LOCK) && Date.now() - statSync(LOCK).mtimeMs < 4 * 3600e3) { console.log('locked: another update run is active (' + readFileSync(LOCK, 'utf8').trim() + ')'); process.exit(3); }
@@ -67,6 +93,16 @@ async function main() {
   }
   const report = [];
   for (const u of data.upstreams) {
+    if (u.kind === 'news') {
+      try {
+        const { latest, fresh } = await forumNews(u);
+        report.push({ id: u.id, name: u.name, kind: u.kind, ported: u.ported, latest, url: u.url, status: fresh.length ? 'news' : 'up-to-date', posts: fresh });
+      } catch (e) {
+        // the site sits behind Cloudflare: a blocked read is reported, not fatal for the other upstreams
+        report.push({ id: u.id, name: u.name, kind: u.kind, ported: u.ported, latest: '?', url: u.url, status: 'unreachable', error: String(e.message) });
+      }
+      continue;
+    }
     const rel = latestRelease(u.repo) ?? await latestReleasePublic(u.repo);
     const row = { id: u.id, name: u.name, repo: u.repo, kind: u.kind, ported: u.ported, latest: rel.version, date: rel.date, url: rel.url, status: 'up-to-date' };
     if (u.kind === 'engine') {
@@ -77,11 +113,15 @@ async function main() {
     } else if (cmpVersion(rel.version, u.ported) > 0) row.status = 'new';
     report.push(row);
   }
-  const todo = report.filter((r) => r.status !== 'up-to-date');
+  const todo = report.filter((r) => r.status !== 'up-to-date' && r.status !== 'unreachable');
   mkdirSync(AUTO, { recursive: true });
   appendFileSync(join(AUTO, 'checks.log'), `${new Date().toISOString()} ${report.map((r) => `${r.id}=${r.status}:${r.latest}`).join(' ')}\n`);
   if (args.includes('--json')) console.log(JSON.stringify({ todo: todo.length, report }, null, 2));
-  else for (const r of report) console.log(`${r.status.padEnd(14)} ${r.name}: ported ${r.ported}, latest ${r.latest}${r.installed ? `, installed ${r.installed}` : ''}${r.status !== 'up-to-date' ? `  ${r.url}` : ''}`);
+  else for (const r of report) {
+    console.log(`${r.status.padEnd(14)} ${r.name}: ported ${r.ported}, latest ${r.latest}${r.installed ? `, installed ${r.installed}` : ''}${r.status !== 'up-to-date' ? `  ${r.url}` : ''}`);
+    for (const p of r.posts ?? []) console.log(`               ${p.date} [${p.forum}] ${p.title}  ${p.url}`);
+    if (r.error) console.log(`               ${r.error}`);
+  }
   process.exitCode = todo.length ? 2 : 0;
 }
 
