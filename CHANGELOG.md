@@ -2,6 +2,28 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.4.0 (2026-12-05)
+
+Sincronizado com o Guia do Exilado 0.7.0.
+
+- Comparador PoB2: aperte Ctrl+Shift+C sobre um item no jogo para ver se ele melhora a build aberta no Planejador. Mostra
+  o veredito, uma nota de 0 a 100, dano, vida efetiva, resistências e avisos (perda de limite de resistência, falta de
+  atributos). Funciona também em Ferramentas → Comparador PoB2, colando o item. Botões Build, Mapa e Chefe mudam o
+  inimigo só para a comparação. Veredito do ExileLens.
+- Buscar upgrade (Ferramentas): escolha um espaço da build e o app procura no site de trade itens à venda que melhoram a
+  build, testando cada um no PoB. Ordene por ganho, custo-benefício, preço, dano ou vida efetiva; abra o anúncio, copie a
+  mensagem ou mande o item para o comparador. A busca espera os limites do site.
+- Conta do site de trade (Configurações → Checagem de preço): opcional. Entre no site oficial numa janela do app; o app
+  não vê sua senha e guarda a sessão criptografada neste Windows. Logado, o Buscar upgrade usa o peso de cada mod e
+  acha itens melhores. "Sair" apaga a sessão.
+- Campanha: os interlúdios saíram, a campanha termina no Ato 4 e as corridas salvas foram convertidas. O cronômetro
+  passa de ato um de cada vez e o seu nível confirma a troca de ato.
+- Mapas → Trade: monte a busca de waystones (tier, raridade, mods) e abra direto no site de trade.
+- Regex: bastões voltam a ser encontrados; salvar uma regex com o mesmo nome atualiza a anterior; apagar pede um segundo
+  clique; regex longa demais avisa em vez de copiar cortada.
+- Checagem de preço: mods locais de armas e armaduras (velocidade de ataque, defesas) buscam a versão certa no site.
+- Economia: favoritos sem preço aparecem como "sem preço"; valores muito pequenos mostram 2 dígitos.
+
 ## 0.3.2 (2026-12-04)
 
 - HUD da campanha com ímã na parte de baixo da tela: solte-o perto da borda inferior e ele gruda ali. Quando o passo
