@@ -863,8 +863,6 @@ export default {
   'nat.rules.text': 'Follows GGG\'s rules, as Guia do Exilado does: every key sent comes from one player key press, has one fixed function and does at most one game action; no reading the screen, the memory or the game process; Client.txt is only read.',
 
   // Task 5: Campanha tab and HUD (Guia do Exilado's keys; 'cmp.x.*' are new)
-  'act.interlude': 'Interlude {n}',
-  'act.interludeShort': 'Int. {n}',
   'act.short': 'Act {n}',
   'acts.steps': '{done} of {total} steps',
   'camp.actShort': 'Act',
@@ -1584,7 +1582,6 @@ export default {
   'camp.r.rewards': 'Rewards',
   'camp.r.done': 'Completed',
   'camp.r.allActs': 'All',
-  'camp.r.interludes': 'Interludes',
   'camp.r.all': 'All',
   'camp.r.behind': 'Should have by now',
   'camp.r.ahead': 'Still to get',
@@ -1603,4 +1600,6 @@ export default {
   'builds.x.issueNew': 'Build suggestion',
   'builds.x.issueFix': 'Fix for build {name}',
   'import.fromBuild': 'Build <b>{name}</b>: in the creator\'s guide, use the export to Path of Building (PoB) button, copy the code and paste it below.',
+  // GdE 0.7.0 timer
+  'timer.reason.off': 'timer turned off in settings',
 };

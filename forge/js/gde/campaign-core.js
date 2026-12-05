@@ -3,8 +3,12 @@
 // performance rows). Pure functions and a small engine object with an injectable clock, so
 // tools/gde_campaign_check.mjs can replay a session in node.
 
-export const TIMER_ACTS = 7; // Acts 1–4 + Interludes 1–3
+/** Story acts the app knows (1 to 6); an act with no guide steps is not shown (GdE 0.7.0 campaign-acts.ts). */
+export const TIMER_ACTS = 6;
 const ENDGAME_ACT = 8;
+/** Runs saved before 03/12/2026 had 7 slots: acts 1–4 and the three interludes (removed from the game). */
+const LEGACY_SLOTS = 7;
+const LEGACY_LAST_ACT = 4;
 const MANUAL_GRACE_MS = 2000;
 const SYNC_LOOKAHEAD = 8;
 const RESPAWN_MS = 5 * 60 * 1000;
@@ -27,15 +31,16 @@ export const flatten = (guide) => (guide?.acts ?? []).flatMap((a) => a.steps.map
 /** areas.json list -> Map(id -> area). */
 export const areaMap = (areas) => new Map((areas ?? []).map((a) => [a.id, a]));
 
-/** Act (1..7) of a log area; 8 = endgame. */
+/** Act (1..6) of a log area; 8 = endgame. */
 export function actOf(areas, id) {
   if (!id) return null;
   const a = areas.get(id.toLowerCase());
   if (a) return a.act;
-  const m = /^c?_?g(\d)_/.exec(id) || /^p(\d)_/.exec(id);
-  if (!m) return null;
-  return id.startsWith('p') ? 4 + Number(m[1]) : Number(m[1]);
+  const m = /^c?_?g(\d)_/.exec(id);
+  return m ? Number(m[1]) : null;
 }
+/** Last act of the campaign right now: the last one with guide steps (4 until acts 5 and 6 get theirs). */
+export const lastActOf = (steps) => (steps?.length ? Math.min(TIMER_ACTS, Math.max(1, ...steps.map((s) => s.act))) : TIMER_ACTS);
 export const isTown = (id) => !!id && (/_town$/.test(id) || /^hideout/.test(id));
 export const isHideout = (id) => !!id && /^hideout/i.test(id);
 /** The step happens in a town (vendor there). */
@@ -127,7 +132,7 @@ export function createEngine(opts) {
       // character in another act (logged a character already in Act 3): jump there. Backwards only right after
       // opening the app or a login, so a waypoint trip to an earlier act never undoes progress.
       const act = actOf(opts.areas, areaId);
-      if (act && act <= 7 && act !== cur.act && (act > cur.act || backward)) {
+      if (act && act <= TIMER_ACTS && act !== cur.act && (act > cur.act || backward)) {
         const list = steps();
         let k = list.findIndex((s) => s.act === act && s.area === areaId);
         if (k < 0) k = list.findIndex((s) => s.act === act);
@@ -211,10 +216,34 @@ export function optionalOf(o, names) {
 
 // ---------------------------------------------------------------- timer (GdE TimerService)
 
+/**
+ * Converts a run saved with the interludes (GdE 0.7.0 migrateRun): only acts 1–4 are kept. A run that was already
+ * past act 4 is done.
+ */
+export function migrateRun(r, currentAct = 1) {
+  if (!r || r.lastAct || r.acts?.length !== LEGACY_SLOTS) return { run: r, currentAct };
+  const acts = [...r.acts.slice(0, LEGACY_LAST_ACT), ...Array(TIMER_ACTS - LEGACY_LAST_ACT).fill(0)];
+  const pastLast = currentAct > LEGACY_LAST_ACT;
+  return { run: { ...r, acts, lastAct: LEGACY_LAST_ACT, finished: r.finished || pastLast }, currentAct: Math.min(currentAct, LEGACY_LAST_ACT) };
+}
+/** Migrates the saved timer and history in place; true when something changed (then save it). */
+export function migrateTimer(st) {
+  const before = st.timer?.run;
+  const cur = before ? migrateRun(before, st.timer.currentAct || 1) : { run: null, currentAct: st.timer?.currentAct || 1 };
+  let changed = cur.run !== before;
+  const history = (st.history ?? []).map((r) => { const m = migrateRun(r).run; if (m !== r) changed = true; return m; });
+  // A run that was in an interlude when the app updated is a finished campaign now: it goes into the records too.
+  const ended = cur.run && cur.run.finished && before && !before.finished ? cur.run : null;
+  st.history = ended && !history.some((r) => r.id === ended.id) ? [ended, ...history].slice(0, 50) : history;
+  st.timer = { ...(st.timer ?? {}), run: cur.run, currentAct: cur.currentAct };
+  return changed;
+}
+
 export const newRun = () => ({ id: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, startedAt: new Date().toISOString(), acts: Array(TIMER_ACTS).fill(0), finished: false });
 
 /** Why the timer is not counting now ('' = counting). ctx: { manual, atLogin, areaId, env: { available, poeFocused, idleSec } } */
 export function pauseReason(t, ctx) {
+  if (!t.enabled) return 'off';
   if (ctx.manual) return 'manual';
   if (ctx.atLogin) return 'login';
   if (t.pauseInHideout && isHideout(ctx.areaId)) return 'hideout';
@@ -228,19 +257,24 @@ export function timerStatus(run, reason) {
   return reason ? 'paused' : 'running';
 }
 export const totalSeconds = (run) => (run?.acts ?? []).reduce((a, b) => a + b, 0);
-export const actSeconds = (run, act) => (!run ? 0 : run.finished ? run.acts[TIMER_ACTS - 1] ?? 0 : run.acts[act - 1] ?? 0);
+export const actSeconds = (run, act, lastAct = TIMER_ACTS) => (!run ? 0 : run.finished ? run.acts[(run.lastAct ?? lastAct) - 1] ?? 0 : run.acts[act - 1] ?? 0);
 
-/** Timer state after entering an area: { start: true } on a fresh run in g1_1, new act split, or finish at the endgame. */
-export function timerOnArea(tm, t, areaId, areas) {
+/**
+ * Timer state after entering an area (GdE 0.7.0 onArea): { start: true } on a fresh run in g1_1, the next act's split,
+ * or the end of the campaign past its last act. One act at a time: a bigger jump is most likely another character.
+ */
+export function timerOnArea(tm, t, areaId, areas, lastAct = TIMER_ACTS) {
   if (t.enabled && t.autoStart && areaId === 'g1_1' && (!tm.run || tm.run.finished)) return { ...tm, start: true };
   if (!tm.run || tm.run.finished) return tm;
   const act = actOf(areas, areaId);
   if (!act) return tm;
-  if (act >= ENDGAME_ACT) {
-    const done = { ...tm.run, finished: true };
+  if (act >= ENDGAME_ACT || act > lastAct) {
+    // only a run that got to the last act: another character standing there does not finish the campaign
+    if (tm.currentAct < lastAct) return tm;
+    const done = { ...tm.run, finished: true, lastAct: Math.max(tm.run.lastAct ?? lastAct, tm.currentAct) };
     return { ...tm, run: done, history: [done, ...tm.history.filter((x) => x.id !== done.id)].slice(0, 50), split: true };
   }
-  if (act > tm.currentAct) return { ...tm, currentAct: act, split: true };
+  if (act === tm.currentAct + 1) return { ...tm, currentAct: act, split: true };
   return tm;
 }
 
@@ -250,9 +284,11 @@ export function timerOnArea(tm, t, areaId, areas) {
  * 20 min, under 20 min counted) just takes the new character; an older one goes to the history and a new run starts
  * with the minutes since the character entered the first area (up to 10). Returns { tm, archived } or null (no change).
  */
-export function timerOnLevel(tm, character, level, act, nowMs, firstAreaAt) {
+export function timerOnLevel(tm, character, level, act, nowMs, firstAreaAt, lastAct = TIMER_ACTS) {
   const r = tm.run;
   if (!r || r.finished || !character) return null;
+  // the run owner levelling up in a later act confirms a jump that timerOnArea does not accept on its own (GdE 0.7.0)
+  if (r.character === character) return (act ?? 0) <= lastAct && (act ?? 0) > tm.currentAct ? { tm: { ...tm, currentAct: act }, split: true } : null;
   if (!r.character) return level > 2 ? { tm: { ...tm, run: { ...r, character } } } : null;
   if (r.character === character || level > 2) return null;
   if ((act ?? 1) > 1) return null;
@@ -353,22 +389,16 @@ export const KIND_WORDS = {
   passive: 'pontos passivos passive points', spirit: 'espirito spirit', resist: 'resistencia resistance',
   life: 'vida life', mana: 'mana', choice: 'bonus escolha choice', other: 'outros other',
 };
-/** "act 3", "ato 3": filters by act number (a lone digit would also match "+2", "30%"...). 5 to 7 are the interludes. */
-const ACT_RE = /\b(?:ato|act)\s*([1-7])\b/;
-const NUM = '([1-3]|i{1,3})(?![\\p{L}\\d])';
-/** "interlude", "interlúdios", "int. II", "int 2": one interlude or all three. "int" alone is Intelligence. */
-const INTERLUDE_RE = new RegExp(`\\b(?:interlud(?:io|e)s?(?!\\p{L})(?:\\s*${NUM})?|int\\.(?:\\s*${NUM})?|int(?:\\s+|(?=\\d))${NUM})`, 'u');
+/** "act 3", "ato 3": filters by act number, 1 to 6 (a lone digit would also match "+2", "30%"...). */
+const ACT_RE = /\b(?:ato|act)\s*([1-6])\b/;
 
 /** Search of the permanent rewards: every word typed must appear, ignoring case and accents. */
 export function rewardMatcher(query) {
   let rest = plainText(query);
-  const interlude = INTERLUDE_RE.exec(rest);
-  const act = interlude ? null : ACT_RE.exec(rest);
-  let acts = null;
-  const typed = interlude?.slice(1).find(Boolean);
-  if (interlude) acts = typed ? [4 + (Number(typed) || typed.length)] : [5, 6, 7];
-  else if (act) acts = [Number(act[1])];
-  rest = rest.replace((interlude ?? act)?.[0] ?? '', ' ');
+  const act = ACT_RE.exec(rest);
+  const acts = act ? [Number(act[1])] : null;
+  rest = rest.replace(act?.[0] ?? '', ' ');
+  // a lone "int" is Intelligence: as a loose substring it would also match "points" and "interact"
   const words = rest.split(/\s+/).filter(Boolean).map((w) => (w === 'int' ? 'intelligence' : w));
   return (itemAct, texts) => {
     if (acts && !acts.includes(itemAct)) return false;
@@ -377,11 +407,11 @@ export function rewardMatcher(query) {
   };
 }
 
-/** Acts with at least one row that passes the filters (act 0 = all, 5 = the interludes); counters are of the whole act. */
+/** Acts with at least one row that passes the filters (act 0 = all); counters are of the whole act. */
 export function rewardGroups(rows, { act = 0, status = 'all', query = '' }, textsOf) {
   const match = query.trim() ? rewardMatcher(query.trim()) : null;
   const shown = rows.filter((r) => {
-    if (act && (act === 5 ? r.b.act < 5 : r.b.act !== act)) return false;
+    if (act && r.b.act !== act) return false;
     if (status !== 'all' && r.behind !== (status === 'behind')) return false;
     return !match || match(r.b.act, textsOf(r));
   });

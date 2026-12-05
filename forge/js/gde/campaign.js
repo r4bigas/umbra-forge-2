@@ -23,6 +23,8 @@ const DEFAULT_CFG = {
 const savedCfg = load('campaign.cfg', {});
 const cfg = Object.fromEntries(Object.entries(DEFAULT_CFG).map(([k, v]) => [k, { ...v, ...(savedCfg[k] ?? {}) }]));
 const st = load('campaign.v1', { stepId: null, timer: { run: null, currentAct: 1, manualPause: false }, history: [] });
+// runs saved with the interludes (7 slots) become acts 1–4 (GdE 0.7.0)
+if (C.migrateTimer(st)) save('campaign.v1', st);
 const log = { areaId: null, areaLevel: null, character: '', className: '', level: null, atLogin: false, status: null };
 let env = { available: false, poeFocused: true, idleSec: 0 };
 let data = null; // { all, areas, bonuses }
@@ -46,8 +48,10 @@ const persist = () => save('campaign.v1', st);
 const saveCfg = () => save('campaign.cfg', cfg);
 const names = () => ({ gameName, pt: getLang() === 'pt', localize, en: uiLang() === 'en' });
 const areaName = (id) => (id ? gameName(data?.areas.get(id)?.name ?? id, 'areas') : '');
-export const actLabel = (act, short = false) => (act >= 5 && act <= 7 ? t(short ? 'act.interludeShort' : 'act.interlude', { n: act - 4 }) : t('act.short', { n: act }));
-const shortAct = (act) => { const rom = ['I', 'II', 'III', 'IV', 'I', 'II', 'III'][act - 1] ?? String(act); return act >= 5 ? 'Int. ' + rom : rom; };
+export const actLabel = (act) => t('act.short', { n: act });
+const shortAct = (act) => ['I', 'II', 'III', 'IV', 'V', 'VI'][act - 1] ?? String(act);
+/** Last act with guide steps (4 until acts 5 and 6 get theirs). */
+const lastAct = () => C.lastActOf(data?.all);
 const favCount = () => load('regex.saved', []).filter((x) => x?.fav && x.variants?.length).length;
 
 // ---------------------------------------------------------------- timer
@@ -55,7 +59,7 @@ const reason = () => C.pauseReason(cfg.timer, { manual: st.timer.manualPause, at
 const status = () => C.timerStatus(st.timer.run, reason());
 function startTimer() {
   if (st.timer.run && !st.timer.run.finished) { st.timer.manualPause = false; persist(); return changed(); }
-  st.timer = { run: C.newRun(), currentAct: Math.min(C.TIMER_ACTS, Math.max(1, C.actOf(data.areas, log.areaId) ?? 1)), manualPause: false };
+  st.timer = { run: C.newRun(), currentAct: Math.min(lastAct(), Math.max(1, C.actOf(data.areas, log.areaId) ?? 1)), manualPause: false };
   persist(); changed();
 }
 function togglePause() { if (!st.timer.run) return startTimer(); st.timer.manualPause = !st.timer.manualPause; persist(); changed(); }
@@ -67,7 +71,7 @@ function tick() {
   const delta = Math.min(2, (now - lastTick) / 1000); // the PC slept: do not add that time
   lastTick = now;
   const run = st.timer.run;
-  if (!cfg.timer.enabled || !run || run.finished || reason()) return;
+  if (!run || run.finished || reason()) return;
   run.acts[st.timer.currentAct - 1] += delta;
   if (now - lastSave > 5000) { lastSave = now; persist(); }
   liveTimer();
@@ -97,7 +101,7 @@ function onLog(ev) {
       if (!ev.initial && ev.areaId === 'g1_1') firstAreaAt = Date.now(); // a new character's first minutes count
       engine?.onArea(ev.areaId, !!ev.initial);
       if (!ev.initial && data) {
-        const next = C.timerOnArea({ run: st.timer.run, currentAct: st.timer.currentAct, history: st.history }, cfg.timer, ev.areaId, data.areas);
+        const next = C.timerOnArea({ run: st.timer.run, currentAct: st.timer.currentAct, history: st.history }, cfg.timer, ev.areaId, data.areas, lastAct());
         if (next.start) startTimer();
         else {
           st.timer.run = next.run; st.timer.currentAct = next.currentAct; st.history = next.history;
@@ -112,12 +116,12 @@ function onLog(ev) {
       log.character = ev.character; log.className = ev.className; log.level = ev.level;
       if (!ev.initial && data) {
         const r = C.timerOnLevel({ run: st.timer.run, currentAct: st.timer.currentAct, manualPause: st.timer.manualPause, history: st.history },
-          ev.character, ev.level, C.actOf(data.areas, log.areaId), Date.now(), firstAreaAt);
+          ev.character, ev.level, C.actOf(data.areas, log.areaId), Date.now(), firstAreaAt, lastAct());
         if (r) {
           st.timer = { run: r.tm.run, currentAct: r.tm.currentAct, manualPause: r.tm.manualPause };
           st.history = r.tm.history;
           persist();
-          if (r.archived) exportCsv(true);
+          if (r.archived || r.split) exportCsv(true);
         }
       }
       break;
@@ -130,7 +134,7 @@ function onLog(ev) {
 
 // ---------------------------------------------------------------- HUD (GdE HudSyncService)
 function inGame() {
-  const camp = !!log.areaId && (C.actOf(data.areas, log.areaId) ?? 99) <= 7 && !C.isHideout(log.areaId);
+  const camp = !!log.areaId && (C.actOf(data.areas, log.areaId) ?? 99) <= C.TIMER_ACTS && !C.isHideout(log.areaId);
   return !!log.areaId && !log.atLogin && (!cfg.hud.hideOutsideCampaign || camp);
 }
 function snapshot() {
@@ -157,7 +161,7 @@ function snapshot() {
     optionalFocus: !!focus,
     vendorTip: town && favs ? { count: favs, key: '' } : null,
     hasPrev: engine.hasPrev(), hasNext: engine.hasNext(),
-    timer: { enabled: cfg.timer.enabled && cfg.hud.showTimers, total: C.formatSeconds(C.totalSeconds(st.timer.run)), act: C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct)), state: status(), reason: r ? t('timer.reason.' + r) : '' },
+    timer: { enabled: cfg.timer.enabled && cfg.hud.showTimers, total: C.formatSeconds(C.totalSeconds(st.timer.run)), act: C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct, lastAct())), state: status(), reason: r ? t('timer.reason.' + r) : '' },
     level: { char: lvl.char, area: lvl.area, diff: lvl.diffLabel, state: lvl.state, recommended: lvl.recommended },
     opacity: cfg.hud.opacity,
   };
@@ -340,7 +344,7 @@ function progressView() {
         <ol class="cp-qlist">${list}</ol>
       </aside>
       <section class="panel cp-detail">
-        <div class="cp-art"><img src="../assets/gde/art/ato-${Math.min(step?.act ?? 1, 7)}.webp" alt="" draggable="false"></div>
+        <div class="cp-art"><img src="../assets/gde/art/${(step?.act ?? 1) >= 8 ? "endgame" : "ato-" + Math.min(step?.act ?? 1, 4)}.webp" alt="" draggable="false"></div>
         <div class="cp-in">${detail}</div>
       </section>
     </div>
@@ -349,7 +353,7 @@ function progressView() {
       <div class="cp-clock">
         <button type="button" class="icon-btn" data-act="${s === 'idle' || s === 'finished' ? 'timer-start' : 'timer-pause'}" title="${esc(t(s === 'running' ? 'timer.pause' : 'timer.resume'))}" aria-label="${esc(t(s === 'running' ? 'timer.pause' : 'timer.resume'))}">${gi(s === 'running' ? 'pause' : 'play', 15)}</button>
         <div><span class="cp-total${s === 'paused' ? ' paused' : ''}" data-live="total">${C.formatSeconds(C.totalSeconds(st.timer.run))}</span>
-          <span class="cp-sub">${t('camp.actShort')} <span data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct))}</span> · ${cur + 1} / ${steps.length} ${t('camp.stepsWord')}</span></div>
+          <span class="cp-sub">${t('camp.actShort')} <span data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct, lastAct()))}</span> · ${cur + 1} / ${steps.length} ${t('camp.stepsWord')}</span></div>
       </div>
     </footer>`;
 }
@@ -371,7 +375,7 @@ function rewardsView() {
   const textsOf = ({ b, kind }) => [C.KIND_WORDS[kind], b.written, b.title, b.where, localize(b.where), data.areas.get(b.area)?.name, areaName(b.area), b.how, ...(b.options ?? []), b.warn];
   const groups = C.rewardGroups(rows, R, textsOf);
   const searching = !!R.query.trim();
-  const actName = (a) => (a === 0 ? t('camp.r.allActs') : a === 5 ? t('camp.r.interludes') : actLabel(a));
+  const actName = (a) => (a === 0 ? t('camp.r.allActs') : actLabel(a));
   const stat = (cls, icon, n, label) => `<div class="rw-stat ${cls}"><span class="n">${gi(icon, 18)} ${n}</span><span class="l">${esc(label)}</span></div>`;
   const list = groups.map((g) => {
     const shown = searching || !R.closed.has(g.act);
@@ -393,7 +397,7 @@ function rewardsView() {
     <div class="cp-bar"><span style="width:${tot.pct}%"></span></div>
     <div class="rw-search"><input type="text" data-in="rw-query" value="${esc(R.query)}" placeholder="${esc(t('camp.search'))}" aria-label="${esc(t('camp.search'))}" spellcheck="false">
       ${R.query ? `<button type="button" class="linkish" data-act="rw-clear">${t('camp.searchClear')}</button>` : ''}</div>
-    <nav class="rw-chips">${[0, 1, 2, 3, 4, 5].map((a) => `<button type="button" class="${R.act === a ? 'on' : ''}" aria-pressed="${R.act === a}" data-act="rw-actf" data-v="${a}">${esc(actName(a))}</button>`).join('')}</nav>
+    <nav class="rw-chips">${[0, ...Array.from({ length: lastAct() }, (_, i) => i + 1)].map((a) => `<button type="button" class="${R.act === a ? 'on' : ''}" aria-pressed="${R.act === a}" data-act="rw-actf" data-v="${a}">${esc(actName(a))}</button>`).join('')}</nav>
     <nav class="rw-chips small">${['all', 'behind', 'ahead'].map((x) => `<button type="button" class="${R.status === x ? 'on' : ''}" aria-pressed="${R.status === x}" data-act="rw-status" data-v="${x}">${t('camp.r.' + x)}</button>`).join('')}</nav>
     ${list || `<p class="muted">${t('camp.searchNone')}</p>`}`;
 }
@@ -411,7 +415,7 @@ function perfView() {
   const pct = steps.length ? ((engine.index() + 1) / steps.length) * 100 : 0;
   return `<section class="cp-stats">
       <div class="panel"><span>${t('camp.totalTime')}</span><b data-live="total">${C.formatSeconds(C.totalSeconds(st.timer.run))}</b></div>
-      <div class="panel"><span>${t('camp.actTime')}</span><b data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct))}</b></div>
+      <div class="panel"><span>${t('camp.actTime')}</span><b data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct, lastAct()))}</b></div>
       <div class="panel"><span>${best ? t('camp.bestRun') : t('camp.progress')}</span><b>${best ? C.formatSeconds(C.totalSeconds(best)) : pct.toFixed(0) + '%'}</b></div>
       ${od != null ? `<div class="panel"><span>${t('camp.compare')}</span><b class="${od < 0 ? 'good' : 'bad'}">${C.signed(od)}</b></div>` : ''}
     </section>
@@ -470,7 +474,7 @@ function liveTimer() {
   cancelAnimationFrame(liveRaf);
   liveRaf = requestAnimationFrame(() => {
     for (const el of root.querySelectorAll('[data-live="total"]')) el.textContent = C.formatSeconds(C.totalSeconds(st.timer.run));
-    for (const el of root.querySelectorAll('[data-live="act"]')) el.textContent = C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct));
+    for (const el of root.querySelectorAll('[data-live="act"]')) el.textContent = C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct, lastAct()));
   });
   syncHud();
 }

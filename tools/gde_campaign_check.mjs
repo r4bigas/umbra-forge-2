@@ -90,7 +90,9 @@ e.goTo(all[all.length - 1].id); assert.equal(e.hasNext(), false);
 
 // ---------------------------------------------------------------- data helpers
 assert.equal(C.actOf(areas, 'g2_1'), 2);
-assert.equal(C.actOf(areas, 'p1_9'), 5, 'interlude areas by prefix');
+assert.equal(C.actOf(areas, 'p1_9'), null, 'no interludes since GdE 0.7.0');
+assert.equal(C.lastActOf(all), 4, 'the guide ends with act 4 (GdE 0.7.0)');
+assert.equal(C.lastActOf([]), C.TIMER_ACTS, 'guide not loaded: no act is the last one');
 assert.equal(C.actOf(areas, 'hideoutfelled'), null);
 assert.ok(C.isTown('g1_town') && C.isTown('hideoutship') && !C.isTown('g1_2'));
 assert.ok(C.isHideout('hideoutship') && !C.isHideout('g1_town'));
@@ -138,8 +140,34 @@ let n = C.timerOnArea(tm, T, 'g2_1', areas);
 assert.equal(n.currentAct, 2); assert.equal(n.split, true);
 assert.equal(C.timerOnArea(n, T, 'g1_2', areas).currentAct, 2, 'going back does not reopen an act');
 n = C.timerOnArea(n, T, 'g1_town', areas);
-const fin = C.timerOnArea({ ...n, currentAct: 7 }, T, 'g8_1x', new Map([['g8_1x', { id: 'g8_1x', act: 8 }]]));
-assert.equal(fin.run.finished, true); assert.equal(fin.history[0].id, tm.run.id);
+assert.equal(C.timerOnArea(n, T, 'g4_1', areas, 4).currentAct, 2, 'one act at a time: a jump of two is another character');
+assert.equal(C.timerOnArea(n, T, 'g3_1', areas, 4).currentAct, 3);
+const end8 = new Map([['g8_1x', { id: 'g8_1x', act: 8 }]]);
+assert.equal(C.timerOnArea(n, T, 'g8_1x', end8, 4).run.finished, false, 'the endgame before the last act does not finish the run');
+const fin = C.timerOnArea({ ...n, currentAct: 4 }, T, 'g8_1x', end8, 4);
+assert.equal(fin.run.finished, true); assert.equal(fin.history[0].id, tm.run.id); assert.equal(fin.run.lastAct, 4);
+assert.equal(C.actSeconds({ ...fin.run, acts: [1, 2, 3, 40, 0, 0] }, 1, 4), 40, 'a finished run shows its last act');
+assert.equal(C.timerOnArea({ ...n, currentAct: 4 }, T, 'g5_1', new Map([['g5_1', { id: 'g5_1', act: 5 }]]), 4).run.finished, true, 'an act with no guide yet ends the campaign');
+// the run owner levelling up two acts later confirms the jump (GdE 0.7.0 onLevel)
+const own = { ...n, run: { ...n.run, character: 'Me' } };
+assert.equal(C.timerOnLevel(own, 'Me', 30, 4, Date.now(), 0, 4).tm.currentAct, 4);
+assert.equal(C.timerOnLevel(own, 'Me', 30, 2, Date.now(), 0, 4), null);
+assert.equal(C.pauseReason({ ...T, enabled: false }, { env }), 'off', 'timer off shows as paused');
+// runs saved with the interludes (7 slots) become acts 1–4 (GdE 0.7.0 migrateRun)
+{
+  const old = { id: 'a', startedAt: '2026-11-01T00:00:00Z', acts: [10, 20, 30, 40, 50, 60, 70], finished: true };
+  const live = { id: 'b', startedAt: '2026-11-02T00:00:00Z', acts: [10, 20, 30, 40, 5, 0, 0], finished: false };
+  const st = { timer: { run: live, currentAct: 5, manualPause: false }, history: [old] };
+  assert.equal(C.migrateTimer(st), true);
+  assert.deepEqual(st.history[1].acts, [10, 20, 30, 40, 0, 0]);
+  assert.equal(st.timer.run.finished, true, 'a run in an interlude is a finished campaign now');
+  assert.equal(st.timer.currentAct, 4);
+  assert.equal(st.history[0].id, 'b', 'and goes into the records');
+  assert.equal(C.migrateTimer(st), false, 'migrating twice changes nothing');
+  const young = { timer: { run: { ...live, id: 'c', finished: false }, currentAct: 2 }, history: [] };
+  C.migrateTimer(young);
+  assert.equal(young.timer.run.finished, false); assert.equal(young.timer.run.acts.length, C.TIMER_ACTS);
+}
 assert.equal(C.timerStatus(null, ''), 'idle');
 assert.equal(C.timerStatus(tm.run, 'focus'), 'paused');
 assert.equal(C.formatSeconds(3725), '1:02:05');
@@ -148,8 +176,8 @@ assert.equal(C.signed(-65), '−01:05');
 const csv = C.timerCsv(fin.history, null, (i) => `Ato ${i}`, 'pt-BR', 'sim', 'não');
 assert.ok(csv.startsWith('"Data";"Ato 1"'));
 assert.ok(csv.includes('"10:00"') && csv.includes('"sim"'));
-const best = C.bestRun([{ ...fin.run, acts: [1, 1, 1, 1, 1, 1, 1] }, fin.run, { ...fin.run, finished: false, acts: [0, 0, 0, 0, 0, 0, 0] }]);
-assert.equal(C.totalSeconds(best), 7, 'best = smallest finished total');
+const best = C.bestRun([{ ...fin.run, acts: [1, 1, 1, 1, 1, 1] }, fin.run, { ...fin.run, finished: false, acts: [0, 0, 0, 0, 0, 0] }]);
+assert.equal(C.totalSeconds(best), 6, 'best = smallest finished total');
 
 // permanent bonuses and performance rows
 const p0 = C.permanent(all, bonuses, all[0].id);
@@ -177,11 +205,11 @@ const bsteps = C.bonusSteps(all, bonuses);
 assert.equal(bsteps.reduce((n, x) => n + C.bonusesOfStep(bsteps, x.stepId).filter((b) => b === x.b).length, 0), bonuses.length, 'each bonus shows on one step');
 const textsOf = ({ b, kind }) => [C.KIND_WORDS[kind], b.title, b.where, b.how];
 assert.ok(C.rewardGroups(rw0, { act: 3 }, textsOf).every((g) => g.act === 3));
-assert.ok(C.rewardGroups(rw0, { act: 5 }, textsOf).every((g) => g.act >= 5));
+assert.equal(C.rewardGroups(rw0, { act: 5 }, textsOf).length, 0, 'no act 5 rewards yet');
 assert.equal(C.rewardGroups(rw0, { status: 'behind' }, textsOf).length, 0);
 const resAct2 = C.rewardGroups(rw0, { query: 'resistência ato 2' }, textsOf);
 assert.ok(resAct2.length === 1 && resAct2[0].act === 2 && resAct2[0].rows.every((r) => r.kind === 'resist'), 'kind word + act in the search');
-assert.ok(C.rewardMatcher('int 2')(6, ['x']) && !C.rewardMatcher('int 2')(5, ['x']), 'interlude 2 = act 6');
+assert.ok(C.rewardMatcher('ato 2')(2, ['x']) && !C.rewardMatcher('ato 2')(3, ['x']), 'act filter in the search');
 assert.ok(C.rewardMatcher('int')(1, ['+5 to Intelligence']) && !C.rewardMatcher('int')(1, ['passive points']), 'int alone = Intelligence');
 
 assert.deepEqual(C.titleParts('Fale com Renly'), { pre: 'Fale com Renly', hl: '', post: '' });
