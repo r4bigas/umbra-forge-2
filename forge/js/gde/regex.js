@@ -40,7 +40,7 @@ const S = {
   saveName: '', done: '', modQuery: '',
   libFilter: '', libSection: null, libSel: null,
   savedFilter: '', catFilter: '', filtersOpen: false, importing: null, editing: null, editVariants: '',
-  savedOpen: new Set(), dragId: null,
+  savedOpen: new Set(), dragId: null, delArmed: '',
   // GdE 0.6.6 builders for tablets, relics and item bases (category of the Criar view)
   cat: 'vendor', mod: { tablet: null, relic: null, base: null }, baseQuery: '', statQuery: '',
 };
@@ -62,6 +62,15 @@ function getSaved() {
     save('regex.seeded', true);
   }
   return savedList;
+}
+/** Saves a search; the same search saved again updates the entry it already has (GdE 0.7.0: no duplicates). */
+function addSaved(entry) {
+  const key = entry.variants.join('
+');
+  const old = getSaved().find((s) => s.variants.join('
+') === key);
+  const next = old ? { ...old, name: entry.name, fav: entry.fav || old.fav } : entry;
+  setSaved([next, ...getSaved().filter((s) => s !== old)]);
 }
 function setSaved(list) {
   savedList = list;
@@ -150,7 +159,11 @@ function confirmBtn(which) {
   setTimeout(() => { if (S.done === which) { S.done = ''; paint(); } }, 1800);
 }
 
-const writeClip = (text) => copyText(text, ctx?.toast);
+/** A search longer than the game's box is not copied: the game would cut it (GdE 0.7.0). */
+const writeClip = (text) => {
+  if (text.length > SEARCH_LIMIT) { ctx?.toast(t('regex.tooLong', { n: text.length, max: SEARCH_LIMIT }), false, true); return Promise.resolve(false); }
+  return copyText(text, ctx?.toast);
+};
 
 async function copyNow() {
   const { text } = result();
@@ -163,7 +176,7 @@ function saveVendor(fav) {
   const name = (S.saveName.trim() || suggestedName()).trim();
   if (!text || !name) return;
   confirmBtn(fav ? 'star' : 'save');
-  setSaved([{ id: uid(), name, category: t('camp.vendor'), variants: [text], fav }, ...getSaved()]);
+  addSaved({ id: uid(), name, category: t('camp.vendor'), variants: [text], fav });
 }
 
 // ---------------------------------------------------------------- tablets, relics and item bases (GdE 0.6.6 mod-regex)
@@ -285,7 +298,7 @@ function modSave(fav) {
   const { chosen, pickedLines, r } = modCurrent();
   if (!r.text) return;
   confirmBtn(fav ? 'star' : 'save');
-  setSaved([{ id: uid(), kind: S.cat, name: (S.saveName.trim() || modName(chosen, pickedLines)).slice(0, 80), category: t('regex.x.cat.' + S.cat), variants: [r.text], fav }, ...getSaved()]);
+  addSaved({ id: uid(), kind: S.cat, name: (S.saveName.trim() || modName(chosen, pickedLines)).slice(0, 80), category: t('regex.x.cat.' + S.cat), variants: [r.text], fav });
 }
 function modClick(act, b) {
   const sel = modSel();
@@ -551,7 +564,7 @@ function savedView() {
     <button type="button" class="icon-btn sm rx-fav" aria-pressed="${!!s.fav}" data-act="fav" data-id="${s.id}" title="${t('regex.x.favouriteQuickAccess')}" aria-label="${t('regex.x.favourite2')}">${gi('star', 19)}</button>
     <button type="button" class="icon-btn sm" data-act="copy-saved" data-id="${s.id}" title="${t('regex.copy')}" aria-label="${t('regex.copy')}">${gi('copy', 18)}</button>
     <button type="button" class="icon-btn sm" data-act="edit" data-id="${s.id}" title="${t('tools.edit')}" aria-label="${t('tools.edit')}">${gi('edit', 17)}</button>
-    ${del ? `<button type="button" class="icon-btn sm rx-del" data-act="del" data-id="${s.id}" title="${t('regex.delete')}" aria-label="${t('regex.delete')}">${gi('trash', 17)}</button>` : ''}`;
+    ${del ? (S.delArmed === s.id ? `<button type="button" class="btn sm danger rx-del" data-act="del" data-id="${s.id}">${t('regex.deleteConfirm')}</button>` : `<button type="button" class="icon-btn sm rx-del" data-act="del" data-id="${s.id}" title="${t('regex.delete')}" aria-label="${t('regex.delete')}">${gi('trash', 17)}</button>`) : ''}`;
   const lines = S.editVariants.split(/\r?\n/);
   return `<div class="rx-saved">
     <div class="rx-toolbar">
@@ -671,7 +684,12 @@ function onClick(e) {
     case 'edit': { const s = one(); if (s) { S.editing = { ...s }; S.editVariants = s.variants.join('\n'); } break; }
     case 'edit-cancel': S.editing = null; break;
     case 'edit-save': return saveEditing();
-    case 'del': return setSaved(getSaved().filter((s) => s.id !== id));
+    case 'del': {
+      // the first click arms the button, the second deletes (GdE 0.7.0: deleting asks first)
+      if (S.delArmed !== id) { S.delArmed = id; setTimeout(() => { if (S.delArmed === id) { S.delArmed = ''; paint(); } }, 3000); break; }
+      S.delArmed = '';
+      return setSaved(getSaved().filter((s) => s.id !== id));
+    }
     case 'fav': return setSaved(getSaved().map((s) => (s.id === id ? { ...s, fav: !s.fav } : s)));
     case 'copy-saved': return void copy(one()?.variants[0] ?? '');
     case 'show-rx': toggle(S.savedOpen, id); break;

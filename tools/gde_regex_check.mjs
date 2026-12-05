@@ -1,7 +1,7 @@
 // Self-check for the Regex tab's search builder (ported from Guia do Exilado). Run: node tools/gde_regex_check.mjs
 // Expected strings are derived by hand from GdE's src/app/core/vendor-regex.ts and regex.ts.
 import assert from 'node:assert/strict';
-import { SEARCH_LIMIT, atLeast, atMost, buildVendorRegex, buildGemSearches } from '../forge/js/gde/vendor-regex.js';
+import { SEARCH_LIMIT, VENDOR_CLASSES, atLeast, atMost, buildVendorRegex, buildGemSearches } from '../forge/js/gde/vendor-regex.js';
 import { REGEX_LIBRARY } from '../forge/js/gde/regex-library.js';
 
 assert.equal(SEARCH_LIMIT, 250);
@@ -106,6 +106,13 @@ for (const exact of [true, false]) {
   const s = M.buildModSearch({ required: ['y: r'], picked: [{ key: eff.key, gen: eff.gen, min: 0 }], mode: 'any' }, tt);
   assert.ok(s.text.startsWith('"y: r" "') && !s.over);
   console.log(`  mod-regex: ${files} files, ${checked} stat tokens`);
+}
+
+// GdE 0.7.0: Staves no longer matches "Item Class: Stackable Currency" (the game search is a case-insensitive regex)
+{
+  const st = VENDOR_CLASSES.flatMap((g) => g.options).find((o) => o.id === 'staves');
+  const re = new RegExp(st.pattern, 'i');
+  assert.ok(re.test('Item Class: Staves') && !re.test('Item Class: Stackable Currency'), 'staves pattern');
 }
 
 console.log('gde regex check: ok');

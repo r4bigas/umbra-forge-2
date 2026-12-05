@@ -63,13 +63,28 @@ export function parseOverview(kind, j) {
 }
 
 /** Rows shown: a search looks in every loaded category; else the favourites or one category. */
-export function visibleRows(data, view, favs, query) {
+export function visibleRows(data, view, favs, query, busy = false) {
   const q = query.trim().toLowerCase();
   let list;
   if (q) list = Object.values(data).flat().filter((r) => r.name.toLowerCase().includes(q));
-  else if (view === 'fav') list = favs.map((f) => (data[f.k] ?? []).find((r) => r.id === f.id)).filter(Boolean);
+  else if (view === 'fav') list = favRows(data, favs, busy);
   else list = data[view] ?? [];
   return list;
+}
+
+/**
+ * Favourites: the priced rows, plus a "no price" row for a favourite poe.ninja does not list in this league or whose
+ * category failed to load (GdE 0.7.0; before, it counted in the menu but never showed up). A category still loading waits.
+ */
+export function favRows(data, favs, busy = false) {
+  const out = [];
+  for (const f of favs) {
+    const list = data[f.k];
+    if (!list && busy) continue;
+    const row = list?.find((r) => r.id === f.id);
+    out.push(row ?? { kind: f.k, id: f.id, name: f.n || f.id, icon: '', div: 0, ex: null, change: null, series: [], noPrice: true });
+  }
+  return out;
 }
 
 export function sortRows(list, key, desc) {
@@ -108,6 +123,8 @@ export function quotes(currency, rates) {
 }
 
 export function fmt(n) {
+  // tiny prices keep two significant digits ("0.0039"), so they never show up as 0 (GdE 0.7.0)
+  if (n > 0 && n < 0.01) return n.toLocaleString(locale(), { maximumSignificantDigits: 2 });
   const r = n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100;
   return r.toLocaleString(locale());
 }

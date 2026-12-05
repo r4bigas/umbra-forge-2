@@ -76,6 +76,7 @@ const data = P.indexTradeData({
   stats: [
     { id: 'explicit', entries: [
       { id: 'explicit.stat_life', text: '# to maximum Life' }, { id: 'explicit.stat_eva', text: '#% increased Evasion Rating' },
+      { id: 'explicit.stat_eva_local', text: '#% increased Evasion Rating (Local)' },
       { id: 'explicit.stat_fire', text: '+#% to Fire Resistance' }, { id: 'explicit.stat_cold', text: '+#% to Cold Resistance' },
       { id: 'explicit.stat_chaos', text: '+#% to Chaos Resistance' }] },
     { id: 'implicit', entries: [{ id: 'implicit.stat_chaos', text: '+#% to Chaos Resistance' }] },
@@ -131,6 +132,16 @@ assert.deepEqual(body.query.stats[0].filters.map((f) => [f.id, f.disabled]), [['
   'unchecked visible filters stay in the search, disabled (the site link can turn them on, as EE2)');
 assert.ok(!B.buildSearchQuery(plan, 'securable', undefined, true).query.stats[0].filters.some((f) => f.disabled), 'simple search (query too complex): no disabled filters');
 assert.deepEqual(body.query.filters.equipment_filters.filters.ev, { min: 370 });
+// GdE 0.7.0: armour and weapons carry the "(Local)" version of a modifier; the search accepts either
+{
+  const eva = plan.stats.find((s) => s.tradeId === 'explicit.stat_eva');
+  assert.equal(eva.localId, 'explicit.stat_eva_local'); assert.equal(eva.preferLocal, true);
+  assert.deepEqual(B.statIds(eva), ['explicit.stat_eva', 'explicit.stat_eva_local']);
+  const on = { ...plan, stats: plan.stats.map((s) => (s === eva ? { ...s, enabled: true } : s)) };
+  const grp = B.buildSearchQuery(on, 'securable').query.stats.find((g) => g.type === 'count');
+  assert.deepEqual(grp?.filters.map((f) => f.id), ['explicit.stat_eva', 'explicit.stat_eva_local'], 'local OR global');
+  assert.ok(B.buildSearchQuery(on, 'securable', undefined, true).query.stats[0].filters.some((f) => f.id === 'explicit.stat_eva_local'), 'simple search: the local id on armour');
+}
 assert.deepEqual(body.sort, { price: 'asc' });
 plan.filters.byBase = true;
 assert.equal(P.buildSearchQuery(plan, 'online').query.type, 'Expert Leather Cap');

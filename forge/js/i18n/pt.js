@@ -1603,4 +1603,8 @@ export default {
   'import.fromBuild': 'Build <b>{name}</b>: no guia do criador, use o botão de exportar para o Path of Building (PoB), copie o código e cole abaixo.',
   // GdE 0.7.0 timer
   'timer.reason.off': 'cronômetro desligado nas configurações',
+  // GdE 0.7.0 regex fixes
+  'regex.deleteConfirm': 'Excluir?',
+  // GdE 0.7.0 economy
+  'eco.noPrice': 'sem preço',
 };

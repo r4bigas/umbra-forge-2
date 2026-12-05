@@ -29,17 +29,27 @@ export function createPriceData(raw) {
   const optionStats = [];
   const uniqueByBase = new Map();
   const baseTypes = new Set();
+  // global id -> id of the same modifier marked "(Local)" on the site (weapon and armour versions), same type (GdE 0.7.0)
+  const localById = new Map();
+  const locals = [];
   for (const g of raw.stats ?? []) {
     for (const e of g.entries ?? []) {
       const key = normalizeTrade(e.text);
       let m = statByKey.get(key);
       if (!m) statByKey.set(key, (m = new Map()));
       if (!m.has(g.id)) m.set(g.id, { id: e.id, text: e.text });
+      // "#% increased Attack Speed (Local)": the version found on weapons (and armour for defences)
+      const local = / \(local\)$/i.exec(e.text);
+      if (local) locals.push({ type: g.id, base: normalizeTrade(e.text.slice(0, local.index)), id: e.id });
       if (e.option?.options?.length && e.text.includes('#')) {
         const [pre, post] = e.text.split('#');
         optionStats.push({ id: e.id, type: g.id, pre: pre.toLowerCase(), post: (post ?? '').toLowerCase(), options: new Map(e.option.options.map((o) => [String(o.text).toLowerCase().trim(), o.id])) });
       }
     }
+  }
+  for (const l of locals) {
+    const global = statByKey.get(l.base)?.get(l.type);
+    if (global) localById.set(global.id, l.id);
   }
   for (const g of raw.items ?? []) {
     for (const e of g.entries ?? []) {
@@ -77,6 +87,8 @@ export function createPriceData(raw) {
       }
       return null;
     },
+    /** Id of the "(Local)" version of a modifier (the item text never says "Local"), or undefined. */
+    localOf: (id) => localById.get(id),
     /** Modifier with an option (anoint "Allocates X"): the site id and the chosen option. */
     optionStat(line, types) {
       const t = line.toLowerCase().replace(/\s*\((?:passive|notable)[^)]*\)\s*$/, '').trim();

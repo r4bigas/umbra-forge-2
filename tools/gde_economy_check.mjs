@@ -67,7 +67,14 @@ assert.deepEqual(E.nextSort({ key: 'name', desc: false }, 'ex'), { key: 'ex', de
 const data = { Currency: rows, Runes: [{ kind: 'Runes', id: 'r1', name: 'Iron Rune', div: 0.01, ex: 5, change: 1, series: [] }] };
 assert.deepEqual(E.visibleRows(data, 'Currency', [], ' ORB ').map((r) => r.id).sort(), ['chaos', 'divine', 'exalted']);
 assert.deepEqual(E.visibleRows(data, 'Runes', [], 'rune').map((r) => r.id), ['r1']);
-assert.deepEqual(E.visibleRows(data, 'fav', [{ k: 'Runes', id: 'r1' }, { k: 'Essences', id: 'x' }, { k: 'Currency', id: 'chaos' }], '').map((r) => r.id), ['r1', 'chaos']);
+// GdE 0.7.0: a favourite without a price (not listed, or its category failed) stays in the list, marked; one still loading waits
+{
+  const favs = [{ k: 'Runes', id: 'r1' }, { k: 'Essences', id: 'x', n: 'Essence of X' }, { k: 'Currency', id: 'chaos' }, { k: 'Runes', id: 'gone' }];
+  const rows = E.visibleRows(data, 'fav', favs, '');
+  assert.deepEqual(rows.map((r) => [r.id, !!r.noPrice]), [['r1', false], ['x', true], ['chaos', false], ['gone', true]]);
+  assert.equal(rows[1].name, 'Essence of X', 'the saved name');
+  assert.deepEqual(E.visibleRows(data, 'fav', favs, '', true).map((r) => r.id), ['r1', 'chaos', 'gone'], 'category still loading: wait');
+}
 assert.equal(E.visibleRows(data, 'Breach', [], '').length, 0);
 
 // converter: through Divine values
@@ -83,6 +90,7 @@ assert.deepEqual(E.quotes([], {}), []);
 assert.equal(E.fmt(1234.4), '1.234');
 assert.equal(E.fmt(12.34), '12,3');
 assert.equal(E.fmt(0.12345), '0,12');
+assert.equal(E.fmt(0.0039123), '0,0039', 'tiny prices keep two significant digits (GdE 0.7.0)');
 assert.equal(E.pctText(12.4), '+12%');
 assert.equal(E.pctText(-3.6), '-4%');
 assert.equal(E.pctText(null), '—');

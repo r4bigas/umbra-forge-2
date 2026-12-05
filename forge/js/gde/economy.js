@@ -93,7 +93,9 @@ async function loadAll() {
 
 const isFav = (r) => S.favs.some((f) => f.k === r.kind && f.id === r.id);
 function toggleFav(kind, id) {
-  S.favs = S.favs.some((f) => f.k === kind && f.id === id) ? S.favs.filter((f) => !(f.k === kind && f.id === id)) : [...S.favs, { k: kind, id }];
+  // the name is kept so a favourite with no price can still be listed (GdE 0.7.0)
+  const name = (S.data[kind] ?? []).find((r) => r.id === id)?.name;
+  S.favs = S.favs.some((f) => f.k === kind && f.id === id) ? S.favs.filter((f) => !(f.k === kind && f.id === id)) : [...S.favs, { k: kind, id, ...(name ? { n: name } : {}) }];
   if (!save('econ.fav.v1', S.favs)) ctx.toast(t('eco.x.couldNotSaveBrowser'), false, true);
   paint();
 }
@@ -113,13 +115,13 @@ function controls() {
 
 function table() {
   const searching = S.filter.trim().length > 0;
-  const rows = E.sortRows(E.visibleRows(S.data, S.view, S.favs, S.filter), S.sort.key, S.sort.desc);
+  const rows = E.sortRows(E.visibleRows(S.data, S.view, S.favs, S.filter, S.busy > 0), S.sort.key, S.sort.desc);
   const arrow = (k) => (S.sort.key === k ? (S.sort.desc ? ' ↓' : ' ↑') : '');
   const head = (k, label, num = true) => `<button type="button" class="${num ? 'num' : ''}" data-act="sort" data-k="${k}" aria-sort="${S.sort.key === k ? (S.sort.desc ? 'descending' : 'ascending') : 'none'}">${label}${arrow(k)}</button>`;
   const sel = S.selected;
   const body = rows.map((r) => `<div class="ec-r ec-row${sel?.kind === r.kind && sel?.id === r.id ? ' on' : ''}" data-act="pick" data-k="${r.kind}" data-id="${esc(r.id)}" tabindex="0">
       <span class="ec-n">${star(r)}${img(r.icon)}<span class="ec-nm">${esc(gn(r.name))}${searching ? ` <small>${esc(E.kindLabel(r.kind))}</small>` : ''}</span></span>
-      <span class="num gold">${E.fmt(r.div)}</span>
+      <span class="num gold">${r.noPrice ? `<small class="muted">${t('eco.noPrice')}</small>` : E.fmt(r.div)}</span>
       <span class="num">${r.ex === null ? '—' : E.fmt(r.ex)}</span>
       <span class="num">${E.sparkPath(r.series) ? `<svg width="70" height="22" viewBox="0 0 70 22" aria-hidden="true"><path d="${E.sparkPath(r.series)}" class="${(r.change ?? 0) >= 0 ? 'up' : 'down'}" fill="none" stroke-width="1.6" stroke-linejoin="round"/></svg>` : ''}</span>
       <span class="num ${tone(r.change)}">${E.pctText(r.change)}</span></div>`).join('');

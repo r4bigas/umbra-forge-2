@@ -1143,3 +1143,6 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .bd-import { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface); }
 .bd-import p { flex: 1 1 22rem; margin: 0; color: var(--text-2); font-size: 13.5px; }
 .bd-suggest { margin-top: 10px; }
+
+/* regex: armed delete (GdE 0.7.0 asks before deleting) */
+.rx-del.danger { color: var(--danger); border-color: var(--danger); padding: 2px 8px; }

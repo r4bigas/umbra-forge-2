@@ -59,7 +59,7 @@ export const VENDOR_CLASSES = [
     options: [
       o('bows', 'Bows', 'Arcos', 's: bow', 'm: arc'),
       o('crossbows', 'Crossbows', 'Bestas', 's: cr', 'm: be'),
-      o('staves', 'Staves', 'Cajados', 's: st', 'm: ca'),
+      o('staves', 'Staves', 'Cajados', 's: stav', 'm: ca'),
       o('qstaves', 'Quarterstaves', 'Bastões', 's: qua', 'm: ba'),
       o('swords2', 'Two Hand Swords', 'Espadas de Duas Mãos', 's: two hand sw', 'm: espadas de d'),
       o('axes2', 'Two Hand Axes', 'Machados de Duas Mãos', 's: two hand ax', 'm: machados de d'),

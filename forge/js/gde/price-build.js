@@ -586,6 +586,9 @@ export function buildPlan(rawItem, data, range, preset = 'pseudo') {
   // (resistances and life) and important properties (pure defense, high elemental damage, waystone rarity).
   const stats = [];
   const unmatched = [];
+  // weapons and armour pieces carry the "(Local)" version of attack speed, accuracy and defences, quivers do not (GdE 0.7.0)
+  const category = CLASS_TO_CATEGORY[canonicalClass(item.itemClass)] ?? '';
+  const preferLocal = (category.startsWith('weapon.') || category.startsWith('armour.')) && category !== 'armour.quiver';
   for (const mod of item.unidentified ? [] : item.mods) {
     for (const parts of mod.lines) {
       const text = lineText(parts);
@@ -636,6 +639,9 @@ export function buildPlan(rawItem, data, range, preset = 'pseudo') {
         hidden: isWaystone || undefined,
         origin,
         alt: alt && alt !== hit.id ? alt : undefined,
+        localId: data.localOf?.(hit.id),
+        altLocal: alt && alt !== hit.id ? data.localOf?.(alt) : undefined,
+        preferLocal: preferLocal || undefined,
         // Default: any (the special modifier OR the normal one); "this type only" is the player's choice.
         anyOrigin: !!(alt && alt !== hit.id),
         ranged: !!b && b.hi > b.lo,
@@ -707,6 +713,13 @@ export function buildPlan(rawItem, data, range, preset = 'pseudo') {
 
 const STATUS = { securable: 'securable', available: 'available', online: 'online', any: 'any' };
 
+/** Every site id a filter accepts: the item's own, the normal version (if "any origin") and the "(Local)" twins. */
+export function statIds(s) {
+  const ids = [s.tradeId, s.localId];
+  if (s.anyOrigin && s.alt) ids.push(s.alt, s.altLocal);
+  return ids.filter((id) => !!id);
+}
+
 /** Body of POST /api/trade2/search, same as Exiled Exchange 2's. */
 /** `simple`: without "special OR normal" groups (each counts as 2 filters on the site); used when the site answers "Query is too complex". */
 export function buildSearchQuery(plan, listing, currencyOption, simple = false) {
@@ -774,10 +787,15 @@ export function buildSearchQuery(plan, listing, currencyOption, simple = false) 
     if (s.option !== undefined) value['option'] = s.option;
     if (s.min !== null) value['min'] = s.min;
     if (s.max !== null) value['max'] = s.max;
-    if (s.kind === 'stat' && s.anyOrigin && s.alt && !simple) {
-      // Fractured/crafted/desecrated OR normal: "count" group with at least one.
-      (query['stats']).push({ type: 'count', value: { min: 1 }, filters: [{ id: s.tradeId, value, disabled: false }, { id: s.alt, value, disabled: false }] });
-    } else if (s.kind === 'stat') list.push({ id: s.tradeId, value, disabled: false });
+    if (s.kind === 'stat' && !simple && statIds(s).length > 1) {
+      // fractured/crafted/desecrated OR normal, and local OR global: "count" group with at least one (GdE 0.7.0)
+      (query['stats']).push({ type: 'count', value: { min: 1 }, filters: statIds(s).map((id) => ({ id, value, disabled: false })) });
+    } else if (s.kind === 'stat') {
+      // simplified search (the site found it too complex): one id only, the normal version, local on weapons and armour
+      const base = s.anyOrigin && s.alt ? s.alt : s.tradeId;
+      const local = s.anyOrigin && s.alt ? s.altLocal : s.localId;
+      list.push({ id: s.preferLocal && local ? local : base, value, disabled: false });
+    }
     else if (s.kind === 'prop') set('equipment_filters', s.propKey, value);
     else set('map_filters', s.propKey, value);
   }
