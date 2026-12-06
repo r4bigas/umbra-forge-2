@@ -231,6 +231,31 @@ function bindSkills(root, sel) {
 // PoB2 item.type values (Data/Bases)
 const ITEM_TYPES = ['', 'One Hand Sword', 'Two Hand Sword', 'One Hand Axe', 'Two Hand Axe', 'One Hand Mace', 'Two Hand Mace', 'Spear', 'Flail', 'Sceptre', 'Staff', 'Wand', 'Bow', 'Crossbow', 'Quiver', 'Claw', 'Dagger', 'Talisman', 'Focus', 'Shield', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring', 'Belt', 'Jewel', 'Charm', 'Flask'];
 
+// Equipment as the game's inventory shows it (after PoB Redux's equipment panel, MIT): weapons at the sides, helmet,
+// amulet, body armour and rings in the middle, gloves, belt and boots below, then flasks and charms. Grid cells:
+// [slot, column, row, width, height]; the weapon cells show the active weapon set.
+const DOLL = [
+  ['Weapon 1', 1, 1, 2, 4], ['Helmet', 4, 1, 2, 2], ['Amulet', 6, 2, 1, 1], ['Weapon 2', 7, 1, 2, 4],
+  ['Ring 1', 3, 4, 1, 1], ['Body Armour', 4, 3, 2, 3], ['Ring 2', 6, 4, 1, 1],
+  ['Gloves', 1, 5, 2, 2], ['Belt', 4, 6, 2, 1], ['Boots', 7, 5, 2, 2],
+];
+const DOLL_BELT = ['Flask 1', 'Charm 1', 'Charm 2', 'Charm 3', 'Flask 2'];
+function dollHTML(slots, byId) {
+  const at = new Map(slots.map((s) => [s.name, s]));
+  // the weapon cells follow the active set: "Weapon 1 Swap" while the second set is in use
+  const pick = (name) => (/^Weapon [12]$/.test(name) && at.get(name + ' Swap')?.shown ? at.get(name + ' Swap') : at.get(name));
+  const cell = (name, style) => {
+    const s = pick(name);
+    if (!s) return '';
+    const it = byId.get(s.itemId);
+    const label = slotPt(s.name);
+    return `<button type="button" class="doll-cell ${it ? 'r-' + it.rarity.toLowerCase() : 'empty'}${s.shown ? '' : ' off'}" style="${style}" ${it ? `data-show="${it.id}" data-tipid="${it.id}"` : `data-doll="${esc(s.name)}"`}
+      title="${esc(it ? '' : label)}" aria-label="${esc(label + (it ? ': ' + it.name.split(',')[0] : ''))}">${it ? itemArt(it, 'doll-art') : `<span class="doll-empty">${esc(label)}</span>`}</button>`;
+  };
+  return `<div class="it-doll">${DOLL.map(([n, c, r, w, h]) => cell(n, `grid-column:${c} / span ${w};grid-row:${r} / span ${h}`)).join('')}</div>
+    <div class="it-doll-belt">${DOLL_BELT.map((n) => cell(n, '')).join('')}</div>`;
+}
+
 export async function renderItems(root) {
   let edState;
   try { [st.items, edState] = await Promise.all([engine.call('items'), engine.call('editor_state'), iconsReady]); } catch (e) { fail(e); return; }
@@ -253,7 +278,7 @@ export async function renderItems(root) {
         <button type="button" class="btn sm" data-it="craft-text">${t('v.it.fromText')}</button>
         <button type="button" class="btn primary sm" data-it="craft">${ctx.icon('plus')}${t('v.it.craft')}</button></div></div>
     <div class="it-layout">
-      <section class="panel it-slots"><h3>Slots</h3>${gear.map(slotRow).join('')}
+      <section class="panel it-slots"><h3>${t('v.it.equipment')}</h3>${dollHTML(slots, byId)}<h3>Slots</h3>${gear.map(slotRow).join('')}
         ${jewels.length ? `<h3>${t('v.it.treeJewels')}</h3>${jewels.map(slotRow).join('')}` : ''}</section>
       ${edState.open || edState.popup ? '<section class="panel it-editor" id="it-editor"></section>' : `<section class="panel it-view"><h3>Item</h3><div id="item-tip">${st.selItem ? '' : `<p class="muted">${t('v.it.pick')}</p>`}</div>
         <div id="item-actions"></div></section>
@@ -304,8 +329,17 @@ function bindItems(root) {
   };
   const q = $('#db-q', root);
   if (q) q.oninput = (e) => { st.dbQuery = e.target.value.trim(); clearTimeout(dbTimer); dbTimer = setTimeout(() => searchDB(root), 180); };
+  // PoB's tooltip of the equipped item beside its cell in the equipment panel
+  root.onmouseover = (e) => {
+    const c = e.target.closest('[data-tipid]');
+    if (c && !c.contains(e.relatedTarget)) showTip(c, () => engine.call('item_tooltip', { id: Number(c.dataset.tipid) }));
+  };
+  root.onmouseout = (e) => { const c = e.target.closest('[data-tipid]'); if (c && !c.contains(e.relatedTarget)) hideTip(); };
   root.onclick = async (e) => {
+    const empty = e.target.closest('[data-doll]');
+    if (empty) { const sel = root.querySelector(`select[data-slot="${CSS.escape(empty.dataset.doll)}"]`); sel?.scrollIntoView({ block: 'center' }); sel?.focus(); return; }
     const show = e.target.closest('[data-show]');
+    if (show) hideTip();
     if (show) { showItem(root, Number(show.dataset.show)); return; }
     const uq = e.target.closest('[data-unique]');
     if (uq) {

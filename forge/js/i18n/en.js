@@ -261,6 +261,7 @@ export default {
   'v.sk.deleteConfirm': 'Delete the group "{name}"?',
   'v.sk.noSkill': 'No skills yet.',
   'v.it.view': 'View item',
+  'v.it.equipment': 'Equipment',
   'v.it.eyebrow': 'Equipment',
   'v.it.swap': 'Use weapon set II',
   'v.it.tradeTitle': 'PoB\'s trader: official trade searches for better items for this build',

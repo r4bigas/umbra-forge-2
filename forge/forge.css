@@ -557,6 +557,19 @@ body.engine .web-only { display: none !important; }
 .db-list small { color: var(--text-3); font-size: 11px; grid-column: 2; }
 /* official item and gem art (GGG CDN); empty frames keep rows aligned when an icon is unknown */
 .slot-art, .list-art { width: 34px; height: 34px; object-fit: contain; display: block; }
+/* equipment panel: the game's inventory layout (views.js DOLL) */
+.it-slots { container-type: inline-size; }
+.it-doll { --u: min(36px, calc((100cqw - 35px) / 8)); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(6, var(--u)); gap: 5px; justify-content: center; margin: 4px 0 8px; }
+.it-doll-belt { display: flex; justify-content: center; gap: 5px; margin-bottom: 6px; }
+.it-doll-belt .doll-cell { width: 40px; height: 52px; }
+.doll-cell { position: relative; display: grid; place-items: center; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-sm); background: radial-gradient(ellipse at 50% 40%, color-mix(in oklab, var(--surface-2) 80%, transparent), var(--surface-1, var(--surface))); cursor: pointer; overflow: hidden; }
+.doll-cell:hover { border-color: var(--line-strong, var(--text-3)); }
+.doll-cell.r-unique { border-color: color-mix(in oklab, #e3a066 55%, var(--line)); } .doll-cell.r-rare { border-color: color-mix(in oklab, #f1df7a 45%, var(--line)); }
+.doll-cell.r-magic { border-color: color-mix(in oklab, #9fb2e8 50%, var(--line)); }
+.doll-cell.empty { border-style: dashed; opacity: .7; } .doll-cell.off { opacity: .4; }
+.doll-art { max-width: 100%; max-height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+.doll-art.none { width: 60%; height: 60%; border-radius: var(--r-sm); background: var(--surface-2); opacity: .5; }
+.doll-empty { font-size: 9.5px; line-height: 1.1; text-align: center; color: var(--text-3); }
 .list-art { width: 28px; height: 28px; grid-row: span 2; }
 .slot-art.none, .list-art.none { border-radius: var(--r-sm); background: var(--surface-2); opacity: .5; }
 .item-hero { display: grid; place-items: center; padding: 10px 0 14px; }

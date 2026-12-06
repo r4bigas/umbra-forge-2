@@ -262,6 +262,7 @@ export default {
   'v.sk.deleteConfirm': 'Excluir o grupo "{name}"?',
   'v.sk.noSkill': 'Nenhuma skill ainda.',
   'v.it.view': 'Ver item',
+  'v.it.equipment': 'Equipamento',
   'v.it.eyebrow': 'Equipamento',
   'v.it.swap': 'Usar conjunto de armas II',
   'v.it.tradeTitle': 'Trader do PoB: buscas no trade oficial por itens melhores para este build',
