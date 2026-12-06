@@ -22,7 +22,15 @@ import { getLang, locale, uiLang } from '../i18n.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const NINJA_BASE = 'https://poe.ninja/poe2/economy';
 const LISTINGS = ['securable', 'available', 'online', 'any'];
-export const PRICE_DEFAULTS = { enabled: true, league: '', statRange: 10, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', exact: false, defaultAll: false };
+export const PRICE_DEFAULTS = { enabled: true, league: '', statRange: 10, listing: 'securable', coreCurrency: 'exalted', showSeller: false, accountName: '', exact: false, defaultAll: false, scale: 1.25 };
+/** Text and layout sizes of the price window and its listing preview (Configurações → Preço → Tamanho). */
+export const PRICE_SCALES = [1, 1.15, 1.25, 1.4, 1.6];
+/** The saved size, as a CSS zoom of the whole window page (the window follows the card's zoomed size, overlay.js). */
+export function applyPriceScale(cfgNow) {
+  const z = PRICE_SCALES.includes(Number(cfgNow?.scale)) ? Number(cfgNow.scale) : PRICE_DEFAULTS.scale;
+  document.documentElement.style.zoom = String(z);
+  return z;
+}
 const cfg = () => ({ ...PRICE_DEFAULTS, ...load('price.cfg', {}) });
 const patchCfg = (p) => save('price.cfg', { ...cfg(), ...p });
 const SVG_EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -32,6 +40,9 @@ const SVG_PIN = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="tr
 
 export function mount(root, { t, native }) {
   document.body.classList.add('price-mode');
+  let zoom = applyPriceScale(cfg());
+  // a size change in Configurações reaches this window through the shared storage
+  addEventListener('storage', (e) => { if (e.key === 'gde.price.cfg') zoom = applyPriceScale(cfg()); });
   const call = (cmd, args) => native.call(cmd, args).catch((e) => {
     // the site refused the saved trade login (native trade_auth): the same request once more without it
     if (['price_search', 'price_fetch', 'price_exchange'].includes(cmd) && /loginExpired/.test(String(e?.message ?? e))) return native.call(cmd, { ...args, anon: true });
@@ -336,7 +347,7 @@ export function mount(root, { t, native }) {
     runCompare(cmp, text, { native, onChange: paint });
   }
   function paintCompare() {
-    root.innerHTML = `<div class="pc cmp ov-card" data-hit style="max-height:${Math.max(240, screen.availHeight - 24)}px">
+    root.innerHTML = `<div class="pc cmp ov-card" data-hit style="max-height:${Math.round(Math.max(240, screen.availHeight - 24) / zoom)}px">
       <div class="pc-top"><span class="ov-grip" data-drag title="${esc(t('nat.ov.drag'))}"></span>
         <span class="cmp-title">${esc(t('compare.title'))}${locked ? ' 🔒' : ''}</span>${contextSwitch(cmp, t)}
         <button type="button" class="pc-pin${pinned ? ' on' : ''}" data-act="pin" title="${esc(t(pinned ? 'price.unpin' : 'price.pin'))}" aria-label="pin">${SVG_PIN}</button>
@@ -651,7 +662,7 @@ export function mount(root, { t, native }) {
     const hi = p ? headIcon(p) : '';
     const ht = p ? headTitle(p) : '';
     // height cap from the screen, not the window: the window follows the card, so a window-based cap would shrink both
-    root.innerHTML = `<div class="pc ov-card" data-hit style="max-height:${Math.max(240, screen.availHeight - 24)}px">
+    root.innerHTML = `<div class="pc ov-card" data-hit style="max-height:${Math.round(Math.max(240, screen.availHeight - 24) / zoom)}px">
       <div class="pc-top"><span class="ov-grip" data-drag title="${esc(t('nat.ov.drag'))}"></span>
         <button type="button" class="pc-lg" data-act="leagueMenu" title="${esc(t(autoLeague ? 'price.leagueAutoHint' : 'price.leagueSwitch'))}">${esc(league || t('price.title'))}${autoLeague ? ` <small class="auto">${t('price.leagueAuto')}</small>` : ''}${locked ? ' 🔒' : ''} <span class="chev">▾</span></button>
         ${leagueMenu ? `<div class="pc-lgmenu">${leagues.map((l) => `<button type="button" class="${l.id === league ? 'on' : ''}" data-act="league" data-v="${esc(l.id)}">${esc(l.text)}</button>`).join('') || `<span class="muted">${t('price.loading')}</span>`}</div>` : ''}
@@ -849,7 +860,7 @@ export function mount(root, { t, native }) {
     if (tipId === r.id) return;
     tipId = r.id;
     const row = eye.closest('.tr').getBoundingClientRect();
-    native.call('price_tip', { tip: r.tip, rowTop: row.top, height: 60 + r.tip.sections.reduce((n, s) => n + 22 * s.length + 10, 0) }).catch(() => {});
+    native.call('price_tip', { tip: r.tip, rowTop: row.top, width: 380 * zoom, height: (60 + r.tip.sections.reduce((n, s) => n + 22 * s.length + 10, 0)) * zoom }).catch(() => {});
   });
   root.addEventListener('mouseleave', () => { if (tipId) { tipId = ''; native.call('price_tip', { tip: null }).catch(() => {}); } });
 

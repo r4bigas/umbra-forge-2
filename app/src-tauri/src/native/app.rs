@@ -192,7 +192,7 @@ impl Native {
                 else {
                     self.show_overlay(app, "price-tip", true, true)?;
                     self.send_overlay(app, "price-tip", args["tip"].clone());
-                    price::place_tip(app, args["rowTop"].as_f64().unwrap_or(0.0), args["height"].as_f64().unwrap_or(260.0));
+                    price::place_tip(app, args["rowTop"].as_f64().unwrap_or(0.0), args["width"].as_f64().unwrap_or(380.0), args["height"].as_f64().unwrap_or(260.0));
                 }
                 Value::Null
             }

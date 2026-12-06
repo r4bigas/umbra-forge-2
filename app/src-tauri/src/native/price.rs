@@ -74,10 +74,11 @@ pub fn pressed<R: Runtime>(app: &AppHandle<R>, locked: bool, mode: &'static str,
 }
 
 /// Next to the game's side panel, on the side away from the cursor (EE2: the panel is 986/1600 of the screen height).
-fn place<R: Runtime>(app: &AppHandle<R>, anchor: (f64, f64)) -> Option<(PhysicalPosition<i32>, f64)> {
+fn place<R: Runtime>(app: &AppHandle<R>, anchor: (f64, f64), width: Option<i32>) -> Option<(PhysicalPosition<i32>, f64)> {
     let mon = app.monitor_from_point(anchor.0, anchor.1).ok().flatten().or_else(|| app.primary_monitor().ok().flatten())?;
     let (pos, size, sf) = (mon.position(), mon.size(), mon.scale_factor());
-    let w = (WIDTH * sf).round() as i32;
+    // the window's own width once it has one (it follows the card, which the player's size setting scales)
+    let w = width.filter(|&w| w > 0).unwrap_or((WIDTH * sf).round() as i32);
     let panel = (size.height as f64 * 986.0 / 1600.0).round() as i32;
     let x = if anchor.0 - pos.x as f64 > size.width as f64 / 2.0 { pos.x + size.width as i32 - panel - w } else { pos.x + panel };
     Some((PhysicalPosition::new(x.max(pos.x), pos.y + (6.0 * sf) as i32), size.height as f64 / sf - 12.0))
@@ -88,7 +89,7 @@ fn show<R: Runtime>(app: &AppHandle<R>, text: String, locked: bool, mode: &str, 
     let anchor = app.cursor_position().map(|c| (c.x, c.y)).unwrap_or((0.0, 0.0));
     let _ = n.show_overlay(app, "price", true, true);
     if let Some(w) = app.get_webview_window("overlay-price") {
-        if let Some((pos, _max_h)) = place(app, anchor) { let _ = w.set_position(pos); }
+        if let Some((pos, _max_h)) = place(app, anchor, w.outer_size().ok().map(|s| s.width as i32)) { let _ = w.set_position(pos); }
     }
     {
         let mut p = n.price.lock().unwrap();
@@ -160,12 +161,12 @@ pub fn watch<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// The listing preview sits beside the price window (on the side with room), aligned with the hovered row.
-pub fn place_tip<R: Runtime>(app: &AppHandle<R>, row_top: f64, height: f64) {
+pub fn place_tip<R: Runtime>(app: &AppHandle<R>, row_top: f64, width: f64, height: f64) {
     let (Some(pw), Some(tw)) = (app.get_webview_window("overlay-price"), app.get_webview_window("overlay-price-tip")) else { return };
     let (Ok(pos), Ok(size), Ok(sf)) = (pw.outer_position(), pw.outer_size(), pw.scale_factor()) else { return };
     let Some(mon) = app.monitor_from_point(pos.x as f64 + 10.0, pos.y as f64 + 10.0).ok().flatten() else { return };
     let (mp, ms) = (mon.position(), mon.size());
-    let w = (380.0 * sf).round() as i32;
+    let w = (width.clamp(200.0, 900.0) * sf).round() as i32;
     let h = ((height * sf).round() as i32).min(ms.height as i32 - 12);
     let left = pos.x - mp.x >= w + 8;
     let x = if left { pos.x - w - 4 } else { pos.x + size.width as i32 + 4 };

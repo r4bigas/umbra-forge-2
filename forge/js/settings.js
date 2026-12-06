@@ -6,7 +6,7 @@ import { native } from './native.js';
 import { t, getLang, onLangChange } from './i18n.js';
 import { load, save, OBS_KEYS, obsPush } from './gde/store.js';
 import { copyText } from './gde/clip.js';
-import { PRICE_DEFAULTS } from './overlay/price.js';
+import { PRICE_DEFAULTS, PRICE_SCALES } from './overlay/price.js';
 import { quickCfg, setQuick } from './gde/macros-core.js';
 import { clientLang, clientLangChosen, setClientLang } from './gde/client-lang.js';
 import { autoCheck, setAutoCheck, openUpdate, updatesAvailable } from './update.js';
@@ -105,6 +105,7 @@ function priceSection() {
       <span>${t('set.price.account')}</span><input type="text" data-price="accountName" value="${esc(p.accountName)}" placeholder="${esc(t('set.price.account.ph'))}"><small class="muted">${t('set.price.account.d')}</small>
       <span>${t('set.price.all')}</span><input type="checkbox" data-price="defaultAll" ${p.defaultAll ? 'checked' : ''}><small class="muted">${t('set.price.all.d')}</small>
       <span>${t('set.price.core')}</span><select data-price="coreCurrency">${opt('exalted', p.coreCurrency, 'Exalted Orb')}${opt('chaos', p.coreCurrency, 'Chaos Orb')}</select><small class="muted">${t('set.price.core.d')}</small>
+      <span>${t('set.price.scale')}</span><select data-price="scale">${PRICE_SCALES.map((z) => `<option value="${z}" ${Number(p.scale) === z ? 'selected' : ''}>${Math.round(z * 100)}%</option>`).join('')}</select><small class="muted">${t('set.price.scale.d')}</small>
       <span>${t('set.price.seller')}</span><input type="checkbox" data-price="showSeller" ${p.showSeller ? 'checked' : ''}><small class="muted">${t('set.price.seller.d')}</small>
     </div>
     ${full ? `<div class="nat-row nat-login"><b>${t('set.price.login')}</b>
@@ -113,6 +114,7 @@ function priceSection() {
   </section>`;
 }
 function setPrice(key, value) {
+  if (key === 'scale') value = Number(value);
   save('price.cfg', { ...priceCfg(), [key]: value });
   if (key === 'enabled') startPrice();
   ctx.toast(t('nat.saved'));

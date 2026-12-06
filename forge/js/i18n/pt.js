@@ -1163,6 +1163,8 @@ export default {
   'set.price.range.d': 'Quanto abaixo do valor do item a busca começa.',
   'set.price.seller': 'Mostrar vendedor',
   'set.price.seller.d': 'Exibe o nome do personagem em cada anúncio.',
+  'set.price.scale': 'Tamanho',
+  'set.price.scale.d': 'Tamanho do texto e da janela de preço (e da prévia do anúncio).',
   'set.price.sub': 'Consulta de preço de itens, no modelo do Exiled Exchange 2.',
   // Task 7: macros, quick regex, item popup, widgets over the game
   'macros.menuTitle': 'Macros',

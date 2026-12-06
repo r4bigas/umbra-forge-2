@@ -1162,6 +1162,8 @@ export default {
   'set.price.range.d': 'How far below the item value the search starts.',
   'set.price.seller': 'Show seller',
   'set.price.seller.d': 'Shows the character name on each listing.',
+  'set.price.scale': 'Size',
+  'set.price.scale.d': 'Text and window size of the price check (and the listing preview).',
   'set.price.sub': 'Item price lookup, modeled on Exiled Exchange 2.',
   // Task 7: macros, quick regex, item popup, widgets over the game
   'macros.menuTitle': 'Macros',
