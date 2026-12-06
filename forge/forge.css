@@ -579,6 +579,9 @@ body.engine .web-only { display: none !important; }
 .slot-art, .list-art { width: 34px; height: 34px; object-fit: contain; display: block; }
 /* equipment panel: the game's inventory layout (views.js DOLL) */
 .it-slots { container-type: inline-size; }
+.it-doll-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.it-doll-head .seg button { height: 26px; padding: 0 10px; }
+.slot-row.off { opacity: .55; }
 .it-doll { --u: min(52px, calc((100cqw - 35px) / 8)); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(6, var(--u)); gap: 5px; justify-content: center; margin: 4px 0 8px; }
 .it-doll-belt { --u: min(52px, calc((100cqw - 35px) / 8)); display: flex; justify-content: center; gap: 5px; margin-bottom: 6px; }
 .it-doll-belt .doll-cell { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.45); }

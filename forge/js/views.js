@@ -299,23 +299,27 @@ export async function renderItems(root) {
   itemsRoot = root;
   const { slots, items } = st.items;
   const byId = new Map(items.map((i) => [i.id, i]));
-  const gear = slots.filter((s) => !s.jewelNode && s.shown);
+  // both weapon sets stay listed (the inactive one dimmed) so set II's weapons are seen and can be equipped
+  const WEAPON = /^Weapon [12]( Swap)?$/;
+  const gear = slots.filter((s) => !s.jewelNode && (s.shown || WEAPON.test(s.name)));
+  const second = !!st.items.useSecondWeaponSet;
+  const inSet = (swap) => slots.filter((s) => WEAPON.test(s.name) && /Swap$/.test(s.name) === swap && s.itemId).length;
+  const setBtn = (n, swap) => `<button type="button" role="radio" aria-checked="${second === swap}" data-wset="${n}" title="${esc(t('v.it.setTitle', { n: swap ? 'II' : 'I', k: inSet(swap) }))}">${swap ? 'II' : 'I'}<span>${inSet(swap)}</span></button>`;
   const jewels = slots.filter((s) => s.jewelNode && s.allocated);
   const slotRow = (s) => {
     const it = byId.get(s.itemId);
-    return `<div class="slot-row ${it ? 'r-' + it.rarity.toLowerCase() : 'empty'}">${itemArt(it, 'slot-art')}
-      <span class="slot-name">${esc(slotPt(SLOT_PT[s.name] ? s.name : s.label || s.name))}</span>
+    return `<div class="slot-row ${it ? 'r-' + it.rarity.toLowerCase() : 'empty'}${s.shown ? '' : ' off'}">${itemArt(it, 'slot-art')}
+      <span class="slot-name" title="${esc(slotPt(SLOT_PT[s.name] ? s.name : s.label || s.name))}">${esc(slotPt(SLOT_PT[s.name] ? s.name : s.label || s.name))}</span>
       <select data-slot="${esc(s.name)}" aria-label="${esc(slotPt(s.name))}"><option value="0">—</option>${s.options.map((id) => `<option value="${id}" ${id === s.itemId ? 'selected' : ''}>${esc(byId.get(id)?.name.split(',')[0] || id)}</option>`).join('')}</select>
       ${it ? `<button type="button" class="icon-btn sm" data-show="${it.id}" aria-label="${t('v.it.view')}">${ctx.icon('eye', 14)}</button>` : ''}</div>`;
   };
   root.innerHTML = `
     <div class="ev-head"><div><span class="eyebrow">${t('v.it.eyebrow')}</span><h2>${t('nav.items')}</h2></div>
-      <div class="row"><label class="chk"><input type="checkbox" id="swap" ${st.items.useSecondWeaponSet ? 'checked' : ''}> ${t('v.it.swap')}</label>
-        <button type="button" class="btn sm" data-it="trade" title="${t('v.it.tradeTitle')}">Trade</button>
+      <div class="row">        <button type="button" class="btn sm" data-it="trade" title="${t('v.it.tradeTitle')}">Trade</button>
         <button type="button" class="btn sm" data-it="craft-text">${t('v.it.fromText')}</button>
         <button type="button" class="btn primary sm" data-it="craft">${ctx.icon('plus')}${t('v.it.craft')}</button></div></div>
     <div class="it-layout">
-      <section class="panel it-slots"><h3>${t('v.it.equipment')}</h3>${dollHTML(slots, byId)}<h3>Slots</h3>${gear.map(slotRow).join('')}
+      <section class="panel it-slots"><div class="it-doll-head"><h3>${t('v.it.equipment')}</h3><div class="seg" role="radiogroup" aria-label="${esc(t('v.it.sets'))}">${setBtn(1, false)}${setBtn(2, true)}</div></div>${dollHTML(slots, byId)}<h3>Slots</h3>${gear.map(slotRow).join('')}
         ${jewels.length ? `<h3>${t('v.it.treeJewels')}</h3>${jewels.map(slotRow).join('')}` : ''}</section>
       ${edState.open || edState.popup ? '<section class="panel it-editor" id="it-editor"></section>' : `<section class="panel it-view"><h3>Item</h3><div id="item-tip">${st.selItem ? '' : `<p class="muted">${t('v.it.pick')}</p>`}</div>
         <div id="item-actions"></div></section>
@@ -361,7 +365,6 @@ function bindItems(root) {
   root.onchange = async (e) => {
     const s = e.target.closest('[data-slot]');
     if (s) { try { await engine.call('item_equip', { slot: s.dataset.slot, id: Number(s.value) }); } catch (er) { fail(er); } after(); }
-    if (e.target.id === 'swap') { await engine.call('weapon_swap', { second: e.target.checked }); after(); }
     if (e.target.id === 'db-type') { st.dbType = e.target.value; searchDB(root); }
   };
   const q = $('#db-q', root);
@@ -373,6 +376,11 @@ function bindItems(root) {
   };
   root.onmouseout = (e) => { const c = e.target.closest('[data-tipid]'); if (c && !c.contains(e.relatedTarget)) hideTip(); };
   root.onclick = async (e) => {
+    const wset = e.target.closest('[data-wset]');
+    if (wset) {
+      if (wset.getAttribute('aria-checked') !== 'true') { try { await engine.call('weapon_swap', { second: wset.dataset.wset === '2' }); } catch (er) { fail(er); } after(); }
+      return;
+    }
     const empty = e.target.closest('[data-doll]');
     if (empty) { const sel = root.querySelector(`select[data-slot="${CSS.escape(empty.dataset.doll)}"]`); sel?.scrollIntoView({ block: 'center' }); sel?.focus(); return; }
     const show = e.target.closest('[data-show]');

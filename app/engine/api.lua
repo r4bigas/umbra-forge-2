@@ -1029,9 +1029,23 @@ function api.item_delete(a)
 	return api.items()
 end
 
+-- As PoB's "I" / "II" buttons (ItemsTab weaponSwap1/2): when the main skill comes from a weapon of the set being left,
+-- the first skill group of the new set becomes the main one.
 function api.weapon_swap(a)
-	build().itemsTab.activeItemSet.useSecondWeaponSet = a.second and true or false
-	build().itemsTab:AddUndoState()
+	local b, tab = build(), build().itemsTab
+	local second = a.second and true or false
+	if (tab.activeItemSet.useSecondWeaponSet or false) == second then return api.items() end
+	tab.activeItemSet.useSecondWeaponSet = second
+	local want, left = second and 2 or 1, second and 1 or 2
+	local groups = b.skillsTab.socketGroupList
+	local main = groups[b.mainSocketGroup]
+	local setOf = function(g) return g and g.slot and tab.slots[g.slot] and tab.slots[g.slot].weaponSet end
+	if setOf(main) == left then
+		for i, g in ipairs(groups) do
+			if setOf(g) == want then b.mainSocketGroup = i; break end
+		end
+	end
+	tab:AddUndoState()
 	recalc()
 	return api.items()
 end
