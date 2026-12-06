@@ -2023,4 +2023,7 @@ export default {
   'opt.r.err.STALE': 'A build mudou durante o cálculo. Calcule de novo.',
   'opt.r.err.NOT_STARTED': 'O cálculo foi interrompido. Aperte Calcular de novo.',
   'opt.el.Chaos': 'caos',
+  // torn-off tab windows
+  'bar.popout': 'Abrir esta aba numa janela própria',
+  'cmdk.a.popout': 'Abrir esta aba numa janela própria',
 };

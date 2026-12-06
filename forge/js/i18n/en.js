@@ -2022,4 +2022,7 @@ export default {
   'opt.r.err.STALE': 'The build changed during the run. Calculate again.',
   'opt.r.err.NOT_STARTED': 'The run was interrupted. Press Calculate again.',
   'opt.el.Chaos': 'chaos',
+  // torn-off tab windows
+  'bar.popout': 'Open this tab in its own window',
+  'cmdk.a.popout': 'Open this tab in its own window',
 };

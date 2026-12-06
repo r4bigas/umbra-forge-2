@@ -13,6 +13,7 @@ import { renderTools, startAlarms, TOOL_TABS, selectTool } from './gde/tools.js'
 import { THEMES, getTheme, setTheme } from './theme.js';
 import { initPalette } from './palette.js';
 import { renderOptimize, optimizeUndoTab } from './optimize.js';
+import { popView, TAB_VIEWS, broadcast, onBroadcast, openTabWindow, gotoMain } from './windows.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
@@ -116,8 +117,8 @@ function syncTree() {
   }, 60);
 }
 
-// Pull PoB's tree after it loaded or changed a build (import, open, new).
-async function pullTree() {
+// Pull PoB's tree after it loaded or changed a build (import, open, new). remote: another window made the change.
+async function pullTree(remote = false) {
   const t = await engine.call('tree_state');
   ui.pulling = true;
   const ci = tree.classIndexOf(t.classId); // unknown classId (not in this tree): keep the current class
@@ -133,7 +134,7 @@ async function pullTree() {
   undoStack.past = []; undoStack.future = [];
   changed();
   ui.pulling = false;
-  refreshEngine('load');
+  refreshEngine('load', remote);
 }
 
 // Cluster-jewel subgraphs exist only in PoB: rebuild them in the planner after every engine change.
@@ -152,7 +153,9 @@ function applyExtra(x, kind) {
 }
 
 let autosaveTimer;
-async function refreshEngine(kind) {
+// remote: another window changed the build and said so; this one only redraws (no echo, no autosave of its own)
+async function refreshEngine(kind, remote = false) {
+  if (!remote) broadcast({ type: 'edited', kind });
   mapsBuildChanged();
   renderSidebar($('#pob-side'));
   engine.call('jewel_radii').then((j) => { ui.jewels = j; requestDraw(); }).catch(() => {});
@@ -173,6 +176,7 @@ async function refreshEngine(kind) {
     tc.onclick = (e) => { const b = e.target.closest('[data-convert]'); if (b) openPobPopup('tree_convert_open', { all: b.dataset.convert === 'all' }); };
   }
   if (['skills', 'items', 'config', 'main'].includes(kind) && ui.view === 'calcs') renderCalcs($('#view-calcs'));
+  if (popView) return; // the main window saves the build, also after a torn-off window's edit
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(async () => {
     try {
@@ -206,6 +210,7 @@ async function engineAction(act) {
 }
 
 function save() {
+  if (popView) return;
   try { localStorage.setItem(STORE, snapshot()); } catch { /* storage unavailable */ }
   history.replaceState(null, '', '#b=' + packShare(state));
 }
@@ -817,6 +822,7 @@ const ICONS = {
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   palette: '<path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2 0-1.5-1.5-1.7-1.5-3 0-1.1.9-2 2-2H17a4 4 0 0 0 4-4c0-4-4-7-9-7z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
   bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+  popout: '<path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
@@ -908,6 +914,7 @@ function paletteItems() {
     act('cmdk.a.open', 'folder', () => engineAction('open-build'));
     act('cmdk.a.save', 'save', () => engineAction('save-build'));
     act('cmdk.a.options', 'sliders', () => openPobPopup('options_open'));
+    if (!popView && TAB_VIEWS.includes(ui.view)) act('cmdk.a.popout', 'popout', () => openTabWindow(ui.view));
     act('cmdk.a.timeless', 'search', () => openPobPopup('timeless_open'), { min: 1 });
     act('cmdk.a.treeImport', 'link', () => openPobPopup('tree_link_open'), { min: 1 });
     act('cmdk.a.treeExport', 'link', () => openPobPopup('tree_link_open', { export: true }), { min: 1 });
@@ -960,12 +967,15 @@ function setGroup(g) {
 const GDE_VIEWS = { campaign: renderCampaign, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, builds: renderBuilds, tools: renderTools };
 
 function setView(v) {
+  // a torn-off window shows its one tab: a link to another tab opens it in the main window
+  if (popView && v !== popView) { gotoMain(v); return; }
   ui.view = v;
   const g = groupOf(v);
   nav[g] = v;
   document.body.dataset.group = g;
   for (const b of $$('[data-tabgroup]')) b.setAttribute('aria-pressed', String(b.dataset.tabgroup === g));
-  try { localStorage.setItem(NAV, JSON.stringify({ group: g, ...nav })); } catch { /* storage unavailable */ }
+  if (!popView) { try { localStorage.setItem(NAV, JSON.stringify({ group: g, ...nav })); } catch { /* storage unavailable */ } }
+  $('#popout').hidden = !engine || !!popView || !TAB_VIEWS.includes(v);
   syncUndoButtons();
   for (const b of $$('[data-goto]').filter((b) => b.closest('.tabs'))) {
     b.setAttribute('aria-current', b.dataset.goto === v ? 'page' : 'false');
@@ -975,12 +985,25 @@ function setView(v) {
   document.body.dataset.view = v;
   if (v === 'build') renderBuild();
   if (v === 'tree') { renderer.resize(); requestDraw(); }
+  renderEngineView(v);
+  GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine
+  $('#main').focus({ preventScroll: true });
+}
+
+function renderEngineView(v) {
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
     optimize: (r) => renderOptimize(r, { icon, setView, focusNode: (id) => { const n = tree.nodes.get(id); if (n) { ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } }, allocNode: (id) => engineTree('alloc_node', { id }), afterSkills: () => { refreshEngine('skills'); syncUndoButtons(); }, afterItems: () => { refreshEngine('items'); syncUndoButtons(); }, toast }),
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));
-  GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine
-  $('#main').focus({ preventScroll: true });
+}
+
+// Another window changed the build: pull what changed from the engine and redraw the open tab. A tree change (or a
+// whole new build) is pulled into the planner too.
+async function remoteEdit(kind) {
+  if (['tree', 'load', 'level'].includes(kind)) await pullTree(true);
+  else await refreshEngine(kind, true);
+  if (ui.view !== 'tree' && ui.view !== 'build' && document.body.dataset.group !== 'gde') renderEngineView(ui.view);
+  syncUndoButtons();
 }
 
 let palette = null;
@@ -1004,7 +1027,7 @@ function bindShell() {
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),
         timeless: () => engine && openPobPopup('timeless_open'),
-        'tree-import': () => engine && openPobPopup('tree_link_open'), 'tree-export': () => engine && openPobPopup('tree_link_open', { export: true }), 'pob-options': () => engine && openPobPopup('options_open'), 'new-build': () => engineAction('new-build'), 'open-build': () => engineAction('open-build'), 'save-build': () => engineAction('save-build') })[act]?.();
+        'tree-import': () => engine && openPobPopup('tree_link_open'), 'tree-export': () => engine && openPobPopup('tree_link_open', { export: true }), 'pob-options': () => engine && openPobPopup('options_open'), popout: () => openTabWindow(ui.view), 'new-build': () => engineAction('new-build'), 'open-build': () => engineAction('open-build'), 'save-build': () => engineAction('save-build') })[act]?.();
       return;
     }
     const c = e.target.closest('[data-class]');
@@ -1068,6 +1091,10 @@ function bindShell() {
 
 async function boot() {
   applyI18n(); // index.html ships the pt text; 'en' mode swaps it before the tree loads
+  if (popView) {
+    document.body.classList.add('pop');
+    document.title = t('nav.' + popView) + ' — Umbra Forge 2';
+  }
   const status = $('#boot');
   try {
     [tree, gamedata] = await Promise.all([loadTree('../assets/tree/tree.json'), fetch('../assets/tree/gamedata.json').then((r) => r.json()).catch(() => gamedata)]);
@@ -1082,7 +1109,7 @@ async function boot() {
   bindShell();
   bindCanvas();
   let restored = false;
-  const hash = location.hash.match(/#b=([\w-]+)/);
+  const hash = !popView && location.hash.match(/#b=([\w-]+)/);
   try { if (hash) { restore(unpackShare(hash[1])); restored = true; } } catch { /* bad link, fall back */ }
   if (!restored) { try { const s = localStorage.getItem(STORE); if (s) restore(s); } catch { /* ignore */ } }
   if (!tree.classes[state.classIndex]) { state.classIndex = 0; state.ascIndex = 0; } // saved state from another tree
@@ -1099,15 +1126,28 @@ async function boot() {
     initEngineViews({ toast, icon, onChanged: refreshEngine, getTree: () => tree,
       // a set switch can change tree, items, skills and config at once: pull the tree, redraw the open view
       onSets: async () => { await pullTree(); if (['skills', 'items', 'calcs', 'optimize', 'config', 'party', 'compare', 'import'].includes(ui.view)) setView(ui.view); } });
-    // Reopen the last session's full build (items, gems, config) when there is one.
+    onBroadcast((m) => {
+      if (m.type === 'edited') remoteEdit(m.kind).catch(() => {});
+      else if (m.type === 'goto' && !popView) setView(m.view);
+    });
+    // Reopen the last session's full build (items, gems, config) when there is one; a torn-off window takes the
+    // engine's build as the main window left it.
     let xml = null;
     try { xml = localStorage.getItem(STORE + ':xml'); } catch { /* ignore */ }
     try {
-      if (xml) { await engine.call('load_xml', { xml, name: localStorage.getItem(STORE + ':name') || 'Build' }); await pullTree(); }
+      if (popView) await pullTree(true);
+      else if (xml) { await engine.call('load_xml', { xml, name: localStorage.getItem(STORE + ':name') || 'Build' }); await pullTree(); }
       else changed();
     } catch (e) { toast('PoB: ' + e, false, true); changed(); }
   } else changed();
   status.remove();
+  if (popView) {
+    // the tab strip and the build's file actions belong to the main window; this one names its tab instead
+    $('.tabs').insertAdjacentHTML('beforebegin', `<span class="pop-title">${icon(tabFor(popView)?.dataset.icon || 'panel', 16)}${esc(t('nav.' + popView))}</span>`);
+    document.body.classList.add('ready');
+    setView(popView);
+    return;
+  }
   startAlarms(toast); // Ferramentas alarms run app-wide, whichever tab is open
   startCampaign({ toast, goto: setView }); // Campanha follows Client.txt app-wide (guide, timer, HUD)
   startMapTracker(); // Atlas runs from Client.txt (gde/map-tracker.js)

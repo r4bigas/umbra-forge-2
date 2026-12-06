@@ -85,6 +85,32 @@ pub struct Native {
 
 fn label(kind: &str) -> String { format!("overlay-{kind}") }
 
+/// Planner tabs that can be torn off into their own window (forge/index.html#tab=<view>, label `tab-<view>`), after
+/// PoB Redux's tab windows (MIT). The tree stays in the main window, which also owns the saved build and the hotkeys.
+pub const TAB_VIEWS: &[&str] = &["skills", "items", "calcs", "optimize", "config", "notes", "party", "compare"];
+
+// Builds the window from a command running off the main thread: building one inside a synchronous command can
+// deadlock on Windows (Redux's note), and `native` is an async command.
+fn tab_window<R: Runtime>(app: &AppHandle<R>, view: &str) -> Result<(), String> {
+    if !TAB_VIEWS.contains(&view) { return Err(format!("{view} cannot open in its own window")); }
+    let lb = format!("tab-{view}");
+    if let Some(w) = app.get_webview_window(&lb) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, &lb, WebviewUrl::App(format!("forge/index.html#tab={view}").into()))
+        .title("Umbra Forge 2")
+        .inner_size(1100.0, 760.0)
+        .min_inner_size(480.0, 360.0)
+        .background_color(tauri::window::Color(11, 10, 9, 255))
+        .center()
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 impl Native {
     pub fn start<R: Runtime>(app: &AppHandle<R>, user_dir: std::path::PathBuf) -> Self {
         let h = app.clone();
@@ -149,6 +175,12 @@ impl Native {
                 Value::Null
             }
             "overlay_send" => { self.send_overlay(app, &s("kind"), args["payload"].clone()); Value::Null }
+            "tab_window" => { tab_window(app, &s("view"))?; Value::Null }
+            "window_focus" => {
+                // a torn-off tab sends the player back to the main window (a link to another tab)
+                if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.set_focus(); }
+                Value::Null
+            }
             // price check window (price.rs) and its network (trade.rs); trade errors come back as JSON { tradeError, retry }
             "price_hide" => { price::hide(app); Value::Null }
             "price_pin" => { price::pin(app, args["on"].as_bool().unwrap_or(false)); Value::Null }

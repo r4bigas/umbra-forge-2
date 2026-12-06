@@ -1025,3 +1025,11 @@ body.engine .web-only { display: none !important; }
 .op-mods.impl { color: var(--text-2); padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .op-look { margin: 6px 0; font-size: 12px; color: var(--text-2); } .op-look span { color: var(--text-3); }
 .op-rare-acts { display: flex; gap: 6px; }
+/* a planner tab torn off into its own window (forge/js/windows.js): the tab alone, no tab strip, file actions or
+   character panel; those stay in the main window */
+body.pop .tabs, body.pop .side, body.pop .side-toggle, body.pop [data-action="new-build"], body.pop [data-action="open-build"],
+body.pop [data-action="save-build"], body.pop [data-action="pob-options"], body.pop [data-action="import"], body.pop [data-action="export"],
+body.pop [data-action="share"], body.pop #settings-btn { display: none !important; }
+body.pop .stage { grid-template-columns: 1fr; }
+.pop-title { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-weight: 600; color: var(--text); }
+#popout[hidden] { display: none; }
