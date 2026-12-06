@@ -37,6 +37,7 @@ async function paint(d) {
     <div class="hp-col"><h3>${gi('compass', 20)} ${esc(t('help.x.start'))}</h3>
       <ol class="hp-steps"><li>${t('help.x.step1')}</li><li>${t('help.x.step2')}</li><li>${t('help.x.step3')}</li><li>${t('help.x.step4')}</li></ol>
       <h3>${gi('keyboard', 20)} ${esc(t('help.shortcuts'))}</h3>
+      <div class="hp-row"><span>${esc(t('cmdk.title'))}</span><kbd>Ctrl K</kbd></div>
       ${native.full() ? keys : `<p class="hp-note">${esc(t('help.x.appOnly'))}</p>`}
       <p class="hp-note">${esc(t('help.x.focusNote'))}</p>
       ${native.available() ? `<button type="button" class="hp-more" data-act="keys">${gi('gear', 16)} ${esc(t('help.customize'))} →</button>` : ''}

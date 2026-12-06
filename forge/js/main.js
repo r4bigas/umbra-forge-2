@@ -9,7 +9,9 @@ import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
 import { renderBuilds, importContext } from './gde/builds.js';
 import { native } from './native.js';
-import { renderTools, startAlarms } from './gde/tools.js';
+import { renderTools, startAlarms, TOOL_TABS, selectTool } from './gde/tools.js';
+import { THEMES, getTheme, setTheme } from './theme.js';
+import { initPalette } from './palette.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
@@ -810,6 +812,8 @@ const ICONS = {
   book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/>',
   wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5l-9.4 9.4a2.1 2.1 0 0 1-3-3z"/><path d="M14.7 6.3 17 4l3 3-2.3 2.3"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  palette: '<path d="M12 3a9 9 0 0 0 0 18c1.4 0 2-1 2-2 0-1.5-1.5-1.7-1.5-3 0-1.1.9-2 2-2H17a4 4 0 0 0 4-4c0-4-4-7-9-7z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+  bolt: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
@@ -854,6 +858,77 @@ function langMenuKeys(e) {
   else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1]?.focus(); }
   else if (e.key === 'Tab') langMenu(false);
 }
+// ---------------------------------------------------------------- colour theme (header palette button)
+function renderThemeMenu() {
+  const cur = getTheme(), m = $('#theme-menu');
+  m.setAttribute('aria-label', t('theme.menu'));
+  m.innerHTML = THEMES.map(([id, key, [a, b]]) => `<button type="button" role="menuitemradio" aria-checked="${id === cur}" data-theme-id="${id}"><i class="sw" style="--a:${a};--b:${b}"></i>${esc(t(key))}</button>`).join('');
+}
+function themeMenu(open) {
+  const m = $('#theme-menu'), b = $('#theme-btn');
+  if (open === undefined) open = m.hidden;
+  if (open) renderThemeMenu();
+  m.hidden = !open;
+  b.setAttribute('aria-expanded', String(open));
+  if (open) (m.querySelector('[aria-checked="true"]') || m.querySelector('button'))?.focus();
+}
+function themeMenuKeys(e) {
+  const items = $$('#theme-menu button'), i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); themeMenu(false); $('#theme-btn').focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
+  else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1]?.focus(); }
+  else if (e.key === 'Tab') themeMenu(false);
+}
+function pickTheme(id) {
+  setTheme(id);
+  requestDraw();
+  toast(t('theme.set', { name: t(THEMES.find(([x]) => x === id)[1]) }));
+}
+
+// ---------------------------------------------------------------- command palette (Ctrl+K)
+// Entries are built on every open, so they follow the mode (engine or web), the language and the class.
+function paletteItems() {
+  const G = { tab: t('cmdk.g.tabs'), tool: t('cmdk.g.tools'), act: t('cmdk.g.actions'), look: t('cmdk.g.look'), node: t('cmdk.g.nodes') };
+  const out = [];
+  const label = (b) => (b.textContent || '').trim();
+  for (const b of $$('.tabs [data-goto]')) {
+    const v = b.dataset.goto;
+    if (!usable(v)) continue;
+    out.push({ group: G.tab, label: label(b), hint: b.dataset.g === 'gde' ? t('nav.gde') : t('nav.build'), icon: b.dataset.icon || 'search', keys: v, run: () => setView(v) });
+  }
+  for (const [k, , key] of TOOL_TABS) out.push({ group: G.tool, label: t(key), hint: t('nav.tools'), icon: 'wrench', keys: k, run: () => { selectTool(k); setView('tools'); } });
+  const act = (key, ic, run, opts = {}) => out.push({ group: G.act, label: t(key), icon: ic, run, ...opts });
+  act('cmdk.a.import', 'import', () => openImport());
+  act('cmdk.a.export', 'copy', doExport);
+  if (engine) {
+    act('cmdk.a.new', 'plus', () => engineAction('new-build'));
+    act('cmdk.a.open', 'folder', () => engineAction('open-build'));
+    act('cmdk.a.save', 'save', () => engineAction('save-build'));
+    act('cmdk.a.options', 'sliders', () => openPobPopup('options_open'));
+    act('cmdk.a.timeless', 'search', () => openPobPopup('timeless_open'), { min: 1 });
+    act('cmdk.a.treeImport', 'link', () => openPobPopup('tree_link_open'), { min: 1 });
+    act('cmdk.a.treeExport', 'link', () => openPobPopup('tree_link_open', { export: true }), { min: 1 });
+  }
+  act('cmdk.a.undo', 'undo', undo, { kbd: 'Ctrl Z', min: 1 });
+  act('cmdk.a.redo', 'redo', redo, { kbd: 'Ctrl Y', min: 1 });
+  act('cmdk.a.fit', 'fit', () => { setView('tree'); fitAll(); }, { kbd: '0', min: 1 });
+  act('cmdk.a.class', 'home', () => { setView('tree'); goClass(); }, { kbd: 'C', min: 1 });
+  act('cmdk.a.settings', 'gear', () => openSettings({ toast, icon }));
+  act('cmdk.a.help', 'help', openHelp);
+  for (const [id, key] of THEMES) out.push({ group: G.look, label: t('cmdk.theme', { name: t(key) }), icon: 'palette', keys: 'theme tema ' + id, hint: id === getTheme() ? t('cmdk.current') : '', run: () => pickTheme(id) });
+  for (const l of LANGS) out.push({ group: G.look, label: t('cmdk.lang', { name: LANG_NAMES[l] }), icon: 'globe', keys: 'language idioma ' + l, hint: l === getLang() ? t('cmdk.current') : '', min: 1, run: () => { if (l !== getLang()) setLang(l); } });
+  // tree: keystones and notables (the current class's ascendancy notables too), listed once the query has 2 letters
+  if (tree) {
+    for (const n of tree.nodes.values()) {
+      if (!n.name || !(n.isKeystone || n.isNotable) || n.isMastery) continue;
+      if (n.ascendancyName && n.ascendancyName !== state.ascId) continue;
+      out.push({ group: G.node, label: n.name, hint: (n.stats || []).join(' · '), icon: n.isKeystone ? 'crown' : 'tree', keys: (n.stats || []).join(' '), min: 2,
+        run: () => { setView('tree'); ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } });
+    }
+  }
+  return out;
+}
+
 // a mode change re-renders the open view and the shell; static [data-i18n] text is refilled by setLang itself
 function langChanged() {
   if (!tree) return;
@@ -904,9 +979,13 @@ function setView(v) {
   $('#main').focus({ preventScroll: true });
 }
 
+let palette = null;
 function bindShell() {
   document.addEventListener('click', (e) => {
     if (!$('#lang-menu').hidden && !e.target.closest('.lang-wrap')) langMenu(false);
+    if (!$('#theme-menu').hidden && !e.target.closest('.lang-wrap')) themeMenu(false);
+    const th = e.target.closest('[data-theme-id]');
+    if (th) { themeMenu(false); $('#theme-btn').focus(); pickTheme(th.dataset.themeId); return; }
     const lb = e.target.closest('[data-lang]');
     if (lb) { langMenu(false); $('#lang-btn').focus(); if (lb.dataset.lang !== getLang()) setLang(lb.dataset.lang); return; }
     const g = e.target.closest('[data-goto]');
@@ -916,7 +995,7 @@ function bindShell() {
     const a = e.target.closest('[data-action]');
     if (a) {
       const act = a.dataset.action;
-      ({ lang: () => langMenu(), settings: () => openSettings({ toast, icon }), help: openHelp, import: () => openImport(a.dataset.build ? importContext(a.dataset.build) : null), export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
+      ({ lang: () => langMenu(), theme: () => themeMenu(), cmdk: () => palette.open(), settings: () => openSettings({ toast, icon }), help: openHelp, import: () => openImport(a.dataset.build ? importContext(a.dataset.build) : null), export: doExport, share: doShare, undo, redo, 'zoom-in': () => zoomBy(1.4), 'zoom-out': () => zoomBy(1 / 1.4), fit: fitAll, 'go-class': goClass, 'go-asc': goAsc, 'ws-1': () => setAllocMode(1), 'ws-2': () => setAllocMode(2),
         reset: () => { commit(() => { state.alloc = new Set(); state.mastery = new Map(); }); toast(t('toast.treeReset'), true); },
         'search-prev': () => stepSearch(-1), 'search-next': () => stepSearch(1),
         'toggle-side': () => document.body.classList.toggle('side-open'),
@@ -953,6 +1032,8 @@ function bindShell() {
   si.addEventListener('input', () => runSearch(si.value));
   si.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); stepSearch(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { si.value = ''; runSearch(''); si.blur(); } });
   $('#lang-menu').addEventListener('keydown', langMenuKeys);
+  $('#theme-menu').addEventListener('keydown', themeMenuKeys);
+  palette = initPalette({ t, icon, items: paletteItems });
   onLangChange(langChanged);
   $('#import-form').addEventListener('submit', doImport);
   $('#import-dialog').addEventListener('click', (e) => {

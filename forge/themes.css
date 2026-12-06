@@ -1,0 +1,218 @@
+/* Colour themes (js/theme.js sets <html data-theme>). The default dark theme lives in forge.css :root.
+   Palettes adapted from PoB Redux (MIT, github.com/pobredux/pob-redux): each theme keeps one hue family for its
+   grounds and lines (a lightness ladder in oklch) and moves only the accent; game colours change only where the
+   ground needs it (light paper). */
+
+/* Light: warm paper, indigo ink. The tree canvas, PoB's own surfaces, game tooltips and the in-game overlays keep
+   the dark tokens, because they draw PoB's and the game's dark art and colours. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: oklch(97.6% 0.008 65);
+  --bg-2: oklch(96.3% 0.010 63);
+  --surface: oklch(95.0% 0.013 62);
+  --surface-2: oklch(92.4% 0.017 58);
+  --surface-3: oklch(89.8% 0.021 55);
+  --glass: oklch(95.0% 0.013 62 / 0.92);
+  --line: oklch(90.0% 0.016 55);
+  --line-2: oklch(85.4% 0.020 50);
+  --line-3: oklch(79.0% 0.022 40);
+  --text: oklch(24.0% 0.050 268);
+  --text-2: oklch(36.5% 0.055 267);
+  --text-3: oklch(45.0% 0.050 266);
+  --brass: oklch(43.3% 0.075 267);
+  --brass-hi: oklch(37.0% 0.080 267);
+  --brass-lo: oklch(57.0% 0.040 265);
+  --on-brass: oklch(97.6% 0.008 65);
+  --ember: oklch(45.8% 0.098 65);
+  --danger: oklch(47.4% 0.172 27);
+  --ok: oklch(44.5% 0.108 150);
+  --info: oklch(47.0% 0.221 266);
+  --life: oklch(47.4% 0.172 27);
+  --mana: oklch(46.5% 0.169 264);
+  --es: oklch(44.5% 0.078 215);
+  --str: oklch(47.4% 0.172 27);
+  --dex: oklch(44.5% 0.108 150);
+  --int: oklch(46.5% 0.169 264);
+  --fire: oklch(46.6% 0.149 38);
+  --cold: oklch(45.5% 0.126 250);
+  --lightning: oklch(44.0% 0.092 103);
+  --chaos: oklch(47.7% 0.200 305);
+  --shadow-1: 0 8px 30px rgba(30, 30, 40, 0.14);
+  --shadow-2: 0 12px 40px rgba(30, 30, 40, 0.2);
+}
+:root[data-theme='light'] :is(#view-tree, .surf, .tip, .poe-tip, #mastery, .tree-mini),
+:root[data-theme='light'] body.overlay {
+  color-scheme: dark;
+  --bg: oklch(15.0% 0.002 286);
+  --bg-2: oklch(16.2% 0.003 286);
+  --surface: oklch(17.4% 0.004 286);
+  --surface-2: oklch(19.7% 0.006 286);
+  --surface-3: oklch(22.4% 0.008 286);
+  --glass: oklch(17.4% 0.004 286 / 0.86);
+  --line: oklch(22.9% 0.010 286);
+  --line-2: oklch(27.5% 0.011 286);
+  --line-3: oklch(33.2% 0.014 286);
+  --text: oklch(96.2% 0.003 286);
+  --text-2: oklch(78.8% 0.011 286);
+  --text-3: oklch(63.7% 0.015 286);
+  --brass: oklch(96.2% 0.003 286);
+  --brass-hi: #ffffff;
+  --brass-lo: oklch(58.5% 0.014 286);
+  --on-brass: oklch(15.0% 0.002 286);
+  --ember: oklch(79.0% 0.130 79);
+  --danger: oklch(68.8% 0.166 22);
+  --ok: oklch(78.4% 0.145 152);
+  --info: oklch(71.6% 0.147 270);
+  --life: oklch(67.1% 0.185 24);
+  --mana: oklch(70.5% 0.154 264);
+  --es: oklch(80.0% 0.106 211);
+  --str: oklch(67.1% 0.185 24);
+  --dex: oklch(78.4% 0.145 152);
+  --int: oklch(70.5% 0.154 264);
+  --fire: oklch(73.0% 0.173 42);
+  --cold: oklch(77.2% 0.129 240);
+  --lightning: oklch(89.4% 0.156 106);
+  --chaos: oklch(71.7% 0.194 308);
+  color: var(--text);
+}
+
+/* Wraeclast: navy mid-tones, parchment ink and a sand-gold accent. */
+:root[data-theme='wraeclast'] {
+  --bg: oklch(29.5% 0.042 258);
+  --bg-2: oklch(30.6% 0.043 258);
+  --surface: oklch(31.8% 0.044 258);
+  --surface-2: oklch(34.1% 0.046 257);
+  --surface-3: oklch(36.4% 0.048 257);
+  --glass: oklch(31.8% 0.044 258 / 0.9);
+  --line: oklch(37.5% 0.045 256);
+  --line-2: oklch(42.5% 0.050 256);
+  --line-3: oklch(49.0% 0.060 256);
+  --text: oklch(96.5% 0.018 80);
+  --text-2: oklch(91.0% 0.022 78);
+  --text-3: oklch(84.5% 0.020 76);
+  --brass: oklch(76.0% 0.090 72);
+  --brass-hi: oklch(81.0% 0.090 72);
+  --brass-lo: oklch(64.0% 0.016 75);
+  --on-brass: oklch(20.0% 0.030 260);
+  --ember: oklch(80.9% 0.123 81);
+  --danger: oklch(77.5% 0.150 23);
+  --ok: oklch(79.4% 0.130 153);
+  --info: oklch(74.1% 0.108 269);
+  --life: oklch(75.5% 0.143 22);
+  --mana: oklch(75.0% 0.128 265);
+  --es: oklch(81.3% 0.097 211);
+  --str: oklch(75.5% 0.143 22);
+  --dex: oklch(79.4% 0.130 153);
+  --int: oklch(75.0% 0.128 265);
+  --fire: oklch(75.3% 0.155 42);
+  --cold: oklch(78.9% 0.120 240);
+  --chaos: oklch(75.6% 0.168 310);
+  --shadow-1: 0 8px 30px rgba(12, 14, 20, 0.45);
+  --shadow-2: 0 12px 40px rgba(12, 14, 20, 0.4);
+}
+
+/* Abyss: lightless green-black with an acid yellow-green accent. */
+:root[data-theme='abyss'] {
+  --bg: oklch(14.5% 0.016 168);
+  --bg-2: oklch(15.8% 0.018 169);
+  --surface: oklch(17.0% 0.020 170);
+  --surface-2: oklch(19.6% 0.024 172);
+  --surface-3: oklch(22.4% 0.028 175);
+  --glass: oklch(17.0% 0.020 170 / 0.88);
+  --line: oklch(23.0% 0.022 172);
+  --line-2: oklch(28.0% 0.028 176);
+  --line-3: oklch(34.5% 0.034 178);
+  --text: oklch(94.5% 0.028 97);
+  --text-2: oklch(80.0% 0.030 100);
+  --text-3: oklch(66.5% 0.028 105);
+  --brass: oklch(74.0% 0.090 107);
+  --brass-hi: oklch(79.0% 0.090 107);
+  --brass-lo: oklch(47.5% 0.022 115);
+  --on-brass: oklch(16.0% 0.020 168);
+  --info: oklch(80.0% 0.110 105);
+}
+
+/* Breach: indigo dark with a rose accent. */
+:root[data-theme='breach'] {
+  --bg: oklch(16.0% 0.030 278);
+  --bg-2: oklch(17.3% 0.033 278);
+  --surface: oklch(18.6% 0.036 279);
+  --surface-2: oklch(21.2% 0.042 280);
+  --surface-3: oklch(24.2% 0.048 282);
+  --glass: oklch(18.6% 0.036 279 / 0.88);
+  --line: oklch(25.0% 0.040 280);
+  --line-2: oklch(30.5% 0.050 283);
+  --line-3: oklch(37.5% 0.062 285);
+  --text: oklch(95.5% 0.012 60);
+  --text-2: oklch(81.0% 0.030 300);
+  --text-3: oklch(68.0% 0.040 305);
+  --brass: oklch(77.0% 0.080 20);
+  --brass-hi: oklch(82.0% 0.080 20);
+  --brass-lo: oklch(48.5% 0.036 300);
+  --on-brass: oklch(18.0% 0.035 280);
+  --info: oklch(70.0% 0.110 309);
+}
+
+/* Ritual: oxblood dark, bone-white ink and blood red for the accent. */
+:root[data-theme='ritual'] {
+  --bg: oklch(15.0% 0.020 340);
+  --bg-2: oklch(16.3% 0.022 341);
+  --surface: oklch(17.6% 0.025 342);
+  --surface-2: oklch(20.2% 0.030 344);
+  --surface-3: oklch(23.0% 0.035 346);
+  --glass: oklch(17.6% 0.025 342 / 0.88);
+  --line: oklch(23.5% 0.030 345);
+  --line-2: oklch(28.6% 0.038 348);
+  --line-3: oklch(35.0% 0.048 350);
+  --text: oklch(94.0% 0.016 40);
+  --text-2: oklch(81.5% 0.020 38);
+  --text-3: oklch(68.5% 0.024 32);
+  --brass: oklch(68.0% 0.100 27);
+  --brass-hi: oklch(73.0% 0.100 27);
+  --brass-lo: oklch(48.5% 0.028 22);
+  --on-brass: oklch(16.0% 0.022 340);
+  --info: oklch(72.0% 0.110 30);
+}
+
+/* ---------- theme menu (header) ---------- */
+.theme-menu { width: 200px; }
+.theme-menu button::before { display: none; }
+.theme-menu .sw { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-3);
+  background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50% 100%); }
+.theme-menu button[aria-checked='true'] .sw { outline: 2px solid var(--brass); outline-offset: 1px; }
+
+/* ---------- command palette (Ctrl+K) ---------- */
+.cmdk-btn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--line-2);
+  border-radius: var(--r-md); background: var(--surface); color: var(--text-3); font: 500 12px/1 var(--font-ui); flex: none; }
+.cmdk-btn:hover { color: var(--text); border-color: var(--line-3); }
+.cmdk-btn span { min-width: 56px; text-align: left; }
+@media (max-width: 1500px) { .cmdk-btn span { display: none; } .cmdk-btn { padding: 0 6px; } }
+kbd { display: inline-block; padding: 1px 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-sm);
+  background: var(--surface-2); color: var(--text-3); font: 500 11px/1.4 var(--font-ui); }
+dialog.cmdk { width: min(640px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 120px)); margin: 12vh auto auto; padding: 0;
+  border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2);
+  display: none; flex-direction: column; overflow: hidden; }
+dialog.cmdk[open] { display: flex; }
+dialog.cmdk::backdrop { background: rgb(0 0 0 / 0.5); }
+.cmdk-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.cmdk-in input { flex: 1; height: 48px; border: 0; outline: 0; background: transparent; color: var(--text); font: 400 15px/1 var(--font-ui); }
+.cmdk-list { flex: 1; overflow: auto; padding: 6px; scroll-padding: 28px 0 6px; }
+.cmdk-list h4 { margin: 8px 8px 4px; color: var(--text-3); font: 600 11px/1.2 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+.cmdk-list h4:first-child { margin-top: 2px; }
+.cmdk-opt { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 8px; border-radius: var(--r-sm); color: var(--text-2); cursor: pointer; }
+.cmdk-opt .ico { flex: none; color: var(--text-3); }
+.cmdk-opt b { font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-opt b mark { background: none; color: var(--brass-hi); font-weight: 700; }
+.cmdk-opt small { flex: 1; min-width: 0; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdk-opt kbd { margin-left: auto; }
+.cmdk-opt[aria-selected='true'] { background: var(--surface-3); color: var(--text); }
+.cmdk-opt[aria-selected='true'] .ico { color: var(--text); }
+.cmdk-empty { padding: 24px; color: var(--text-3); text-align: center; }
+.cmdk-foot { display: flex; gap: 16px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
+.cmdk-foot span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* PoB's own text colours (inline style="color:#…" from its ^-codes) are made for a dark ground: on paper they are
+   darkened, except where the dark tokens are kept (tree, PoB surfaces, tooltips). */
+:root[data-theme='light'] :not(:is(#view-tree, .surf, .surf-wrap, .tip, .poe-tip, #mastery, .cr-card, .cr-tip) *)[style*='color:#'] {
+  filter: brightness(0.42) saturate(1.5);
+}

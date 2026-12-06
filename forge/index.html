@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="app.title">Umbra Forge 2 — Planejador de Builds</title>
   <meta name="description" data-i18n-content="app.description" content="Umbra Forge 2: planejador de builds de Path of Exile 2 com o motor do Path of Building (PoE2), a árvore passiva real e importação de códigos PoB2.">
-  <meta name="theme-color" content="#0b0a09">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#1a1a1e">
+  <!-- the saved colour theme before first paint (js/theme.js owns it afterwards) -->
+  <script>try { const v = localStorage.getItem('umbra-forge:theme'); if (v && v !== 'dark') document.documentElement.dataset.theme = v; } catch { /* no storage */ }</script>
   <link rel="stylesheet" href="forge.css">
   <link rel="stylesheet" href="gde.css">
+  <link rel="stylesheet" href="themes.css">
   <link rel="preload" href="../assets/tree/tree.json" as="fetch" crossorigin>
 </head>
 <body data-view="tree" data-group="build">
@@ -50,11 +50,16 @@
       <span class="game-version" id="game-version" title="Versão do jogo (árvore mais recente do PoB2)" data-i18n-title="nav.gameVersion">PoE2</span>
     </nav>
     <div class="bar-actions">
+      <button type="button" class="cmdk-btn hide-sm" data-action="cmdk" title="Buscar comandos, abas e nós (Ctrl+K)" data-i18n-title="cmdk.button"><svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span data-i18n="cmdk.short">Buscar…</span><kbd>Ctrl K</kbd></button>
       <button type="button" class="icon-btn" id="help-btn" data-action="help" aria-label="Central de ajuda" title="Central de ajuda" data-i18n-aria="help.title" data-i18n-title="help.title" data-icon="help"></button>
       <button type="button" class="icon-btn" id="settings-btn" data-action="settings" aria-label="Integração com o jogo" title="Integração com o jogo" data-i18n-aria="nat.title" data-i18n-title="nat.title" data-icon="gear"></button>
       <span class="lang-wrap">
         <button type="button" class="icon-btn" id="lang-btn" data-action="lang" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu" aria-label="Idioma" title="Idioma" data-i18n-aria="lang.button" data-i18n-title="lang.button" data-icon="globe"></button>
         <div id="lang-menu" class="lang-menu" role="menu" aria-label="Idioma do aplicativo" hidden></div>
+      </span>
+      <span class="lang-wrap">
+        <button type="button" class="icon-btn" id="theme-btn" data-action="theme" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu" aria-label="Tema" title="Tema" data-i18n-aria="theme.button" data-i18n-title="theme.button" data-icon="palette"></button>
+        <div id="theme-menu" class="lang-menu theme-menu" role="menu" aria-label="Tema de cores" hidden></div>
       </span>
       <span class="sep" aria-hidden="true"></span>
       <button type="button" class="icon-btn" id="undo" data-action="undo" aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" data-i18n-aria="bar.undo" data-i18n-title="bar.undo" data-icon="undo" disabled></button>

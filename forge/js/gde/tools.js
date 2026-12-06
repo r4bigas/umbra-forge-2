@@ -34,6 +34,10 @@ const TABS = [
 const SOON = {
   profit: ['nav.profit', 'soon.profit.desc'],
 };
+/** The tools the command palette lists: [key, icon, i18n key], without the ones still to come. */
+export const TOOL_TABS = TABS.filter(([k]) => !SOON[k]);
+/** Picks the tool the Ferramentas tab shows next time it renders (the palette then opens the tab). */
+export function selectTool(k) { if (TOOL_TABS.some(([x]) => x === k)) { S.tab = k; S.noteMenu = S.iconMenu = false; } }
 
 // Saved data (same keys as GdE: gde.tools.v1, gde.trades.v1) and view state survive tab switches.
 const D = T.restore(load('tools.v1', null));

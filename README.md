@@ -58,6 +58,8 @@ O Umbra Forge 2 existe por causa destes projetos. Obrigado a todos que mantêm c
 |---|---|
 | [Path of Building Community (PoE2)](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT) | O motor de cálculo inteiro, rodando sem modificação. A base de tudo. |
 | [Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (MIT) | As ferramentas da aba "Exilado": campanha e HUD, mapas, regex, economia, guias, alarmes, macros, OBS. Créditos em [NOTICE-GDE.md](NOTICE-GDE.md). |
+| [PoB Redux](https://github.com/pobredux/pob-redux) (MIT) | O visual: cores neutras em oklch, linhas finas, cor só onde tem significado, cantos pequenos. |
+| [Figtree](https://github.com/erikdkennedy/figtree) (SIL OFL 1.1) | A fonte da interface, embutida em `forge/fonts` com a licença (`OFL.txt`). |
 | [Exile-UI](https://github.com/Lailloken/Exile-UI) (MIT) | Ideias do acompanhamento de atos, menus no jogo, buscas e dados de áreas e mapas (via Guia do Exilado). |
 | [Exiled Exchange 2](https://github.com/kvan7/Exiled-Exchange-2) e [Awakened PoE Trade](https://github.com/SnosMe/awakened-poe-trade) | O modelo da checagem de preço (Ctrl+D) e dos limites de requisição do site de trade. |
 | [poe.ninja](https://poe.ninja), [PoE2DB](https://poe2db.tw), [PoE2 Wiki](https://www.poe2wiki.net), [Craft of Exile](https://www.craftofexile.com) | Preços da liga e os links de consulta do popup de item. |
