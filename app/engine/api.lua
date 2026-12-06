@@ -785,7 +785,13 @@ function api.tree_extra()
 		if node.alloc then
 			local ok, _, jewel = pcall(b.itemsTab.GetSocketAndJewelForNodeID, b.itemsTab, node.id)
 			if ok and jewel then
-				e.overlay = viewer:GetJewelSocketOverlay(jewel, node.expansionJewel)
+				-- as PoB2's PassiveTreeView draws it: the unique's own art when the tree has one, else the base's
+				-- (PoE2 jewels: Sapphire, Ruby, Emerald, Diamond, Time-Lost ...); PoE1-style bases keep the old socket art
+				local tree = spec.tree
+				local has = function(n) return n and ((tree.ddsMap and tree.ddsMap[n]) or (tree.assets and tree.assets[n]) or (tree.spriteMap and tree.spriteMap[n])) end
+				if jewel.rarity == "UNIQUE" and has(jewel.title) then e.overlay = jewel.title
+				elseif has(jewel.baseName) then e.overlay = jewel.baseName
+				else e.overlay = viewer:GetJewelSocketOverlay(jewel, node.expansionJewel) end
 				e.jewel = jewel.title or jewel.name
 			end
 		end
