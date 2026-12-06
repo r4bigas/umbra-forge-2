@@ -1,5 +1,6 @@
 // Self-check for the Otimizar tab: every finding code api.build_review can return (app/engine/api.lua) has its title
-// (opt.f.<code>) and fix (opt.fix.<code>) in both languages, and the tab is wired in the shell.
+// (opt.f.<code>) and fix (opt.fix.<code>) in both languages, every gem optimiser error (GEMOPT:<code>) has its message,
+// and the tab is wired in the shell.
 // Run: node tools/optimize_check.mjs
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -9,6 +10,8 @@ const lua = read('../app/engine/api.lua');
 const body = lua.slice(lua.indexOf('function api.build_review()'), lua.indexOf('-- ------------------------------------------------------------------ sets and loadouts'));
 const codes = [...new Set([...body.matchAll(/, "([a-z]\w+)", (?:"(?:tree|skills|items|config)"|tab|nil)/g)].map((m) => m[1]))];
 assert.ok(codes.length >= 15, 'finding codes found: ' + codes.length);
+const gemCodes = [...new Set([...lua.matchAll(/GEMOPT:([A-Z_]+)/g)].map((m) => m[1]))];
+assert.ok(gemCodes.length >= 4 && lua.includes('function api.gem_opt(') && lua.includes('function api.gem_opt_apply('), 'gem optimiser in api.lua');
 for (const [name, file] of [['pt', '../forge/js/i18n/pt.js'], ['en', '../forge/js/i18n/en.js']]) {
   const s = read(file);
   for (const c of codes) {
@@ -17,8 +20,11 @@ for (const [name, file] of [['pt', '../forge/js/i18n/pt.js'], ['en', '../forge/j
   }
   for (const sev of ['high', 'medium', 'low']) assert.ok(s.includes(`'opt.sev.${sev}':`), `${name}: opt.sev.${sev}`);
   for (const tab of body.matchAll(/, "(tree|skills|items|config)"[,)]/g)) assert.ok(s.includes(`'opt.goto.${tab[1]}':`), `${name}: opt.goto.${tab[1]}`);
+  // support gem optimiser: every GEMOPT error code the engine raises has its message
+  for (const c of gemCodes) assert.ok(s.includes(`'opt.g.err.${c}':`), `${name}: opt.g.err.${c}`);
+  for (const k of ['opt.gems', 'opt.g.m.DPS', 'opt.g.m.TotalEHP', 'opt.g.apply']) assert.ok(s.includes(`'${k}':`), `${name}: ${k}`);
 }
 const html = read('../forge/index.html');
 assert.ok(html.includes('data-goto="optimize"') && html.includes('id="view-optimize"'), 'tab and view in index.html');
 assert.ok(read('../forge/js/main.js').includes('renderOptimize('), 'view rendered by main.js');
-console.log('optimize check ok: ' + codes.length + ' finding codes');
+console.log('optimize check ok: ' + codes.length + ' finding codes, ' + gemCodes.length + ' gem optimiser errors');

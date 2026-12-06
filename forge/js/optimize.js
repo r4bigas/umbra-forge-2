@@ -1,7 +1,8 @@
 // "Otimizar" tab (engine only), after PoB Redux's Optimise (MIT): what is wrong with the open build, worst first,
 // with where to fix each problem (api.build_review), and the passive nodes that add the most per point for a chosen
 // stat (PoB's own power report, api.node_power). Every number is PoB2's.
-// Not ported yet: Redux's rare designer (a rare for each slot from the mod pool) and its support gem optimiser.
+// The support gem optimiser (api.gem_opt) also comes from Redux. Not ported yet: its rare designer (a rare for each
+// slot from the mod pool).
 import { t, locale } from './i18n.js';
 import { engine } from './engine.js';
 
@@ -15,6 +16,9 @@ const TAB_ICON = { tree: 'tree', skills: 'gem', items: 'shield', config: 'slider
 // module state survives tab switches; the review is refetched on every render (the build may have changed)
 const S = { stats: null, stat: 0, depth: '', power: null, running: false, progress: 0, run: 0, error: '' };
 let ctx = null;
+// what the last change made from this tab was, so Ctrl+Z here undoes it (a gem swap is PoB's Skills history)
+let lastChange = null;
+export const optimizeUndoTab = () => (lastChange === 'skills' ? 'skills' : null);
 
 /** Finding text: opt.f.<code> with its numbers; lists are joined here. */
 function findingText(f) {
@@ -89,11 +93,78 @@ async function runPower() {
 
 function paintPower() { const el = ctx.root?.querySelector('.op-power .op-body'); if (el) el.innerHTML = powerHTML(); }
 
+// ---- support gem optimiser (api.gem_opt): best swap for each support of the main skill
+const G = { metric: 'DPS', res: null, running: false, progress: 0, run: 0, error: '' };
+const errText = (e) => { const m = String(e?.message || e).replace(/\nstack traceback[\s\S]*/, ''); const c = m.match(/GEMOPT:(\w+)/); return c ? t('opt.g.err.' + c[1]) : m; };
+const signed = (v, f = short) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
+
+function altHTML(slot, a) {
+  const d = [];
+  if (G.metric === 'DPS' ? Math.abs(a.ehp) >= 1 : Math.abs(a.dps) >= 1) d.push(G.metric === 'DPS' ? `${t('opt.g.d.ehp')} ${signed(a.ehp)}` : `${t('opt.g.d.dps')} ${signed(a.dps)}`);
+  if (Math.abs(a.spirit) >= 1) d.push(`${t('opt.g.d.spirit')} ${signed(a.spirit)}`);
+  if (Math.abs(a.mana) >= 1) d.push(`${t('opt.g.d.mana')} ${signed(a.mana)}`);
+  return `<li><span class="op-alt-name ${a.lineage ? 'lineage' : ''}">${esc(a.name)}</span><b class="num up">+${fmt(a.pct, 1)}%</b>
+    <span class="op-alt-d">${esc(d.join(' · '))}</span>
+    <button type="button" class="btn ghost sm" data-op="gapply" data-g="${slot.gem}" data-from="${esc(slot.id)}" data-v="${esc(a.id)}">${esc(t('opt.g.apply'))}</button></li>`;
+}
+
+function gemsHTML() {
+  const head = `<div class="op-pw-form"><label><span>${esc(t('opt.p.stat'))}</span><select data-op="gmetric">${['DPS', 'TotalEHP'].map((m) => `<option value="${m}" ${m === G.metric ? 'selected' : ''}>${esc(t('opt.g.m.' + m))}</option>`).join('')}</select></label>
+    <button type="button" class="btn primary" data-op="gems" ${G.running ? 'disabled' : ''}>${ctx.icon('gem', 15)}${esc(t(G.res ? 'opt.p.again' : 'opt.p.run'))}</button></div>`;
+  if (G.running) return head + `<div class="pw-progress"><i style="width:${G.progress || 0}%"></i></div><p class="muted small">${esc(t('opt.g.running'))}</p>`;
+  if (G.error) return head + `<p class="op-err">${esc(G.error)}</p>`;
+  if (!G.res) return head + `<p class="muted small">${esc(t('opt.g.hint'))}</p>`;
+  const r = G.res;
+  const any = r.slots.some((s) => s.top.length);
+  return head + `<p class="op-g-skill">${esc(t('opt.g.skill', { skill: r.skill }))}${r.full ? ` <span class="muted small">${esc(t('opt.g.full'))}</span>` : ''}</p>
+    ${any ? '' : `<p class="op-ok">${esc(t('opt.g.none'))}</p>`}
+    <div class="op-slots">${r.slots.map((s) => `<div class="op-slot"><header><b>${esc(s.name)}</b>${s.level > 1 || s.quality > 0 ? `<span class="muted small">${esc(t('opt.g.lv', { l: s.level, q: s.quality || 0 }))}</span>` : ''}
+      ${s.dead ? `<span class="op-dead">${esc(t('opt.g.dead'))}</span>` : ''}
+      ${s.worth != null ? `<span class="op-worth ${s.worth < 0.5 ? 'zero' : ''}" title="${esc(t('opt.g.worthTip'))}">${esc(t('opt.g.worth', { v: fmt(s.worth, 1) }))}</span>` : ''}</header>
+      ${s.top.length ? `<ol class="op-alts">${s.top.map((a) => altHTML(s, a)).join('')}</ol>` : `<p class="muted small">${esc(t('opt.g.keep'))}</p>`}</div>`).join('')}</div>`;
+}
+
+async function runGems() {
+  const id = ++G.run;
+  G.running = true; G.progress = 0; G.error = ''; G.res = null; paintGems();
+  try {
+    let r = await engine.call('gem_opt', { start: true, metric: G.metric });
+    while (!r.done) {
+      if (id !== G.run) return;
+      G.progress = r.progress || 0;
+      const bar = ctx.root?.querySelector('.op-gems .pw-progress i');
+      if (bar) bar.style.width = `${G.progress}%`;
+      r = await engine.call('gem_opt', {});
+    }
+    if (id !== G.run) return;
+    G.res = r;
+  } catch (e) {
+    G.error = errText(e);
+  }
+  G.running = false;
+  paintGems();
+}
+
+async function applyGem(b, root, c) {
+  b.disabled = true;
+  lastChange = 'skills';
+  try {
+    await engine.call('gem_opt_apply', { group: G.res.group, gem: Number(b.dataset.g), from: b.dataset.from, id: b.dataset.v });
+  } catch (e) { G.error = errText(e); }
+  // the other suggestions were measured against the old gems
+  G.res = null;
+  c.afterSkills?.();
+  if (ctx.root === root && root.isConnected) renderOptimize(root, c);
+}
+
+function paintGems() { const el = ctx.root?.querySelector('.op-gems .op-body'); if (el) el.innerHTML = gemsHTML(); }
+
 export async function renderOptimize(root, c) {
   ctx = { ...c, root };
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${esc(t('opt.eyebrow'))}</span><h2>${esc(t('nav.optimize'))}</h2></div></div>
     <div class="op-grid"><section class="panel op-review"><header><h3>${esc(t('opt.review'))}</h3><span class="op-counts"></span></header><div class="op-body"><p class="muted">${esc(t('opt.loading'))}</p></div></section>
-    <section class="panel op-power"><header><h3>${esc(t('opt.power'))}</h3></header><p class="muted small">${esc(t('opt.powerAbout'))}</p><div class="op-body"></div></section></div>`;
+    <section class="panel op-power"><header><h3>${esc(t('opt.power'))}</h3></header><p class="muted small">${esc(t('opt.powerAbout'))}</p><div class="op-body"></div></section>
+    <section class="panel op-gems"><header><h3>${esc(t('opt.gems'))}</h3></header><p class="muted small">${esc(t('opt.gemsAbout'))}</p><div class="op-body"></div></section></div>`;
   root.onclick = (e) => {
     const b = e.target.closest('[data-op]');
     if (!b) return;
@@ -101,12 +172,15 @@ export async function renderOptimize(root, c) {
     if (b.dataset.op === 'goto') ctx.setView(v);
     else if (b.dataset.op === 'power') runPower();
     else if (b.dataset.op === 'focus') { ctx.setView('tree'); ctx.focusNode(v); }
-    else if (b.dataset.op === 'alloc') { S.power = null; ctx.allocNode(v).then(() => { if (ctx.root === root && root.isConnected) renderOptimize(root, c); }); }
+    else if (b.dataset.op === 'gems') runGems();
+    else if (b.dataset.op === 'gapply') applyGem(b, root, c);
+    else if (b.dataset.op === 'alloc') { S.power = null; lastChange = 'tree'; ctx.allocNode(v).then(() => { if (ctx.root === root && root.isConnected) renderOptimize(root, c); }); }
   };
   root.onchange = (e) => {
     const k = e.target.dataset.op;
     if (k === 'stat') { S.stat = Number(e.target.value); S.power = null; paintPower(); }
     if (k === 'depth') { S.depth = e.target.value; S.power = null; paintPower(); }
+    if (k === 'gmetric') { G.metric = e.target.value; G.res = null; paintGems(); }
   };
   try {
     if (!S.stats) {
@@ -115,6 +189,7 @@ export async function renderOptimize(root, c) {
       S.stat = (S.stats.find((x) => /full dps/i.test(x.label)) || S.stats.find((x) => /dps/i.test(x.label)) || S.stats[0])?.index || 1;
     }
     paintPower();
+    paintGems();
     const r = await engine.call('build_review');
     root.querySelector('.op-tiles')?.remove();
     root.querySelector('.ev-head').insertAdjacentHTML('afterend', summaryHTML(r.summary));

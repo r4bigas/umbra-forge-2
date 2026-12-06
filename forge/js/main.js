@@ -12,7 +12,7 @@ import { native } from './native.js';
 import { renderTools, startAlarms, TOOL_TABS, selectTool } from './gde/tools.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 import { initPalette } from './palette.js';
-import { renderOptimize } from './optimize.js';
+import { renderOptimize, optimizeUndoTab } from './optimize.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
@@ -62,15 +62,17 @@ function commit(mutator) {
 }
 // in Itens/Skills/Config the buttons drive PoB's history, so they stay enabled there
 function syncUndoButtons() {
-  const pob = engine && POB_UNDO[ui.view];
+  const pob = engine && pobUndoTab();
   const gde = document.body.dataset.group === 'gde'; // Exilado tabs have no undo history
   $('#undo').disabled = gde || (!pob && !undoStack.past.length);
   $('#redo').disabled = gde || (!pob && !undoStack.future.length);
 }
 // Undo/redo follow the open tab: the tree keeps the planner's own history; Itens, Skills and Config use PoB's.
 const POB_UNDO = { items: 'items', skills: 'skills', config: 'config' };
+// Otimizar: a gem swap made there is undone in PoB's Skills history, a node allocated there in the tree's
+const pobUndoTab = () => POB_UNDO[ui.view] || (ui.view === 'optimize' ? optimizeUndoTab() : null);
 async function pobUndo(redo) {
-  const tab = POB_UNDO[ui.view];
+  const tab = pobUndoTab();
   try {
     const st = await engine.call('undo_state');
     if (!st[tab][redo ? 'redo' : 'undo']) { toast(t(redo ? 'toast.nothingRedo' : 'toast.nothingUndo'), true); return; }
@@ -81,11 +83,11 @@ async function pobUndo(redo) {
   toast(t(redo ? 'toast.redone' : 'toast.undone'), true);
 }
 function undo() {
-  if (engine && POB_UNDO[ui.view]) return pobUndo(false);
+  if (engine && pobUndoTab()) return pobUndo(false);
   if (!undoStack.past.length) return; undoStack.future.push(snapshot()); restore(undoStack.past.pop()); changed(); toast(t('toast.undone'));
 }
 function redo() {
-  if (engine && POB_UNDO[ui.view]) return pobUndo(true);
+  if (engine && pobUndoTab()) return pobUndo(true);
   if (!undoStack.future.length) return; undoStack.past.push(snapshot()); restore(undoStack.future.pop()); changed(); toast(t('toast.redone'));
 }
 
@@ -974,7 +976,7 @@ function setView(v) {
   if (v === 'build') renderBuild();
   if (v === 'tree') { renderer.resize(); requestDraw(); }
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
-    optimize: (r) => renderOptimize(r, { icon, setView, focusNode: (id) => { const n = tree.nodes.get(id); if (n) { ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } }, allocNode: (id) => engineTree('alloc_node', { id }) }),
+    optimize: (r) => renderOptimize(r, { icon, setView, focusNode: (id) => { const n = tree.nodes.get(id); if (n) { ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } }, allocNode: (id) => engineTree('alloc_node', { id }), afterSkills: () => { refreshEngine('skills'); syncUndoButtons(); } }),
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));
   GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine

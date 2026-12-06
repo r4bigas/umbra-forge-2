@@ -1702,6 +1702,238 @@ function api.node_power(a)
 		max = { s = finite(max.singleStat), o = finite(max.offence), d = finite(max.defence) }, nodes = nodes, top = top }
 end
 
+-- ------------------------------------------------------------------ support gem optimiser (Otimizar tab)
+-- After PoB Redux's skill optimiser (MIT): for each support in the main skill's group, PoB tries every support gem
+-- that can support that skill, at the same level and quality, and ranks them by the chosen stat. Swaps that grow an
+-- attribute shortfall, overdraw spirit or add a cost warning are left out. Runs in slices like node_power; the
+-- group's gems are put back before every slice ends, so the build is never left changed.
+local function gemOptConversion(gd)
+	local ge = gd and gd.grantedEffect
+	if not (ge and type(ge.addSkillTypes) == "table") then return false end
+	for _, st in ipairs(ge.addSkillTypes) do
+		if st == SkillType.Triggered or st == SkillType.SummonsTotem or st == SkillType.Trapped or st == SkillType.RemoteMined
+			or st == SkillType.Mined or st == SkillType.Aura or st == SkillType.HasReservation then return true end
+	end
+	return false
+end
+
+-- another enabled gem in the group is the same gem, its plus version, or shares its family; lineage gems are one per build
+local function gemOptConflicts(gd, group, skip, lineage)
+	local ge = gd.grantedEffect
+	if ge.isLineage and (lineage[gd.id] or 0) > 0 then return true end
+	for i, other in ipairs(group.gemList) do
+		local ogd = other.gemData
+		local oge = ogd and ogd.grantedEffect
+		if i ~= skip and other.enabled ~= false and oge then
+			if ogd.id == gd.id or oge.id == ge.id then return true end
+			if (ge.plusVersionOf and ge.plusVersionOf == oge.id) or (oge.plusVersionOf and oge.plusVersionOf == ge.id) then return true end
+			if type(ge.gemFamily) == "table" and type(oge.gemFamily) == "table" then
+				for _, f1 in ipairs(ge.gemFamily) do
+					for _, f2 in ipairs(oge.gemFamily) do if f1 == f2 then return true end end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function gemOptDps(o)
+	local m = o.Minion and math.max(finite(o.Minion.CombinedDPS), finite(o.Minion.TotalDPS)) or 0
+	return math.max(finite(o.CombinedDPS), m)
+end
+local function gemOptValue(o, metric, useFull)
+	if not o then return 0 end
+	if metric == "TotalEHP" then return finite(o.TotalEHP) end
+	if useFull and finite(o.FullDPS) > 0 then return finite(o.FullDPS) end
+	return gemOptDps(o)
+end
+local function gemOptBudget(out, cur)
+	for _, at in ipairs({ "Str", "Dex", "Int" }) do
+		if math.max(0, finite(out["Req" .. at]) - finite(out[at])) > math.max(0, finite(cur["Req" .. at]) - finite(cur[at])) then return false end
+	end
+	local sp = finite(out.SpiritUnreserved)
+	if sp < 0 and sp < finite(cur.SpiritUnreserved) then return false end
+	if (out.ManaCostWarning and not cur.ManaCostWarning) or (out.LifeCostWarning and not cur.LifeCostWarning) then return false end
+	return true
+end
+local function gemOptSig(group)
+	local s = {}
+	for _, gem in ipairs(group.gemList) do s[#s + 1] = tostring(gem.gemId) .. "/" .. tostring(gem.level) .. "/" .. tostring(gem.quality) .. "/" .. tostring(gem.enabled) end
+	return table.concat(s, ";")
+end
+
+local function gemOptJob(run)
+	local b, group, metric = run.b, run.group, run.metric
+	local active = run.active
+	local level = b.characterLevel or 100
+	local cands = {}
+	for id, gd in pairs(data.gems) do
+		local ge = gd.grantedEffect
+		if ge and ge.support and not ge.hidden and not ge.legacy then
+			local req = ge.levels and ge.levels[1] and ge.levels[1].levelRequirement or 1
+			if req <= level then
+				local ok, fits = pcall(calcLib.canGrantedEffectSupportActiveSkill, ge, active)
+				if ok and fits then cands[#cands + 1] = id end
+			end
+		end
+	end
+	table.sort(cands)
+	local calcFunc = b.calcsTab:GetMiscCalculator()
+	local fast = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = metric ~= "TotalEHP" }
+	local full = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = false }
+	local function eval(opts)
+		local ok, out = pcall(calcFunc, nil, run.useFull, opts)
+		return ok and out or nil
+	end
+	local total, done = #run.slots * (#cands + 5), 0
+	local function tick()
+		done = done + 1
+		run.progress = math.min(99, math.floor(done / math.max(1, total) * 100))
+		if GetTime() >= run.deadline then coroutine.yield() end
+	end
+	local result = {}
+	for _, gi in ipairs(run.slots) do
+		local cur = group.gemList[gi]
+		local curGd = cur.gemData
+		local curLineage = curGd.grantedEffect.isLineage
+		if curLineage then run.lineage[curGd.id] = (run.lineage[curGd.id] or 1) - 1 end
+		local curOut = eval(full) or b.calcsTab.mainOutput or {}
+		local curVal = gemOptValue(curOut, metric, run.useFull)
+		local okFit, fits = pcall(calcLib.canGrantedEffectSupportActiveSkill, curGd.grantedEffect, active)
+		local dead = not (okFit and fits)
+		local curConv = gemOptConversion(curGd)
+		-- the slot left empty: a suggestion that only matches it does nothing for this skill (the gain is the old gem's penalty gone)
+		local off = {}
+		for k, v in pairs(cur) do off[k] = v end
+		off.enabled = false
+		group.gemList[gi] = off
+		local emptyOut = eval(fast)
+		group.gemList[gi] = cur
+		local emptyVal = emptyOut and gemOptValue(emptyOut, metric, run.useFull)
+		local ranked = {}
+		for _, id in ipairs(cands) do
+			local gd = data.gems[id]
+			if id ~= curGd.id and (curConv or not gemOptConversion(gd)) and not gemOptConflicts(gd, group, gi, run.lineage) then
+				local inst = { level = math.max(1, math.min(gd.naturalMaxLevel or 20, cur.level or 1)), quality = cur.quality or 0, count = 1,
+					enabled = true, enableGlobal1 = true, enableGlobal2 = true, gemId = id, nameSpec = gd.name, skillId = gd.grantedEffectId, gemData = gd }
+				group.gemList[gi] = inst
+				local out = eval(fast)
+				group.gemList[gi] = cur
+				if out and gemOptBudget(out, curOut) then
+					local v = gemOptValue(out, metric, run.useFull)
+					local inert = emptyVal and math.abs(v - emptyVal) <= math.max(1e-6, math.abs(emptyVal) * 1e-6)
+					if not inert and (v - curVal > 1e-6 or (dead and v >= curVal)) then ranked[#ranked + 1] = { id = id, v = v, inst = inst } end
+				end
+				tick()
+			end
+		end
+		table.sort(ranked, function(x, y) if x.v ~= y.v then return x.v > y.v end return x.id < y.id end)
+		-- the best five again with the full calc (EHP included), for the numbers shown
+		local top = {}
+		for k = 1, math.min(5, #ranked) do
+			local r = ranked[k]
+			group.gemList[gi] = r.inst
+			local out = eval(full)
+			group.gemList[gi] = cur
+			if out and gemOptBudget(out, curOut) then
+				local v = gemOptValue(out, metric, run.useFull)
+				top[#top + 1] = { id = r.id, name = r.inst.gemData.name, level = r.inst.level, quality = r.inst.quality,
+					lineage = r.inst.gemData.grantedEffect.isLineage == true,
+					pct = curVal > 0 and (v - curVal) / curVal * 100 or (v > 0 and 100 or 0),
+					dps = gemOptDps(out) - gemOptDps(curOut), ehp = finite(out.TotalEHP) - finite(curOut.TotalEHP),
+					spirit = finite(out.SpiritUnreserved) - finite(curOut.SpiritUnreserved), mana = finite(out.ManaCost) - finite(curOut.ManaCost) }
+			end
+			tick()
+		end
+		table.sort(top, function(x, y) return x.pct > y.pct end)
+		if curLineage then run.lineage[curGd.id] = (run.lineage[curGd.id] or 0) + 1 end
+		result[#result + 1] = { gem = gi, id = curGd.id, name = curGd.name, level = cur.level, quality = cur.quality, dead = dead, top = top,
+			-- what the slot is worth: the stat lost if it were left empty
+			worth = (emptyVal and curVal > 0) and (curVal - emptyVal) / curVal * 100 or nil }
+	end
+	table.sort(result, function(x, y)
+		local a, c = x.top[1] and x.top[1].pct or -1, y.top[1] and y.top[1].pct or -1
+		if a ~= c then return a > c end
+		return x.gem < y.gem
+	end)
+	return result
+end
+
+-- a.start begins a run for the main skill (a.metric: "DPS" or "TotalEHP"); later calls continue it.
+-- Returns { progress } until { done, group, skill, metric, candidates, slots }.
+local gemOptRun
+function api.gem_opt(a)
+	a = a or {}
+	local b = build()
+	if a.start then
+		local tab = b.skillsTab
+		local gIdx = b.mainSocketGroup
+		local group = tab.socketGroupList[gIdx]
+		if not group or group.enabled == false then error("GEMOPT:NO_GROUP", 0) end
+		local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+		if not active then error("GEMOPT:NO_SKILL", 0) end
+		local slots = {}
+		for gi, gem in ipairs(group.gemList) do
+			local ge = gem.gemData and gem.gemData.grantedEffect
+			if gem.enabled ~= false and ge and ge.support and not gem.fromItem then slots[#slots + 1] = gi end
+		end
+		if #slots == 0 then error("GEMOPT:NO_SUPPORTS", 0) end
+		local lineage = {}
+		for _, g in ipairs(tab.socketGroupList) do
+			if g.enabled ~= false then
+				for _, gem in ipairs(g.gemList) do
+					local ge = gem.enabled ~= false and gem.gemData and gem.gemData.grantedEffect
+					if ge and ge.isLineage then lineage[gem.gemData.id] = (lineage[gem.gemData.id] or 0) + 1 end
+				end
+			end
+		end
+		local metric = a.metric == "TotalEHP" and "TotalEHP" or "DPS"
+		local o = b.calcsTab.mainOutput or {}
+		gemOptRun = { b = b, gIdx = gIdx, group = group, active = active, slots = slots, lineage = lineage, metric = metric,
+			-- Full DPS when the group counts toward it: a support can change the other skills in the sum too
+			useFull = metric == "DPS" and group.includeInFullDPS == true and finite(o.FullDPS) > 0,
+			orig = {}, sig = gemOptSig(group), progress = 0 }
+		for i, gem in ipairs(group.gemList) do gemOptRun.orig[i] = gem end
+		gemOptRun.co = coroutine.create(gemOptJob)
+	end
+	local run = gemOptRun
+	if not run then error("GEMOPT:NOT_STARTED", 0) end
+	if build() ~= run.b or b.skillsTab.socketGroupList[run.gIdx] ~= run.group or gemOptSig(run.group) ~= run.sig then
+		gemOptRun = nil
+		error("GEMOPT:STALE", 0)
+	end
+	run.deadline = GetTime() + (a.budget or 250)
+	-- the calcs view keeps PoB from repeating the Full DPS pass for a stat that does not need it
+	local mode = b.viewMode
+	b.viewMode = "CALCS"
+	local ok, res = coroutine.resume(run.co, run)
+	b.viewMode = mode
+	for i, gem in ipairs(run.orig) do run.group.gemList[i] = gem end
+	if not ok then gemOptRun = nil; error(res, 0) end
+	if coroutine.status(run.co) ~= "dead" then return { progress = run.progress } end
+	gemOptRun = nil
+	local skill = run.active.activeEffect and run.active.activeEffect.grantedEffect
+	return { done = true, group = run.gIdx, skill = skill and skill.name or StripEscapes(run.group.displayLabel or ""),
+		metric = run.metric, full = run.useFull, slots = res }
+end
+
+-- Swap one support for a suggestion, keeping its level (capped at the new gem's max) and quality.
+-- a.from guards against a stale list: the slot must still hold that gem.
+function api.gem_opt_apply(a)
+	local b = build()
+	local tab = b.skillsTab
+	local g = tab.socketGroupList[a.group]
+	local gem = g and g.gemList[a.gem]
+	if not gem or (a.from and gem.gemId ~= a.from and (gem.gemData and gem.gemData.id) ~= a.from) then error("GEMOPT:STALE", 0) end
+	local gd = assert(b.data.gems[a.id], "gema inexistente")
+	local level, quality = gem.level, gem.quality
+	gem.gemId, gem.skillId, gem.nameSpec = a.id, nil, gd.name
+	tab:ProcessSocketGroup(g)
+	gem.level = math.max(1, math.min(gd.naturalMaxLevel or 20, level or 1))
+	gem.quality = quality
+	return skillsChanged()
+end
+
 -- ------------------------------------------------------------------ build review (Otimizar tab)
 -- What is wrong with the open build, worst first, after PoB Redux's sanity_check (MIT). Every number comes from
 -- PoB2's own output. Findings carry a code and numbers, never prose: the UI words them in the player's language.

@@ -981,3 +981,18 @@ body.engine .web-only { display: none !important; }
 .op-nodes td.num { text-align: right; white-space: nowrap; } .op-nodes th:nth-child(n+2):nth-child(-n+4) { text-align: right; }
 .op-node { padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .op-node:hover { text-decoration: underline; } .op-node.t-notable { color: var(--brass-hi); } .op-node.t-keystone { color: var(--ember); }
+.op-gems { grid-column: 1 / -1; }
+.op-g-skill { margin: 0 0 8px; font-weight: 600; }
+.op-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
+.op-slot { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.op-slot > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.op-dead { color: var(--danger); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.op-worth { margin-left: auto; color: var(--text-3); font-size: 12px; }
+.op-worth.zero { color: var(--ember); }
+.op-alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.op-alts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "n p b" "d d b"; column-gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.op-alts li:first-child { border-top: 0; }
+.op-alt-name { grid-area: n; font-weight: 500; } .op-alt-name.lineage { color: var(--ember); }
+.op-alts .up { grid-area: p; color: var(--ok); }
+.op-alt-d { grid-area: d; color: var(--text-3); font-size: 11px; }
+.op-alts .btn { grid-area: b; }
