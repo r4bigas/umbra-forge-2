@@ -947,14 +947,14 @@ export async function renderCalcs(root) {
   let sum = null;
   try {
     if (charts) data = await engine.call('charts');
-    else [secs, sum] = await Promise.all([engine.call('calcs'), engine.call('calcs_summary').catch(() => null)]);
+    else [secs, sum] = await Promise.all([engine.call('calcs'), engine.call('calcs_summary').catch(() => null), iconsReady]);
   } catch (e) { fail(e); return; }
   const q = root.dataset.q || '';
   const modeBtns = `<div class="seg-toggle" role="group" aria-label="${t('v.calc.display')}"><button type="button" data-mode="" aria-pressed="${!charts}">${t('v.calc.tables')}</button><button type="button" data-mode="charts" aria-pressed="${charts}">${t('v.calc.charts')}</button></div>`;
   const head = `
     <div class="ev-head"><div><span class="eyebrow">${t('v.calc.eyebrow')}</span><h2>${t('nav.calcs')}</h2></div>
       <div class="row">${modeBtns}${charts ? '' : `<input id="calc-q" type="search" placeholder="${t('v.calc.filter')}" value="${esc(q)}">`}</div></div>
-    <section class="calc-skill" aria-label="${t('v.calc.skillAria')}"><span class="label">${t('v.calc.skill')}</span><div id="calc-skill" class="sk-sel-row"></div></section>`;
+    <section class="calc-skill" aria-label="${t('v.calc.skillAria')}"><span class="label">${t('v.calc.skill')}</span><div id="calc-skill" class="sk-sel-row"></div>${sum?.group?.gems.length ? calcGemsHTML(sum.group) : ''}</section>`;
   if (!root.dataset.modeBound) { // bindBreakdowns owns root.onclick, so the toggle uses its own listener
     root.dataset.modeBound = '1';
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) { root.dataset.mode = b.dataset.mode; renderCalcs(root); } });
@@ -995,9 +995,27 @@ export async function renderCalcs(root) {
     }, true);
   }
   renderSkillSelect($('#calc-skill', root), 'calcs', () => renderCalcs(root));
+  bindCalcGems(root, sum?.group);
   bindBreakdowns(root);
   const qi = $('#calc-q', root);
   qi.oninput = () => { root.dataset.q = qi.value; renderCalcs(root).then(() => { const n = $('#calc-q', root); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); };
+}
+
+// The gems of the group Calcs computes, with their art (after PoB Redux's Calcs header): the active skill first in
+// line is marked, supports follow, disabled or broken gems are dimmed; hovering one shows PoB's gem tooltip.
+function calcGemsHTML(g) {
+  return `<div class="calc-gems" role="list" aria-label="${esc(g.label || t('v.calc.skill'))}">${g.gems.map((x, i) => {
+    const cls = [i + 1 === g.active ? 'active' : x.support ? 'sup' : 'skill', x.enabled === false ? 'off' : '', x.errMsg ? 'err' : ''].filter(Boolean).join(' ');
+    return `<span class="calc-gem ${cls}" role="listitem" tabindex="0" data-cgem="${i + 1}" aria-label="${esc(x.name + (x.level ? ' ' + x.level : ''))}">${gemArt(x, 'cg-art')}<small>${x.level ?? ''}${x.quality ? '/' + x.quality : ''}</small></span>`;
+  }).join('')}</div>`;
+}
+function bindCalcGems(root, g) {
+  if (!g) return;
+  root.querySelectorAll('[data-cgem]').forEach((el) => {
+    const show = () => showTip(el, () => engine.call('gem_tooltip', { group: g.index, gem: Number(el.dataset.cgem) }));
+    el.onmouseenter = show; el.onfocus = show;
+    el.onmouseleave = hideTip; el.onblur = hideTip;
+  });
 }
 
 // PoB's stat breakdown for a Calcs cell: hover shows it, click (or Enter) pins it, Esc/click outside closes.

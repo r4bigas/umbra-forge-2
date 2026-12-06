@@ -2712,6 +2712,24 @@ end
 
 -- The headline numbers above the Calcs sections (after PoB Redux, MIT): the Calcs skill's damage, the build's
 -- effective HP and the biggest hit of each type it survives. Same calc as the sections (PoB's CALCS environment).
+-- The gems of the socket group the Calcs tab shows (its own pick, input.skill_number), for the icon strip above the
+-- numbers (after PoB Redux's Calcs header); active = the gem of the skill the sections are computed for.
+local function calcsGroupGems(tab)
+	local n = tab.input.skill_number
+	local g = build().skillsTab.socketGroupList[n]
+	if not g then return nil end
+	local active
+	local list = g.displaySkillListCalcs
+	local sk = list and list[g.mainActiveSkillCalcs or 1]
+	local src = sk and sk.activeEffect and sk.activeEffect.srcInstance
+	local gems = {}
+	for i, gem in ipairs(g.gemList) do
+		gems[i] = gemInfo(gem)
+		if gem == src then active = i end
+	end
+	return { index = n, label = g.displayLabel or g.label or "", gems = gems, active = active }
+end
+
 function api.calcs_summary()
 	local tab = build().calcsTab
 	local env = tab.calcsEnv
@@ -2729,6 +2747,7 @@ function api.calcs_summary()
 		fullDps = finite((tab.mainOutput or {}).FullDPS),
 		ehp = finite(p.TotalEHP), life = finite(p.Life), es = finite(p.EnergyShield), mana = finite(p.Mana),
 		spirit = finite(p.Spirit), spiritFree = finite(p.SpiritUnreserved), hits = hits,
+		group = calcsGroupGems(tab),
 	}
 end
 

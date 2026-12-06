@@ -1046,3 +1046,14 @@ body.pop [data-action="share"], body.pop #settings-btn { display: none !importan
 body.pop .stage { grid-template-columns: 1fr; }
 .pop-title { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; font-weight: 600; color: var(--text); }
 #popout[hidden] { display: none; }
+
+/* Calcs: the computed group's gems with their art (views.js calcGemsHTML) */
+.calc-gems { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.calc-gem { position: relative; width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); cursor: default; }
+.calc-gem .cg-art { width: 38px; height: 38px; object-fit: contain; }
+.calc-gem i.cg-art { width: 18px; height: 18px; }
+.calc-gem small { position: absolute; right: 2px; bottom: 0; font-size: 9.5px; color: var(--text-2); text-shadow: 0 1px 2px #000; font-variant-numeric: tabular-nums; }
+.calc-gem.active { border-color: #6fbf73; box-shadow: 0 0 0 1px #6fbf7355 inset; }
+.calc-gem.sup { border-color: color-mix(in oklab, #6fbf73 40%, var(--line)); }
+.calc-gem.off { opacity: .45; } .calc-gem.err { border-color: #d0605a; }
+.calc-gem:focus-visible { outline: 2px solid var(--accent, #6fbf73); outline-offset: 1px; }
