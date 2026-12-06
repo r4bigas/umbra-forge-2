@@ -2,6 +2,27 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.5.0 (2026-12-06)
+
+Visual e ideias do PoB Redux (MIT).
+
+- Visual novo, mais limpo, com seis temas (escuro, claro, Wraeclast, Abismo, Breach, Ritual) no menu do topo.
+- Ctrl+K abre uma busca única: abas, ferramentas, ações, temas, idioma e notáveis/keystones da árvore.
+- Nova aba Otimizar no Planejador:
+  - Revisão da build: lista o que está errado (resistências sem limite, pontos sobrando, suportes faltando, espírito
+    sem uso etc.), do mais grave ao menos, com atalho para onde corrigir.
+  - Melhores nós por ponto: ordena os nós pelo ganho por ponto e aloca o caminho com um clique.
+  - Otimizador de gemas de suporte: para cada suporte da habilidade principal, mostra as 5 trocas que mais aumentam
+    dano ou vida efetiva. Ctrl+Z desfaz.
+  - Designer de raros: monta, para cada espaço escolhido, o raro ideal na base do item (foco equilibrado, defesa ou
+    dano), mostra o ganho e o que procurar no jogo, e equipa com um clique.
+- Calcs: números principais no topo (DPS, acerto, vida efetiva, maior golpe que aguenta, recursos) e seções agrupadas
+  em Ataque, Defesa e Atributos; seções vazias começam fechadas.
+- Abas do Planejador em janela própria (botão no topo ou Ctrl+K): Habilidades, Itens, Calcs, Otimizar, Configuração,
+  Notas, Grupo e Comparar. Editar numa janela atualiza as outras.
+- Correções: o primeiro Ctrl+Z em Itens depois de abrir uma build não esvazia mais as joias; Calcs atualiza ao mudar o
+  nível do personagem.
+
 ## 0.4.0 (2026-12-05)
 
 Sincronizado com o Guia do Exilado 0.7.0.
