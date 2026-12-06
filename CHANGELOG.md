@@ -2,6 +2,12 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.6.1 (2026-12-06)
+
+- Itens: botões I / II no painel Equipamento trocam o conjunto de armas, com quantas armas cada um tem. As armas do
+  conjunto II de uma build importada agora aparecem, e a lista de slots mostra sempre os dois conjuntos.
+- Consulta de preço: janela e texto maiores (125%). Novo ajuste em Configurações → Preço → Tamanho (100% a 160%).
+
 ## 0.6.0 (2026-12-06)
 
 - Atualização pelo próprio app: uma vez por dia (dá para desligar em Configurações) ele vê se há versão nova no GitHub
