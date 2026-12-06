@@ -137,6 +137,10 @@ www.pathofexile.com (public pages only, never logged in).
     check's "Estimar por itens parecidos" (up to 3 searches and 5 pages per click), each request waiting for the
     site's limits (at most 15 s), never in the background.
   - `open_url` (app/src-tauri/src/native/price.rs) opens only allowlisted prefixes. Never widen it to a generic domain.
+  - App updates (user request, 2026-12-06; `native/update.rs`): one GET of the project's latest release on
+    `api.github.com` at most once a day (can be turned off) or when the player asks; the installer is downloaded from
+    the project's GitHub release only after the player clicks to install, and runs only when its SHA-256 equals the
+    digest GitHub publishes. Nothing about the player is sent.
 - **OBS server:** 127.0.0.1 only, secret key, off by default.
 - **Read only:** never write to the PoB/PoB2 installs, Umbra Forge 1, the `_ref` clones or the game folder.
 - **Text:** every UI text goes through `t()` with both `forge/js/i18n/pt.js` and `en.js`. Code, comments and commit

@@ -1087,3 +1087,19 @@ body.pop .stage { grid-template-columns: 1fr; }
 .calc-gem.sup { border-color: color-mix(in oklab, #6fbf73 40%, var(--line)); }
 .calc-gem.off { opacity: .45; } .calc-gem.err { border-color: #d0605a; }
 .calc-gem:focus-visible { outline: 2px solid var(--accent, #6fbf73); outline-offset: 1px; }
+
+/* app updates (js/update.js) */
+.upd-banner { position: fixed; left: 16px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px;
+  border: 1px solid color-mix(in oklab, var(--brass) 35%, transparent); border-radius: var(--r-md); background: var(--surface-2, #15171f); color: var(--text);
+  box-shadow: var(--shadow-1); font-size: 13px; }
+.upd-ver { margin: 0 0 10px; color: var(--text-2); }
+.upd-notes { max-height: 42vh; overflow: auto; overflow-wrap: anywhere; padding: 10px 12px; border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--text) 5%, transparent); font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.upd-notes h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text); }
+.upd-notes h4:first-child { margin-top: 0; }
+.upd-notes ul { margin: 4px 0; padding-left: 18px; }
+.upd-notes p { margin: 4px 0; }
+.upd-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.upd-progress[hidden] { display: none; }
+.upd-progress progress { flex: 1; height: 8px; }
+.nat-note.err { color: var(--danger); }

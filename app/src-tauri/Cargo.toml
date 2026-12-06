@@ -19,6 +19,8 @@ mlua = { version = "0.10", features = ["luajit"] }
 flate2 = "1"
 # HTTP for PoB downloads (account import, build URLs); rustls, no system TLS needed
 ureq = "2"
+# checks the downloaded update installer against the SHA-256 GitHub publishes (native/update.rs)
+sha2 = "0.10"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-clipboard-manager = "2"
 

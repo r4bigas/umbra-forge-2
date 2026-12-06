@@ -19,6 +19,7 @@ import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { openSettings, startPrice, startPopups, startObs } from './settings.js';
 import { openHelp } from './help.js';
+import { startUpdates, openUpdate } from './update.js';
 import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, pobTextHTML, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -153,6 +154,13 @@ function applyExtra(x, kind) {
 }
 
 let autosaveTimer;
+/** Saves the open build to the autosave now (before the app closes for an update). */
+async function saveNow() {
+  clearTimeout(autosaveTimer);
+  const info = await engine.call('info');
+  localStorage.setItem(STORE + ':xml', (await engine.call('export')).xml);
+  localStorage.setItem(STORE + ':name', info.name || '');
+}
 // remote: another window changed the build and said so; this one only redraws (no echo, no autosave of its own)
 async function refreshEngine(kind, remote = false) {
   if (!remote) broadcast({ type: 'edited', kind });
@@ -926,6 +934,7 @@ function paletteItems() {
   act('cmdk.a.class', 'home', () => { setView('tree'); goClass(); }, { kbd: 'C', min: 1 });
   act('cmdk.a.settings', 'gear', () => openSettings({ toast, icon }));
   act('cmdk.a.help', 'help', openHelp);
+  if (native.full()) act('cmdk.a.update', 'download', () => openUpdate(null));
   for (const [id, key] of THEMES) out.push({ group: G.look, label: t('cmdk.theme', { name: t(key) }), icon: 'palette', keys: 'theme tema ' + id, hint: id === getTheme() ? t('cmdk.current') : '', run: () => pickTheme(id) });
   for (const l of LANGS) out.push({ group: G.look, label: t('cmdk.lang', { name: LANG_NAMES[l] }), icon: 'globe', keys: 'language idioma ' + l, hint: l === getLang() ? t('cmdk.current') : '', min: 1, run: () => { if (l !== getLang()) setLang(l); } });
   // tree: keystones and notables (the current class's ascendancy notables too), listed once the query has 2 letters
@@ -1155,6 +1164,7 @@ async function boot() {
   startObs(); // OBS mirror data (native/obs.rs), when the player turned it on
   startPopups(); // item popup, macro and quick regex menus (native/popups.rs)
   startPrice(); // Ctrl+D / Ctrl+Alt+D price check (window: overlay/price.js)
+  startUpdates({ toast, flush: saveNow }); // daily check of the GitHub releases (native/update.rs), app only
   document.body.classList.add('ready');
   // reopen the last tab, and keep the other group's last tab for the switch
   try {

@@ -9,6 +9,7 @@ import { copyText } from './gde/clip.js';
 import { PRICE_DEFAULTS } from './overlay/price.js';
 import { quickCfg, setQuick } from './gde/macros-core.js';
 import { clientLang, clientLangChosen, setClientLang } from './gde/client-lang.js';
+import { autoCheck, setAutoCheck, openUpdate, updatesAvailable } from './update.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -177,6 +178,15 @@ function keysSection() {
   </section>`;
 }
 
+function updateSection() {
+  if (!updatesAvailable()) return '';
+  return `<section class="nat-sec"><h3>${t('upd.title')}</h3>
+    <p class="nat-note">${t('upd.about', { v: esc(env?.version || '') })}</p>
+    <div class="nat-row"><label><input type="checkbox" data-nat="upd-auto" ${autoCheck() ? 'checked' : ''}> ${t('upd.auto')}</label>
+      <button type="button" class="btn sm" data-nat="upd-check">${t('upd.checkNow')}</button></div>
+  </section>`;
+}
+
 function overlaySection() {
   const full = native.full();
   return `<section class="nat-sec"><h3>${t('nat.game.title')}</h3>
@@ -203,7 +213,7 @@ function paint() {
   }
   if (!cfg) { body.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
   body.innerHTML = `${native.mode === 'dev' ? `<p class="nat-note">${t('nat.devMode')}</p>` : ''}
-    ${logSection()}${keysSection()}${priceSection()}${popupSection()}${obsSection()}${overlaySection()}
+    ${logSection()}${keysSection()}${priceSection()}${popupSection()}${obsSection()}${overlaySection()}${updateSection()}
     <section class="nat-sec"><h3>${t('nat.rules.title')}</h3><p class="nat-note">${t('nat.rules.text')}</p></section>`;
 }
 
@@ -240,6 +250,7 @@ function bind(d) {
       setTimeout(() => native.call('overlay_show', { kind: 'probe', show: false }), 8000);
     } else if (act === 'obs-copy') { if (await copyText(obsUrl(b.dataset.only), ctx.toast)) ctx.toast(t('settings.obsCopied')); }
     else if (act === 'obs-regen') { if (confirm(t('obs.x.regenConfirm'))) saveCfg({ ...cfg, obs: { ...cfg.obs, key: newKey() } }); }
+    else if (act === 'upd-check') { d.close(); openUpdate(null); }
     else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
     else if (act === 'trade-login') {
       try { await native.call('trade_login', { title: t('set.price.login') }); authWaiting = true; paint(); } catch (err) { ctx.toast(String(err?.message || err), false, true); }
@@ -255,6 +266,7 @@ function bind(d) {
     if (e.target.dataset.quick) { setQuick({ [e.target.dataset.quick]: e.target.checked }); ctx.toast(t('nat.saved')); return; }
     if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim()); return; }
     if (e.target.name === 'nat-mode' && e.target.value === 'auto') saveCfg({ ...cfg, log: { ...cfg.log, file: null } });
+    if (e.target.dataset.nat === 'upd-auto') { setAutoCheck(e.target.checked); ctx.toast(t('nat.saved')); return; }
     if (e.target.dataset.nat === 'omnikey') saveCfg({ ...cfg, omnikey: e.target.checked });
   };
   // hotkey fields: focus, press the combination; Backspace/Delete clears (off), Esc cancels

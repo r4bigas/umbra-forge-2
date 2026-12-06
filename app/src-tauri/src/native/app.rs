@@ -196,6 +196,8 @@ impl Native {
                 }
                 Value::Null
             }
+            "update_check" => super::update::check()?,
+            "update_install" => { super::update::install(app); Value::Null }
             "open_url" => { price::open_url(&s("url"))?; Value::Null }
             "open_craft" => { popups::open_craft(&s("text"))?; Value::Null }
             // in-game menus (macros, quick regex) and the item popup (popups.rs)

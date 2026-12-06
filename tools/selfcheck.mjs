@@ -141,5 +141,6 @@ await import('./gde_builds_check.mjs');
 
 // app languages (en / pt / pt-en): dictionaries, t() fallback, game names
 await import('./upstream_news_check.mjs');
+await import('./update_check.mjs');
 
 await import('./i18n_check.mjs');
