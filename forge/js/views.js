@@ -862,10 +862,59 @@ function mountCompareTree(canvas, legend, tr) {
 }
 
 // ---------------------------------------------------------------- calcs
+// After PoB Redux's Calcs (MIT): the headline numbers on top, PoB's sections in three bands, and sections with
+// nothing in them (every value zero or empty) closed until the player opens them; the player's choice is kept.
+const CALC_OPEN_KEY = 'umbra-forge:calcs-open';
+const calcOpen = (() => { try { return JSON.parse(localStorage.getItem(CALC_OPEN_KEY)) || {}; } catch { return {}; } })();
+const CALC_TOTALS = new Set(['Life', 'Mana', 'EnergyShield', 'Ward', 'Armour', 'Evasion']);
+const CALC_DEFENCE = new Set(['DamageTaken', 'Life', 'EnergyShield', 'Ward']);
+const runsText = (v) => (v || []).map((r) => r[0]).join('').trim();
+function cellMeaningful(text) {
+  if (!text) return false;
+  const nums = text.match(/[-+]?\d[\d,.]*/g);
+  if (nums) return nums.some((n) => Math.abs(parseFloat(n.replace(/,/g, ''))) > 1e-6);
+  return !['false', 'none', 'n/a', '-'].includes(text.toLowerCase());
+}
+function subRelevant(sec, sub) {
+  let rows = sub.rows;
+  if (CALC_TOTALS.has(sec.id)) { const tot = rows.filter((r) => r.label === 'Total'); if (tot.length) rows = tot; }
+  else if (sec.id === 'Rage') rows = rows.filter((r) => r.label === 'Maximum Rage');
+  else if (sec.id === 'Charges') rows = rows.filter((r) => r.label === 'Current');
+  else if (sec.id === 'Flasks') rows = rows.filter((r) => r.label !== 'Tincture Limit');
+  return rows.some((r) => r.values.some((v) => cellMeaningful(runsText(v))));
+}
+const calcBand = (sec) => (CALC_DEFENCE.has(sec.id) || sec.group === 3 ? 'defence' : sec.group === 1 ? 'offence' : 'other');
+function calcNum(v, d = 0) {
+  const a = Math.abs(v);
+  const f = (x, dd) => x.toLocaleString(locale(), { maximumFractionDigits: dd });
+  return a >= 1e6 ? f(v / 1e6, 2) + 'M' : a >= 1e4 ? f(v / 1e3, 1) + 'k' : f(v, d);
+}
+function calcSummaryHTML(s) {
+  const tile = (label, value, cls = '', title = '') => `<div class="calc-hero ${cls}"${title ? ` title="${esc(title)}"` : ''}><span>${esc(label)}</span><b>${value}</b></div>`;
+  const hits = s.hits.map((h) => `<b class="hit-${h.type.toLowerCase()}" title="${esc(t('v.calc.s.hit.' + h.type))}">${calcNum(h.v)}</b>`).join('');
+  return `<div class="calc-heroes">
+    ${tile(t(s.minion ? 'v.calc.s.minionDps' : 'v.calc.s.dps'), calcNum(s.dps) + (s.fullDps > 0 ? `<small>${esc(t('v.calc.s.full', { v: calcNum(s.fullDps) }))}</small>` : ''), 'dps')}
+    ${s.hit > 0 ? tile(t('v.calc.s.hit'), calcNum(s.hit)) : ''}
+    ${s.dot > 0 ? tile(t('v.calc.s.dot'), calcNum(s.dot, 1)) : ''}
+    ${s.speed > 0 ? tile(t('v.calc.s.speed'), calcNum(s.speed, 2) + '<small>/s</small>') : ''}
+    ${s.crit > 0 ? tile(t('v.calc.s.crit'), calcNum(s.crit, 1) + '%') : ''}
+    ${tile(t('v.calc.s.ehp'), calcNum(s.ehp), 'ehp')}
+    <div class="calc-hero hits" title="${esc(t('v.calc.s.maxHitTip'))}"><span>${esc(t('v.calc.s.maxHit'))}</span><div>${hits}</div></div>
+    ${tile(t('v.calc.s.life'), calcNum(s.life), 'life')}
+    ${s.es > 0 ? tile(t('v.calc.s.es'), calcNum(s.es), 'es') : ''}
+    ${tile(t('v.calc.s.mana'), calcNum(s.mana), 'mana')}
+    ${s.spirit > 0 ? tile(t('v.calc.s.spirit'), `${calcNum(s.spiritFree)}<small>/${calcNum(s.spirit)}</small>`, s.spiritFree < 0 ? 'bad' : '') : ''}
+  </div>`;
+}
+
 export async function renderCalcs(root) {
   const charts = root.dataset.mode === 'charts';
   let secs, data;
-  try { if (charts) data = await engine.call('charts'); else secs = await engine.call('calcs'); } catch (e) { fail(e); return; }
+  let sum = null;
+  try {
+    if (charts) data = await engine.call('charts');
+    else [secs, sum] = await Promise.all([engine.call('calcs'), engine.call('calcs_summary').catch(() => null)]);
+  } catch (e) { fail(e); return; }
   const q = root.dataset.q || '';
   const modeBtns = `<div class="seg-toggle" role="group" aria-label="${t('v.calc.display')}"><button type="button" data-mode="" aria-pressed="${!charts}">${t('v.calc.tables')}</button><button type="button" data-mode="charts" aria-pressed="${charts}">${t('v.calc.charts')}</button></div>`;
   const head = `
@@ -883,16 +932,34 @@ export async function renderCalcs(root) {
     bindChartTips(root);
     return;
   }
-  root.innerHTML = head + `
-    <div class="calc-cols">${secs.map((sec) => sec.subs.map((sub) => {
+  const subHTML = (sec, sub) => {
       const rows = sub.rows.filter((r) => !q || r.label.toLowerCase().includes(q.toLowerCase()));
       if (!rows.length) return '';
-      return `<details class="calc-sec g${sec.group}" ${sub.collapsed && !q ? '' : 'open'}><summary><span>${esc(sub.label)}</span>${sub.extra ? `<small>${esc(sub.extra)}</small>` : ''}</summary>
+      const key = sec.id + '/' + sub.label;
+      const relevant = subRelevant(sec, sub);
+      const def = !sub.collapsed && relevant;
+      const open = q || (calcOpen[key] ?? def);
+      return `<details class="calc-sec g${sec.group}${relevant ? '' : ' empty'}" data-key="${esc(key)}" data-def="${def ? 1 : 0}" ${open ? 'open' : ''}><summary><span>${esc(sub.label)}</span>${sub.extra ? `<small>${esc(sub.extra)}</small>` : ''}</summary>
         <table><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.label)}</th>${r.values.map((v, i) => {
           const ref = Array.isArray(r.bd) ? r.bd[i] : r.bd?.[String(i + 1)];
           return ref ? `<td class="has-bd" tabindex="0" data-bd="${ref.join(',')}">${runsHTML(v)}</td>` : `<td>${runsHTML(v)}</td>`;
         }).join('')}</tr>`).join('')}</tbody></table></details>`;
-    }).join('')).join('')}</div>`;
+    };
+  const bands = ['offence', 'defence', 'other'].map((b) => {
+    const body = secs.filter((sec) => calcBand(sec) === b).map((sec) => sec.subs.map((sub) => subHTML(sec, sub)).join('')).join('');
+    return body ? `<section class="calc-band"><h3>${esc(t('v.calc.band.' + b))}</h3><div class="calc-cols">${body}</div></section>` : '';
+  }).join('');
+  root.innerHTML = head + (sum && !q ? calcSummaryHTML(sum) : '') + bands;
+  if (!root.dataset.openBound) { // <details> toggle does not bubble: listen in the capture phase, once
+    root.dataset.openBound = '1';
+    root.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d.matches?.('details.calc-sec') || root.querySelector('#calc-q')?.value) return;
+      // the browser also fires toggle for sections drawn open: keep only what differs from the default
+      if (d.open === (d.dataset.def === '1')) delete calcOpen[d.dataset.key]; else calcOpen[d.dataset.key] = d.open;
+      try { localStorage.setItem(CALC_OPEN_KEY, JSON.stringify(calcOpen)); } catch { /* storage full */ }
+    }, true);
+  }
   renderSkillSelect($('#calc-skill', root), 'calcs', () => renderCalcs(root));
   bindBreakdowns(root);
   const qi = $('#calc-q', root);

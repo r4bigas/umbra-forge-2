@@ -108,6 +108,7 @@ await import('./gde_compare_check.mjs');
 await import('./gde_upgrade_check.mjs');
 await import('./palette_check.mjs');
 await import('./optimize_check.mjs');
+await import('./calcs_check.mjs');
 
 // craft simulator and guide content (Guias tab, ported from Guia do Exilado)
 await import('./gde_guides_check.mjs');

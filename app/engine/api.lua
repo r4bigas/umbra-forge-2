@@ -2317,6 +2317,28 @@ function api.calcs()
 	return sections
 end
 
+-- The headline numbers above the Calcs sections (after PoB Redux, MIT): the Calcs skill's damage, the build's
+-- effective HP and the biggest hit of each type it survives. Same calc as the sections (PoB's CALCS environment).
+function api.calcs_summary()
+	local tab = build().calcsTab
+	local env = tab.calcsEnv
+	local p = env and env.player and env.player.output or {}
+	local m = tab.input.showMinion and env and env.minion and env.minion.output or nil
+	local off = m or p
+	local hits = {}
+	for _, dt in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+		hits[#hits + 1] = { type = dt, v = finite(p[dt .. "MaximumHitTaken"]) }
+	end
+	return {
+		minion = m ~= nil,
+		dps = finite(off.CombinedDPS or off.TotalDPS), hit = finite(off.AverageHit or off.AverageDamage),
+		speed = finite(off.Speed), crit = finite(off.CritChance), dot = finite(off.TotalDot),
+		fullDps = finite((tab.mainOutput or {}).FullDPS),
+		ehp = finite(p.TotalEHP), life = finite(p.Life), es = finite(p.EnergyShield), mana = finite(p.Mana),
+		spirit = finite(p.Spirit), spiritFree = finite(p.SpiritUnreserved), hits = hits,
+	}
+end
+
 function api.dispatch(method, argsJson)
 	local fn = api[method]
 	if not fn or method == "dispatch" then error("Método desconhecido: " .. tostring(method)) end

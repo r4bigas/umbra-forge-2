@@ -690,6 +690,20 @@ body.engine .web-only { display: none !important; }
 
 /* calcs */
 .calc-cols { columns: 3 380px; column-gap: 14px; }
+.calc-heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 0 0 16px; }
+.calc-hero { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.calc-hero > span { color: var(--text-3); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.calc-hero b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.calc-hero b small { margin-left: 2px; color: var(--text-3); font-size: 12px; font-weight: 500; }
+.calc-hero.dps b small { display: block; margin: 2px 0 0; }
+.calc-hero.dps b { color: var(--fire); } .calc-hero.life b { color: var(--life); } .calc-hero.es b { color: var(--es); } .calc-hero.mana b { color: var(--mana); }
+.calc-hero.bad b { color: var(--danger); }
+.calc-hero.hits { grid-column: span 2; } .calc-hero.hits div { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.calc-hero.hits b { font-size: 15px; cursor: help; }
+.hit-physical { color: var(--text); } .hit-fire { color: var(--fire); } .hit-cold { color: var(--cold); } .hit-lightning { color: var(--lightning); } .hit-chaos { color: var(--chaos); }
+.calc-band { margin: 0 0 6px; }
+.calc-band > h3 { margin: 4px 0 10px; color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.calc-sec.empty:not([open]) summary { color: var(--text-3); font-weight: 500; }
 .calc-sec { break-inside: avoid; margin: 0 0 14px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line); border-top: 2px solid var(--brass-lo); overflow: hidden; }
 .calc-sec.g1 { border-top-color: var(--fire); } .calc-sec.g2 { border-top-color: var(--brass); } .calc-sec.g3 { border-top-color: var(--cold); }
 .calc-sec summary { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; cursor: pointer; font: 600 14px var(--font-ui); list-style: none; }
