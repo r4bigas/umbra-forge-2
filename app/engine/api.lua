@@ -1702,6 +1702,124 @@ function api.node_power(a)
 		max = { s = finite(max.singleStat), o = finite(max.offence), d = finite(max.defence) }, nodes = nodes, top = top }
 end
 
+-- ------------------------------------------------------------------ build review (Otimizar tab)
+-- What is wrong with the open build, worst first, after PoB Redux's sanity_check (MIT). Every number comes from
+-- PoB2's own output. Findings carry a code and numbers, never prose: the UI words them in the player's language.
+-- severity: high | medium | low; tab: where the player fixes it (tree, skills, items, config)
+local REVIEW_ORDER = { high = 1, medium = 2, low = 3 }
+function api.build_review()
+	local b = build()
+	local o = b.calcsTab.mainOutput or {}
+	local spec = b.spec
+	local level = b.characterLevel or 1
+	local used, ascUsed, _, _, ws1, ws2 = spec:CountAllocNodes()
+	local findings = {}
+	local function add(severity, code, tab, vars) findings[#findings + 1] = { severity = severity, code = code, tab = tab, vars = vars or {} } end
+
+	-- resistances: 75% cap for the elements, chaos below zero
+	local low, worst = {}, 75
+	for _, el in ipairs({ "Fire", "Cold", "Lightning" }) do
+		local v = finite(o[el .. "Resist"])
+		if v < 75 then low[#low + 1] = { el = el, v = v }; worst = math.min(worst, v) end
+	end
+	if #low > 0 then add(worst < 50 and "high" or "medium", "resUncapped", "items", { list = low, worst = worst }) end
+	local chaos = finite(o.ChaosResist)
+	local env = b.calcsTab.mainEnv
+	if chaos < 0 and not (env and env.modDB:Flag(nil, "ChaosInoculation")) then
+		add("low", "chaosNegative", "items", { v = chaos })
+	end
+
+	-- passive points: unspent points for this level (too many is PoB's own warning, listed below)
+	local quest = 0
+	for _, act in ipairs(b.acts or {}) do if level >= act.level then quest = act.questPoints end end
+	local spent = used - math.min(ws1, ws2)
+	local avail = math.max(0, level - 1) + quest + finite(o.ExtraPoints)
+	if spent + 1 < avail then add("low", "pointsUnspent", "tree", { spent = spent, avail = avail }) end
+	local asc = spec.curAscendClassName
+	if (not asc or asc == "None") and level >= 20 then add("medium", "noAscendancy", "tree")
+	elseif asc and asc ~= "None" and ascUsed < 8 and level >= 60 then add("medium", "ascPartial", "tree", { n = ascUsed }) end
+	if level >= 60 and ws1 + ws2 == 0 then add("low", "noWeaponSetPoints", "tree") end
+
+	-- main skill: supports in its group; gems PoB flags as broken
+	local group = b.skillsTab.socketGroupList[b.mainSocketGroup]
+	if group then
+		local supports, skill = 0, nil
+		for _, gem in ipairs(group.gemList) do
+			local ge = gem.gemData and gem.gemData.grantedEffect
+			if gem.enabled ~= false and ge then
+				if ge.support then supports = supports + 1 elseif not skill then skill = gem.gemData.name or gem.nameSpec end
+			end
+		end
+		if skill and not group.source and supports < 4 then add(supports < 2 and "high" or "medium", "fewSupports", "skills", { skill = skill, n = supports }) end
+	end
+	for gi, g in ipairs(b.skillsTab.socketGroupList) do
+		for _, gem in ipairs(g.gemList) do
+			if gem.errMsg then add("high", "gemError", "skills", { gem = gem.nameSpec or "?", group = gi, msg = StripEscapes(tostring(gem.errMsg)) }) end
+		end
+	end
+
+	-- spirit left over (30 is the cheapest herald), charm slots
+	local spirit, free = finite(o.Spirit), finite(o.SpiritUnreserved)
+	if free >= 30 then add(free >= spirit and "medium" or "low", "spiritUnused", "skills", { free = free, total = spirit }) end
+	-- PoB2 writes output.CharmLimit only for the calcs breakdown: read the belt's slots from the mod database like CalcPerform
+	local mdb = env and env.modDB
+	local limit = mdb and math.min(mdb:Override(nil, "CharmLimit") or mdb:Sum("BASE", nil, "CharmLimit"), 3) or 0
+	local equipped, empty = 0, 0
+	for i = 1, 3 do
+		local slot = b.itemsTab.slots["Charm " .. i]
+		local filled = slot and slot.selItemId and slot.selItemId ~= 0
+		if filled then equipped = equipped + 1 elseif i <= limit then empty = empty + 1 end
+	end
+	if limit > 0 and empty > 0 then add("medium", "charmsEmpty", "items", { empty = empty, limit = limit }) end
+	if equipped > limit then add("low", "charmsOver", "items", { equipped = equipped, limit = limit }) end
+
+	-- pools and movement
+	local life, es = finite(o.Life), finite(o.EnergyShield)
+	if level >= 30 and life < 500 and es < 500 then add("high", "poolsLow", "items", { life = life, es = es, level = level }) end
+	local move = finite(o.MovementSpeedMod)
+	if level >= 15 and move > 0 and move < 1.15 then add("medium", "movement", "items", { pct = math.floor((move - 1) * 100 + 0.5) }) end
+
+	-- affixes spent on reduced attribute requirements
+	local dead = {}
+	for slotName, slot in pairs(b.itemsTab.slots) do
+		local item = slot.selItemId and slot.selItemId ~= 0 and b.itemsTab.items[slot.selItemId]
+		if item and not slot.nodeId then
+			for _, mod in ipairs(item.explicitModLines or {}) do
+				if (mod.line or ""):lower():find("reduced attribute requirements", 1, true) then dead[#dead + 1] = { item = item.name or "?", slot = slotName } end
+			end
+		end
+	end
+	if #dead > 0 then add("low", "deadAffix", "items", { list = dead }) end
+
+	-- PoB's own sidebar warnings (requirements, reservation, too many points...): PoB's English text
+	for _, l in ipairs(b.controls.warnings.lines or {}) do
+		local text = StripEscapes(l)
+		local low = text:lower()
+		local tab = (low:find("passive") or low:find("ascendancy")) and "tree" or (low:find("gem") or low:find("spirit") or low:find("socket group") or low:find("mana")) and "skills" or low:find("requirement") and "items" or nil
+		add("high", "pobWarning", tab, { text = text })
+	end
+
+	table.sort(findings, function(x, y)
+		if REVIEW_ORDER[x.severity] ~= REVIEW_ORDER[y.severity] then return REVIEW_ORDER[x.severity] < REVIEW_ORDER[y.severity] end
+		return x.code < y.code
+	end)
+	local counts = { high = 0, medium = 0, low = 0 }
+	for _, f in ipairs(findings) do counts[f.severity] = counts[f.severity] + 1 end
+	local dps = finite(o.FullDPS)
+	if dps == 0 then dps = finite(o.CombinedDPS or o.TotalDPS) end
+	local mainSkill = group and group.displayLabel and StripEscapes(group.displayLabel) or nil
+	return {
+		findings = findings, high = counts.high, medium = counts.medium, low = counts.low,
+		summary = {
+			level = level, className = spec.curClassName, ascendancy = (asc and asc ~= "None") and asc or nil, mainSkill = mainSkill,
+			dps = dps, ehp = finite(o.TotalEHP),
+			life = life, es = es, mana = finite(o.Mana), spirit = spirit, spiritFree = free,
+			fire = finite(o.FireResist), cold = finite(o.ColdResist), lightning = finite(o.LightningResist), chaos = chaos,
+			move = move, pointsSpent = spent, pointsAvail = avail, ascUsed = ascUsed,
+		},
+	}
+end
+
 -- ------------------------------------------------------------------ sets and loadouts
 -- Tree specs, item sets, skill sets and config sets, mirroring PoB's *SetListControl / PassiveSpecListControl logic.
 local function treeDropdownSync(b)

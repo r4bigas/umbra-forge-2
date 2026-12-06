@@ -12,6 +12,7 @@ import { native } from './native.js';
 import { renderTools, startAlarms, TOOL_TABS, selectTool } from './gde/tools.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 import { initPalette } from './palette.js';
+import { renderOptimize } from './optimize.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
@@ -973,6 +974,7 @@ function setView(v) {
   if (v === 'build') renderBuild();
   if (v === 'tree') { renderer.resize(); requestDraw(); }
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
+    optimize: (r) => renderOptimize(r, { icon, setView, focusNode: (id) => { const n = tree.nodes.get(id); if (n) { ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } }, allocNode: (id) => engineTree('alloc_node', { id }) }),
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));
   GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine
@@ -1094,7 +1096,7 @@ async function boot() {
     });
     initEngineViews({ toast, icon, onChanged: refreshEngine, getTree: () => tree,
       // a set switch can change tree, items, skills and config at once: pull the tree, redraw the open view
-      onSets: async () => { await pullTree(); if (['skills', 'items', 'calcs', 'config', 'party', 'compare', 'import'].includes(ui.view)) setView(ui.view); } });
+      onSets: async () => { await pullTree(); if (['skills', 'items', 'calcs', 'optimize', 'config', 'party', 'compare', 'import'].includes(ui.view)) setView(ui.view); } });
     // Reopen the last session's full build (items, gems, config) when there is one.
     let xml = null;
     try { xml = localStorage.getItem(STORE + ':xml'); } catch { /* ignore */ }
