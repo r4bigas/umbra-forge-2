@@ -5,6 +5,7 @@ import { parseItem, modifiersPage } from '../forge/js/gde/item-parser.js';
 import * as B from '../forge/js/gde/price-build.js';
 import * as D from '../forge/js/gde/price-data.js';
 import * as T from '../forge/js/gde/price-tip.js';
+import * as E from '../forge/js/gde/price-estimate.js';
 const P = { ...B, ...D, ...T, indexTradeData: D.createPriceData };
 
 const RARE_ADV = `Item Class: Helmets
@@ -265,6 +266,50 @@ Item Level: 80
 --------
 Foil Unique`);
   assert.ok(foil.foil);
+}
+
+// similar items estimate (price-estimate.js): the ladder of looser searches and the troll guard
+{
+  const mods = E.similarMods(plan);
+  assert.deepEqual(mods.map((m) => m.tradeId), ['pseudo.pseudo_total_elemental_resistance', 'pseudo.pseudo_total_chaos_resistance', 'pseudo.pseudo_total_life', 'explicit.stat_eva'], 'visible pseudo totals and lines');
+  assert.ok(E.canEstimate(plan));
+  const steps = E.ladder(plan, 'securable');
+  assert.equal(steps.length, E.EST_MAX_SEARCHES, 'at most 3 searches');
+  assert.ok(steps.every((st, i) => !i || (st.k <= steps[i - 1].k && st.margin > steps[i - 1].margin && st.weight < steps[i - 1].weight)), 'each step looser');
+  const q = steps[0].query.query;
+  // the checked pseudo (elemental resistance) is a key mod: its own group; the other 3 are optional, all 3 in step 1
+  const must = mods.filter(E.keyMod).map((m) => m.tradeId);
+  assert.deepEqual(must, plan.stats.filter((x) => x.enabled && mods.includes(x)).map((x) => x.tradeId));
+  assert.equal(q.stats.length, must.length + 1); assert.ok(q.stats.every((g) => g.type === 'count'));
+  assert.equal(q.stats.at(-1).value.min, mods.length - must.length); assert.equal(steps[0].k, mods.length);
+  assert.equal(steps[1].k, mods.length - 1, 'step 2: one optional mod may be missing'); assert.equal(steps[1].query.query.stats.length, must.length, 'no optional group left');
+  assert.ok(E.keyMod({ text: '+3 to Level of all Spell Skills', tag: 'explicit' }) && E.keyMod({ text: '+30 to Spirit', tag: 'explicit' }));
+  assert.ok(E.keyMod({ text: '+90 to maximum Life', tag: 'explicit', tier: 1 }) && !E.keyMod({ text: '+90 to maximum Life', tag: 'explicit', tier: 2 }));
+  assert.ok(!q.type && q.filters.type_filters.filters.category && !q.filters.type_filters.filters.ilvl, 'category, not base or ilvl');
+  const lifeF = q.stats.flatMap((g) => g.filters).find((x) => x.id === 'pseudo.pseudo_total_life');
+  assert.equal(lifeF.value.min, Math.floor(lifeStat.value * 0.85)); assert.equal(lifeF.value.max, undefined);
+  assert.ok(steps[2].k >= 2 && steps[0].query.sort.price === 'asc');
+  assert.deepEqual(E.ladder(P.buildPlan(magic, data, 10), 'securable'), [], 'magic items are not estimated');
+  // troll guard
+  const now = Date.UTC(2026, 11, 6), day = 86400000;
+  const rows = [1, 1.1, 1.2, 1.3, 1.25, 0.9, 1.15].map((div, i) => ({ id: 'r' + i, div, account: 'a' + i, at: now - day }));
+  rows.push({ id: 'troll', div: 0.01, account: 'fix', at: now - day }, { id: 'sky', div: 60, account: 'dream', at: now - day });
+  rows.push({ id: 'dup', div: 1.05, account: 'a0', at: now - day }, { id: 'old', div: 1.2, account: 'old', at: now - 40 * day }, { id: 'none', div: null, account: 'n' });
+  const c = E.cleanPrices(rows, now);
+  assert.deepEqual(c.dropped, { seller: 1, stale: 1, outlier: 2 });
+  assert.ok(!c.rows.some((r) => ['troll', 'sky', 'old', 'none'].includes(r.id)) && c.rows.find((r) => r.account === 'a0').div === 1, 'cheapest per seller');
+  const sum = E.summarize(c.rows);
+  assert.ok(sum.low <= sum.mid && sum.mid <= sum.high && sum.mid > 1 && sum.mid < 1.3, 'median of the clean prices');
+  assert.equal(E.summarize(c.rows.slice(0, 2)), null, 'too few');
+  // few listings: nothing dropped as stale or outlier
+  assert.deepEqual(E.cleanPrices(rows.slice(0, 3), now).dropped, { seller: 0, stale: 0, outlier: 0 });
+  // weights: a close match counts more than a loose one
+  const w = E.summarize([{ div: 1, weight: 3 }, { div: 1, weight: 3 }, { div: 5, weight: 1 }, { div: 5, weight: 1 }]);
+  assert.equal(w.mid, 1);
+  // nearest first: the loose step joins only when the close ones are too few
+  const close = [1, 2, 3, 4, 5].map((d) => ({ div: d, weight: 2 })), far = [0.1, 0.1, 0.1].map((d) => ({ div: d, weight: 1 }));
+  assert.equal(E.nearestRows([...far, ...close]).length, 5);
+  assert.equal(E.nearestRows([...far, ...close.slice(0, 2)]).length, 5, 'too few close ones: the loose step joins');
 }
 
 console.log('gde price check ok');

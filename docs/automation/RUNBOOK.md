@@ -133,8 +133,9 @@ www.pathofexile.com (public pages only, never logged in).
     app's commands). The POESESSID cookie is saved encrypted with DPAPI and sent only to `www.pathofexile.com` (search,
     fetch, exchange). Never log, show or send it anywhere else; "Sair" deletes it. Without a login every request is
     anonymous.
-  - One player click = one search, except "Buscar upgrade": up to 4 searches and 5 pages per click, each request
-    waiting for the site's limits (at most 15 s), never in the background.
+  - One player click = one search, except "Buscar upgrade" (up to 4 searches and 5 pages per click) and the price
+    check's "Estimar por itens parecidos" (up to 3 searches and 5 pages per click), each request waiting for the
+    site's limits (at most 15 s), never in the background.
   - `open_url` (app/src-tauri/src/native/price.rs) opens only allowlisted prefixes. Never widen it to a generic domain.
 - **OBS server:** 127.0.0.1 only, secret key, off by default.
 - **Read only:** never write to the PoB/PoB2 installs, Umbra Forge 1, the `_ref` clones or the game folder.

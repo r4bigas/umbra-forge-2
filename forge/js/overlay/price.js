@@ -3,6 +3,7 @@
 // key press and sends its text here (native/price.rs); this page builds the filters (gde/price-build.js), runs ONE
 // search on the trade site (or the currency exchange) and shows the listings. Searching again needs a click.
 // Network: native/trade.rs only. The window never takes the game's focus, except while the player types in a field.
+// "Similar items" (gde/price-estimate.js): a separate click on a rare runs up to 3 looser searches (5 pages) for its value.
 // Whisper: one click = one chat message with the site's ready-made text (native chat_send, PoE2 in front).
 import { parseItem } from '../gde/item-parser.js';
 import { isPtItemText } from '../gde/item-lang.js';
@@ -11,6 +12,8 @@ import { CURRENCY_OPTIONS, LISTED_OPTIONS, applyQuality, applyRange, buildExchan
 import { createPriceData } from '../gde/price-data.js';
 import { toTip } from '../gde/price-tip.js';
 import { socketedAugments } from '../gde/price-extraction.js';
+import { EST_ENOUGH, EST_MAX_PAGES, canEstimate, cleanPrices, ladder, nearestRows, summarize } from '../gde/price-estimate.js';
+import { MAX_LIMIT_WAIT, limitWait } from '../gde/upgrade-core.js';
 import { CATALYSTS, applyCatalyst, canCatalyst, catalystAmounts } from '../gde/price-catalyst.js';
 import { load, save } from '../gde/store.js';
 import { compareClick, compareHTML, contextSwitch, createCompare, runCompare } from '../gde/compare-view.js';
@@ -49,6 +52,8 @@ export function mount(root, { t, native }) {
   let catOpen = false, catSel = null, catPrices = new Map();
   let anoints = null;
   let checkNo = 0;
+  // similar items estimate: null, or { busy, step, of, wait } while it runs, then { result, dropped, found, k, of, url } or { error }
+  let near = null;
 
   const tradeErr = (e) => {
     let j = null;
@@ -151,11 +156,11 @@ export function mount(root, { t, native }) {
   }
 
   function resetResults() {
-    token++; busy = false; error = ''; listings = []; bulk = []; total = 0; reference = null; queryId = ''; searched = false;
+    token++; busy = false; error = ''; listings = []; bulk = []; total = 0; reference = null; queryId = ''; searched = false; near = null;
   }
   async function run() {
     const my = ++token;
-    busy = true; error = ''; listings = []; bulk = []; total = 0; reference = null; queryId = '';
+    busy = true; error = ''; listings = []; bulk = []; total = 0; reference = null; queryId = ''; near = null;
     paint();
     try {
       if (plan.mode === 'bulk' && plan.bulk) await runBulk(my);
@@ -187,6 +192,58 @@ export function mount(root, { t, native }) {
       paint();
     }));
   }
+  /** One trade call for the similar items ladder; when the site asks to wait (up to 15 s), waits and tries again. */
+  async function req(cmd, args, my) {
+    for (let i = 0; i < 4; i++) {
+      try { return await call(cmd, args); } catch (e) {
+        const w = limitWait(e);
+        if (!w || w > MAX_LIMIT_WAIT || my !== token) throw e;
+        near = { ...near, wait: w }; paint();
+        await new Promise((r) => setTimeout(r, w * 1000 + 250));
+        if (my !== token) throw e;
+        near = { ...near, wait: 0 };
+      }
+    }
+    return call(cmd, args);
+  }
+  /** Similar items: the ladder of looser searches, closest first, until enough priced listings (one player click). */
+  async function runNear() {
+    const p = plan;
+    const steps = ladder(p, listing);
+    if (!steps.length || near?.busy) return;
+    const my = token, lg = league;
+    near = { busy: true, step: 0, of: steps.length, wait: 0 };
+    paint();
+    await currencyReady;
+    const seen = new Map();
+    const used = new Map(); // step weight -> { k, of, total, url } of every search that ran
+    let pages = 0;
+    try {
+      for (let i = 0; i < steps.length && pages < EST_MAX_PAGES; i++) {
+        near = { ...near, step: i + 1 }; paint();
+        const s = await req('price_search', { league: lg, query: steps[i].query }, my);
+        if (my !== token) return;
+        used.set(steps[i].weight, { k: steps[i].k, of: steps[i].of, total: s.total, url: s.id ? `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(lg)}/${s.id}` : '' });
+        const ids = s.result.slice(0, Math.min(20, (EST_MAX_PAGES - pages) * 10));
+        for (let j = 0; j < ids.length && pages < EST_MAX_PAGES; j += 10) {
+          const f = await req('price_fetch', { ids: ids.slice(j, j + 10), queryId: s.id }, my);
+          pages++;
+          if (my !== token) return;
+          for (const r of toRows(f)) if (!seen.has(r.id)) seen.set(r.id, { id: r.id, div: r.div, account: r.account, at: r.at, weight: steps[i].weight });
+        }
+        if ([...seen.values()].filter((r) => r.div !== null).length >= EST_ENOUGH) break;
+      }
+      const pool = nearestRows([...seen.values()]);
+      const c = cleanPrices(pool);
+      // the loosest step the estimate used names its basis (mods kept, how many similar listings) and its site link
+      const basis = used.get(Math.min(...pool.map((r) => r.weight))) ?? [...used.values()].pop() ?? {};
+      near = { result: summarize(c.rows, c.rows.filter((r) => r.weight === steps[0].weight).length), dropped: c.dropped, found: seen.size, ...basis };
+    } catch (e) {
+      if (my !== token) return;
+      near = { error: tradeErr(e) };
+    }
+    paint();
+  }
   /** Whisper in the game format when the site does not send the ready-made text. */
   function buildWhisper(r, price, currencyText) {
     const ign = r.listing.account?.lastCharacterName;
@@ -204,7 +261,7 @@ export function mount(root, { t, native }) {
       const n = (v) => (v ? Number(/-?\d+/.exec(v)?.[0]) || null : null);
       return {
         id: r.id, amount: price?.amount ?? 0, currency: price?.currency ?? '', currencyText: cur?.text ?? price?.currency ?? '—', image: cur?.image ?? '',
-        div: price ? toDiv(price.currency, price.amount) : null, ago: ago(r.listing.indexed), agoFull: new Date(r.listing.indexed).toLocaleString(locale()),
+        div: price ? toDiv(price.currency, price.amount) : null, ago: ago(r.listing.indexed), at: Date.parse(r.listing.indexed) || 0, agoFull: new Date(r.listing.indexed).toLocaleString(locale()),
         status: statusOf(r.listing.account), instant: r.listing.fee != null, account: r.listing.account?.name ?? '', ign: r.listing.account?.lastCharacterName ?? '',
         ilvl: r.item.ilvl ?? null, level: n(prop('Level')), quality: n(prop('Quality')), corrupted: !!r.item.corrupted, count: 1,
         dps: typeof r.item.extended?.dps === 'number' ? r.item.extended.dps : null, tip: toTip(r.item),
@@ -346,9 +403,13 @@ export function mount(root, { t, native }) {
   function estimate() {
     const p = plan;
     if (!p || p.mode !== 'search' || p.rarity !== 'Rare' || p.unique) return null;
-    const divs = listings.slice(0, 10).map((r) => r.div).filter((d) => d !== null).sort((a, b) => a - b);
+    // one listing per seller, no stale or far-off prices (gde/price-estimate.js cleanPrices)
+    const c = cleanPrices(listings.slice(0, 20));
+    const divs = c.rows.map((r) => r.div).sort((a, b) => a - b);
     if (divs.length < 2) return null;
-    return { low: divs[0], mid: divs[Math.floor(divs.length / 2)], high: divs[divs.length - 1], level: total >= 20 && divs.length >= 8 ? 'high' : total >= 5 ? 'mid' : 'low' };
+    const out = divs.length >= 3 ? summarize(c.rows) : { low: divs[0], mid: divs[0], high: divs[1] };
+    const gone = c.dropped.seller + c.dropped.stale + c.dropped.outlier;
+    return { ...out, level: total >= 20 && divs.length >= 8 ? 'high' : total >= 5 ? 'mid' : 'low', dropped: c.dropped, gone };
   }
   function augRows() {
     const p = plan;
@@ -519,7 +580,8 @@ export function mount(root, { t, native }) {
         <button type="button" class="pc-go${dirty ? ' hot' : ''}" data-act="search" ${busy ? 'disabled' : ''}>${t(busy ? 'price.searching' : 'price.search')}</button></div>
       ${est ? `<div class="pc-est2 lv-${est.level}"><div class="eh"><span class="rel-t">${t('price.estimate')}</span><span class="ec">${t('price.conf.' + est.level)}</span></div>
         <div class="ev">≈ <b>${esc(ev.n)}</b>${image(ev.id) ? `<img src="${esc(image(ev.id))}" alt="" class="pc-ico" title="${esc(ev.text)}">` : ''}<span class="evn">${ev.id === 'divine' ? 'div' : cfg().coreCurrency === 'exalted' ? 'ex' : 'c'}</span></div>
-        <div class="ei">${t('price.interval')}: ${format(est.low)} – ${format(est.high)}</div></div>` : ''}
+        <div class="ei">${t('price.interval')}: ${format(est.low)} – ${format(est.high)}</div>${est.gone ? droppedHTML(est.dropped) : ''}</div>` : ''}
+      ${p.mode === 'search' && searched && !busy && canEstimate(p) ? nearHTML() : ''}
       <div class="pc-drow">
         ${p.mode === 'search' ? ddMenu('currency', p.filters.currency, CURRENCY_OPTIONS, (v) => t('price.currency.' + (v || 'any')), t('price.currencyLabel')) : ''}
         ${ddMenu('listing', listing, LISTINGS, (v) => t('price.listing.' + v), t('price.listing'))}
@@ -540,6 +602,23 @@ export function mount(root, { t, native }) {
           <span class="c-m" title="${esc(t('price.cx.lotHint'))}">${num(r.lotPay)} / ${num(r.lot)}</span><span class="c-m">${num(r.stock)}</span><span class="c-m" title="${esc(r.agoFull)}">${esc(r.ago)}</span></div>`).join('')}</div>`;
   }
 
+  function droppedHTML(d) {
+    const parts = [d.seller && t('price.near.dupes', { n: d.seller }), d.stale && t('price.near.stale', { n: d.stale }), d.outlier && t('price.near.trolls', { n: d.outlier })].filter(Boolean);
+    return parts.length ? `<div class="ei dim" title="${esc(t('price.near.droppedHint'))}">${t('price.near.dropped')}: ${parts.join(', ')}</div>` : '';
+  }
+  function nearHTML() {
+    if (!near) return `<button type="button" class="pc-near" data-act="near" title="${esc(t('price.near.hint'))}">${t('price.near.run')}</button>`;
+    if (near.busy) return `<p class="pc-note small">${near.wait ? t('price.x.wait', { n: near.wait }) : t('price.near.busy', { i: near.step, n: near.of })}</p>`;
+    if (near.error) return `<p class="pc-note bad">${esc(near.error)} <button type="button" class="lnk" data-act="near">${t('price.near.again')}</button></p>`;
+    const r = near.result;
+    if (!r) return `<p class="pc-note small">${t('price.near.none', { n: near.found })}</p>`;
+    const v = parts(r.mid);
+    return `<div class="pc-est2 near lv-${r.level}"><div class="eh"><span class="rel-t">${t('price.near.title')}</span><span class="ec">${t('price.conf.' + r.level)}</span></div>
+      <div class="ev">≈ <b>${esc(v.n)}</b>${image(v.id) ? `<img src="${esc(image(v.id))}" alt="" class="pc-ico" title="${esc(v.text)}">` : ''}<span class="evn">${v.id === 'divine' ? 'div' : cfg().coreCurrency === 'exalted' ? 'ex' : 'c'}</span></div>
+      <div class="ei">${t('price.interval')}: ${format(r.low)} – ${format(r.high)}</div>
+      <div class="ei">${t(near.total > r.n ? 'price.near.basis' : 'price.near.basisAll', { n: r.n, total: num(near.total), k: near.k, of: near.of })}${near.url ? ` <button type="button" class="lnk" data-url="${esc(near.url)}">${t('price.openSite')} ↗</button>` : ''}</div>
+      ${droppedHTML(near.dropped)}</div>`;
+  }
   function listingsHTML(p) {
     const rows = listings.slice(0, 10);
     if (!rows.length) return searched && !busy && !error ? `<p class="pc-note">${t('price.noResults')}</p>` : '';
@@ -629,6 +708,7 @@ export function mount(root, { t, native }) {
       case 'leagueMenu': leagueMenu = !leagueMenu; if (leagueMenu) call('price_leagues').then((r) => { leagues = r.list ?? []; paint(); }).catch(() => {}); return paint();
       case 'league': return chooseLeague(b.dataset.v);
       case 'search': search(); return;
+      case 'near': near = null; runNear(); return;
       case 'whisper': { const r = listings[Number(b.dataset.v)]; if (r?.whisper) native.call('chat_send', { text: r.whisper }).catch(() => {}); return; }
       case 'byBase': p.filters = { ...p.filters, byBase: !p.filters.byBase }; break;
       case 'corrupted': cycle('corrupted', ['any', 'yes', 'no']); break;

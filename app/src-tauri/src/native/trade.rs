@@ -6,7 +6,8 @@
 // host list, next to the rest of the game integration.
 //
 // Rules: only www.pathofexile.com and poe.ninja; one search per player action (the UI calls it; Buscar upgrade, one
-// click, may tune its minimum with up to 4 searches and fetch up to 5 pages, each request waiting for the gates); per-family rate
+// click, may tune its minimum with up to 4 searches and fetch up to 5 pages; the price check's similar items estimate, one
+// click, up to 3 searches and 5 pages; each request waiting for the gates); per-family rate
 // gates synced from the server's headers (a wait over 1.5 s is reported, never queued); 429 honours Retry-After;
 // 5 min cache for searches/fetches, 30 min for poe.ninja, 12 h for the site's data (on disk); a generic User-Agent,
 // nothing about the player in any URL. Only the item search query is sent. The account session (POESESSID) goes only
