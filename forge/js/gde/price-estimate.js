@@ -42,13 +42,56 @@ const words = (s) => String(s.text).toLowerCase().replace(/\((implicit|crafted|f
 /** Whether a rare can be valued from similar listings. */
 export const canEstimate = (plan) => similarMods(plan).length >= MIN_MODS;
 
+// Mods that move a rare's price most, per trade category. Our own list, written from the game's mod pools (the idea of
+// ranking mods by price weight is StashSage's; its ranking data is not used). Every rare category shares ANY.
+const ANY = [/to level of all .*skills/i, /to spirit\b/i, /(prefix|suffix) modifiers? allowed/i];
+const MARTIAL = [/increased physical damage/i, /adds .* physical damage/i, /increased attack speed/i, /critical (hit|damage) (chance|bonus)/i];
+const CASTER = [/increased spell damage/i, /increased cast speed/i, /damage as extra/i, /critical (hit|damage) (chance|bonus)/i];
+const KEY_MODS = {
+  'accessory.amulet': [/increased rarity of items/i],
+  'accessory.ring': [/increased rarity of items/i],
+  'armour.helmet': [/increased rarity of items/i],
+  'armour.gloves': [/increased attack speed/i, /adds .* damage to attacks/i, /increased rarity of items/i],
+  'armour.boots': [/increased movement speed/i, /increased rarity of items/i],
+  'armour.chest': [/increased maximum life|to maximum life/i],
+  'armour.focus': CASTER,
+  'armour.quiver': [/increased attack speed/i, /adds .* damage to attacks/i],
+  'weapon.wand': CASTER,
+  'weapon.staff': CASTER,
+  'weapon.sceptre': [/allies in your presence/i],
+};
+/** The category's own key mods: an exact entry, else martial weapons share one list. */
+export function keyModsFor(category) {
+  const own = KEY_MODS[category] ?? (String(category).startsWith('weapon.') ? MARTIAL : []);
+  return [...ANY, ...own];
+}
+
+/** Key mods the ladder keeps on its own (beyond the player's checks): a must-mod never loosens, so too many find nothing. */
+export const MAX_AUTO_KEYS = 3;
+
 /**
- * Mods a similar item must keep in every step: the ones the player checked, "+# to Level of all ... Skills" and spirit
- * (the mods that move a rare's price most, per StashSage's published feature ranking) and tier 1 lines when the copy
- * shows tiers. The others may be missing in the looser steps.
+ * Rank of a mod as a key mod: 0.. by its place in the category's list (skill levels and spirit first), tier 1 lines
+ * after the list, null when it is not a key mod.
  */
-export function keyMod(s) {
-  return !!s.enabled || /to level of all .*skills|to spirit\b/i.test(String(s.text)) || (s.tag !== 'pseudo' && s.tier === 1);
+export function keyRank(s, category) {
+  const text = String(s.text);
+  const i = keyModsFor(category).findIndex((re) => re.test(text));
+  if (i >= 0) return i;
+  return s.tag !== 'pseudo' && s.tier === 1 ? 1000 : null;
+}
+/** Whether a mod is a key mod on its own (the ladder also keeps every mod the player checked). */
+export const keyMod = (s, category) => !!s.enabled || keyRank(s, category) !== null;
+
+/**
+ * Mods a similar item must keep in every step: the ones the player checked, plus at most MAX_AUTO_KEYS of the mods
+ * that move the price most for the item's category (keyModsFor: skill levels, spirit and allowed affixes everywhere;
+ * physical damage and attack speed on a martial weapon, movement speed on boots...; tier 1 lines when the copy shows
+ * tiers). The others may be missing in the looser steps.
+ */
+export function mustMods(mods, category) {
+  const auto = mods.filter((m) => !m.enabled && keyRank(m, category) !== null)
+    .sort((a, b) => keyRank(a, category) - keyRank(b, category)).slice(0, MAX_AUTO_KEYS);
+  return mods.filter((m) => m.enabled || auto.includes(m));
 }
 
 /** Minimum of a value `margin` looser (a negative value goes further down, as in withRange). */
@@ -60,7 +103,7 @@ function loose(v, margin) {
 export function ladder(plan, listing) {
   const mods = similarMods(plan);
   if (mods.length < MIN_MODS) return [];
-  const must = mods.filter(keyMod), may = mods.filter((m) => !keyMod(m));
+  const must = mustMods(mods, plan.category), may = mods.filter((m) => !must.includes(m));
   return STEPS.slice(0, EST_MAX_SEARCHES).map((st) => {
     // at least MIN_MODS mods in all, and never fewer optional ones than that floor needs
     const k = Math.max(Math.min(may.length, MIN_MODS - must.length), may.length - st.missing, 0);

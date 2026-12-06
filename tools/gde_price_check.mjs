@@ -278,13 +278,26 @@ Foil Unique`);
   assert.ok(steps.every((st, i) => !i || (st.k <= steps[i - 1].k && st.margin > steps[i - 1].margin && st.weight < steps[i - 1].weight)), 'each step looser');
   const q = steps[0].query.query;
   // the checked pseudo (elemental resistance) is a key mod: its own group; the other 3 are optional, all 3 in step 1
-  const must = mods.filter(E.keyMod).map((m) => m.tradeId);
+  const must = E.mustMods(mods, plan.category).map((m) => m.tradeId);
   assert.deepEqual(must, plan.stats.filter((x) => x.enabled && mods.includes(x)).map((x) => x.tradeId));
   assert.equal(q.stats.length, must.length + 1); assert.ok(q.stats.every((g) => g.type === 'count'));
   assert.equal(q.stats.at(-1).value.min, mods.length - must.length); assert.equal(steps[0].k, mods.length);
   assert.equal(steps[1].k, mods.length - 1, 'step 2: one optional mod may be missing'); assert.equal(steps[1].query.query.stats.length, must.length, 'no optional group left');
   assert.ok(E.keyMod({ text: '+3 to Level of all Spell Skills', tag: 'explicit' }) && E.keyMod({ text: '+30 to Spirit', tag: 'explicit' }));
   assert.ok(E.keyMod({ text: '+90 to maximum Life', tag: 'explicit', tier: 1 }) && !E.keyMod({ text: '+90 to maximum Life', tag: 'explicit', tier: 2 }));
+  // key mods per category (our own list): shared ones everywhere, the category's own, at most MAX_AUTO_KEYS kept
+  const m = (text, extra) => ({ text, tag: 'explicit', ...extra });
+  assert.ok(E.keyMod(m('+1 Suffix Modifier allowed'), 'accessory.ring') && E.keyMod(m('-1 Prefix Modifier allowed'), 'armour.helmet'), 'allowed affixes everywhere');
+  assert.ok(E.keyMod(m('30% increased Movement Speed'), 'armour.boots') && !E.keyMod(m('30% increased Movement Speed'), 'armour.helmet'), 'movement speed on boots only');
+  assert.ok(E.keyMod(m('150% increased Physical Damage'), 'weapon.twomace') && E.keyMod(m('150% increased Physical Damage'), 'weapon.bow'), 'martial weapons share a list');
+  assert.ok(!E.keyMod(m('150% increased Physical Damage'), 'weapon.wand') && E.keyMod(m('90% increased Spell Damage'), 'weapon.wand'), 'casters have their own');
+  assert.ok(!E.keyMod(m('+90 to maximum Life'), 'accessory.amulet') && E.keyMod(m('+90 to maximum Life'), 'armour.chest'));
+  const amu = [m('+40 to maximum Life'), m('20% increased Rarity of Items found'), m('+3 to Level of all Spell Skills'), m('+1 Suffix Modifier allowed'),
+    m('+30 to Spirit'), m('+12 to Strength', { enabled: true })];
+  const kept = E.mustMods(amu, 'accessory.amulet').map((x) => x.text);
+  assert.deepEqual(kept, ['+3 to Level of all Spell Skills', '+1 Suffix Modifier allowed', '+30 to Spirit', '+12 to Strength'], 'checked mod plus the 3 most valued: skills, spirit, allowed affix; rarity left optional');
+  assert.equal(E.mustMods(amu.slice(0, 2), 'accessory.amulet').length, 1, 'rarity alone is a key mod on an amulet');
+  assert.equal(E.mustMods([m('+40 to maximum Life', { tier: 1 }), m('+3 to Level of all Spell Skills')], 'accessory.amulet')[0].text, '+40 to maximum Life', 'mods keep their order');
   assert.ok(!q.type && q.filters.type_filters.filters.category && !q.filters.type_filters.filters.ilvl, 'category, not base or ilvl');
   const lifeF = q.stats.flatMap((g) => g.filters).find((x) => x.id === 'pseudo.pseudo_total_life');
   assert.equal(lifeF.value.min, Math.floor(lifeStat.value * 0.85)); assert.equal(lifeF.value.max, undefined);
