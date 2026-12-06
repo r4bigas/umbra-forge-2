@@ -2708,7 +2708,16 @@ function api.config_set(a)
 end
 
 -- ------------------------------------------------------------------ notes
-function api.notes() return { text = build().notesTab.controls.edit.buf } end
+-- PoB's own notes palette (NotesTab's colour buttons), so the UI never keeps its own copy of the colours
+local NOTE_COLOURS = { "NORMAL", "MAGIC", "RARE", "UNIQUE", "FIRE", "COLD", "LIGHTNING", "CHAOS", "STRENGTH", "DEXTERITY", "INTELLIGENCE" }
+function api.notes()
+	local palette = {}
+	for _, k in ipairs(NOTE_COLOURS) do
+		if colorCodes[k] then palette[#palette + 1] = { name = k:sub(1, 1) .. k:sub(2):lower(), code = colorCodes[k] } end
+	end
+	palette[#palette + 1] = { name = "Default", code = "^7" }
+	return { text = build().notesTab.controls.edit.buf, palette = palette }
+end
 function api.notes_set(a)
 	build().notesTab.controls.edit:SetText(a.text)
 	return { ok = true }

@@ -409,7 +409,7 @@ input[type='range'] { accent-color: var(--brass); height: 24px; }
 .stat-table th { text-align: left; font-weight: 500; color: var(--text-2); padding: 5px 0; }
 .stat-table td { text-align: right; padding: 5px 0; }
 .stat-table tr + tr { border-top: 1px solid var(--line); }
-.notes { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); color: var(--text-2); margin: 0; max-height: 360px; overflow: auto; }
+.notes { white-space: pre-wrap; font: 12px/1.55 var(--font-mono); color: #d8d8e0; background: #0d0f17; padding: 8px 10px; border-radius: var(--r-sm); margin: 0; max-height: 360px; overflow: auto; }
 
 /* ---------- meta view ---------- */
 .meta-wrap { max-width: 1320px; margin: 0 auto; padding: 0 0 56px; }
@@ -754,7 +754,17 @@ body.engine .web-only { display: none !important; }
 .cfg.wide { grid-template-columns: 1fr; }
 .cfg select, .cfg input { width: 100%; }
 
-.notes-edit { width: 100%; min-height: calc(100vh - 220px); font: 14px/1.6 var(--font-ui) !important; }
+.notes-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 10px; }
+.notes-toggle { margin-left: auto; }
+.notes-toggle[aria-pressed="true"] { background: color-mix(in oklab, var(--brass) 16%, transparent); border-color: color-mix(in oklab, var(--brass) 50%, transparent); color: var(--text); }
+/* PoB's colours are made for its dark panels: the swatches and the coloured notes keep a dark surface in every theme */
+.notes-sw { padding: 3px 9px; border: 1px solid #ffffff1f; border-radius: var(--r-sm); background: #0d0f17; color: #e8e8ee; font: 12px var(--font-ui); cursor: pointer; }
+.notes-sw:hover:not(:disabled) { background: #1a1d2a; }
+.notes-sw:disabled { opacity: .45; cursor: default; }
+.notes-edit, .notes-view { box-sizing: border-box; width: 100%; min-height: calc(100vh - 260px); padding: 14px 18px; }
+.notes-edit { font: 13px/1.6 var(--font-mono) !important; resize: vertical; }
+.notes-view { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #ffffff14; border-radius: var(--r-sm); background: #0d0f17; color: #e8e8ee; font: 14px/1.6 var(--font-ui); user-select: text; }
+.notes-view .dim { color: #8a8d9a; }
 
 .builds-list { list-style: none; margin: 14px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .builds-list button { display: flex; justify-content: space-between; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text); cursor: pointer; font: 14px var(--font-ui); }

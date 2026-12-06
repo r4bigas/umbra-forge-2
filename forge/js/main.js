@@ -19,7 +19,7 @@ import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { openSettings, startPrice, startPopups, startObs } from './settings.js';
 import { openHelp } from './help.js';
-import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
+import { initEngineViews, renderSidebar, renderSkills, renderItems, renderCalcs, renderConfig, renderNotes, pobTextHTML, openBuildsDialog , renderSurface, openPobPopup, mountPowerPanel, slotPt } from './views.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -783,7 +783,7 @@ function renderBuild() {
         <ul>${item.mods.slice(0, 10).map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${item.flags?.length ? `<p class="flags">${item.flags.map(esc).join(' · ')}</p>` : ''}</article>`).join('') || `<p class="muted">${t('build.noItems')}</p>`}
         ${loose.length ? `<article class="item loose"><header><span class="slot">${t('build.noSlot')}</span><h4>${t('build.looseGems')}</h4><p>${t('build.looseHint')}</p></header>${loose.map(skillGroup).join('')}</article>` : ''}</div></section>
       <section class="panel"><h3>${t('build.allNumbers')}</h3>${rows.length ? `<table class="stat-table"><tbody>${rows.map(([k, label, f]) => `<tr><th scope="row">${esc(label)}</th><td class="num">${fmt(S[k], /\.\d/.test(f) ? 2 : 0)}${f.includes('%%') ? '%' : f.endsWith('s') ? 's' : ''}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${t('build.noStats')}</p>`}
-      ${b.notes ? `<h3>${t('build.notes')}</h3><pre class="notes">${esc(b.notes.replace(/\^x?[0-9A-Fa-f]{1,6}/g, ''))}</pre>` : ''}</section>
+      ${b.notes ? `<h3>${t('build.notes')}</h3><pre class="notes">${pobTextHTML(b.notes)}</pre>` : ''}</section>
     </div>`;
 }
 

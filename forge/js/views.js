@@ -1243,11 +1243,63 @@ async function renderCustomMods(box, cfgRoot) {
 }
 
 // ---------------------------------------------------------------- notes
+// After PoB Redux's NotesView (MIT): PoB's colour buttons drop a code at the cursor, and the notes read in colour
+// until the player chooses to edit them. The text keeps PoB's codes (^7, ^xRRGGBB), so PoB shows the same colours.
+const DIGIT_COLOUR = ['#000000', '#ff4040', '#40ff40', '#6060ff', '#ffff40', '#ff40ff', '#40ffff', '', '#b4b4b4', '#808080'];
+/** PoB text with colour codes as HTML: one span per coloured run (^7, the default, takes the page's text colour). */
+export function pobTextHTML(text) {
+  let out = '', colour = '';
+  for (const part of String(text ?? '').split(/(\^x[0-9A-Fa-f]{6}|\^\d)/)) {
+    if (/^\^x[0-9A-Fa-f]{6}$/.test(part)) colour = '#' + part.slice(2);
+    else if (/^\^\d$/.test(part)) colour = DIGIT_COLOUR[+part[1]];
+    else if (part) out += colour ? `<span style="color:${colour}">${esc(part)}</span>` : esc(part);
+  }
+  return out;
+}
+let notesEditing = null;
 export async function renderNotes(root) {
-  const { text } = await engine.call('notes');
+  const { text = '', palette = [] } = await engine.call('notes');
+  let value = text || '';
+  // an empty build opens straight into the editor; otherwise the notes read in colour first
+  if (notesEditing === null || !value.trim()) notesEditing = !value.trim();
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('v.notes.eyebrow')}</span><h2>${t('nav.notes')}</h2></div></div>
-    <textarea id="notes-text" class="notes-edit" spellcheck="false">${esc((text || '').replace(/\^x?[0-9A-Fa-f]{1,6}/g, ''))}</textarea>`;
-  $('#notes-text', root).onchange = (e) => engine.call('notes_set', { text: e.target.value }).then(() => ctx.onChanged('notes'));
+    <div class="notes-bar" role="toolbar" aria-label="${esc(t('v.notes.colours'))}">
+      ${palette.map((c) => `<button type="button" class="notes-sw" data-code="${esc(c.code)}" title="${esc(t('v.notes.insert', { name: c.name }))}">${pobTextHTML(c.code + c.name)}</button>`).join('')}
+      <button type="button" class="btn sm notes-toggle" aria-pressed="${notesEditing}" title="${esc(t('v.notes.editTitle'))}">${t('v.notes.edit')}</button>
+    </div>
+    <div class="notes-pane"></div>`;
+  const pane = $('.notes-pane', root), toggle = $('.notes-toggle', root);
+  let timer = 0;
+  const save = () => { clearTimeout(timer); timer = 0; return engine.call('notes_set', { text: value }).then(() => ctx.onChanged('notes')); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(save, 500); };
+  const draw = () => {
+    toggle.setAttribute('aria-pressed', String(notesEditing));
+    for (const b of root.querySelectorAll('.notes-sw')) b.disabled = !notesEditing;
+    if (notesEditing) {
+      pane.innerHTML = `<textarea id="notes-text" class="notes-edit" spellcheck="false" placeholder="${esc(t('v.notes.placeholder'))}">${esc(value)}</textarea>`;
+      const area = $('#notes-text', pane);
+      area.oninput = () => { value = area.value; later(); };
+      area.onblur = () => { if (timer) save(); };
+    } else {
+      pane.innerHTML = `<div class="notes-view">${value.trim() ? pobTextHTML(value) : `<span class="dim">${t('v.notes.empty')}</span>`}</div>`;
+    }
+  };
+  for (const b of root.querySelectorAll('.notes-sw')) {
+    b.onmousedown = (e) => e.preventDefault(); // keeps the cursor (and the selection) in the text
+    b.onclick = () => {
+      const area = $('#notes-text', pane);
+      if (!area) return;
+      const at = area.selectionStart ?? value.length, to = area.selectionEnd ?? at;
+      area.setRangeText(b.dataset.code, at, to, 'end');
+      value = area.value; area.focus(); later();
+    };
+  }
+  toggle.onclick = () => {
+    if (timer) save();
+    notesEditing = !notesEditing; draw();
+    if (notesEditing) $('#notes-text', pane)?.focus();
+  };
+  draw();
 }
 
 // ---------------------------------------------------------------- builds (shared with desktop PoB's Builds folder)
