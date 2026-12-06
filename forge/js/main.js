@@ -175,7 +175,8 @@ async function refreshEngine(kind, remote = false) {
       <button type="button" class="btn sm" data-convert="all">${t('tree.convertAll')}</button>`;
     tc.onclick = (e) => { const b = e.target.closest('[data-convert]'); if (b) openPobPopup('tree_convert_open', { all: b.dataset.convert === 'all' }); };
   }
-  if (['skills', 'items', 'config', 'main'].includes(kind) && ui.view === 'calcs') renderCalcs($('#view-calcs'));
+  // the level slider stays in view on Cálculos: its numbers follow it too (remote edits redraw in remoteEdit)
+  if ((['skills', 'items', 'config', 'main'].includes(kind) || (kind === 'level' && !remote)) && ui.view === 'calcs') renderCalcs($('#view-calcs'));
   if (popView) return; // the main window saves the build, also after a torn-off window's edit
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(async () => {
