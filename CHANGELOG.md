@@ -2,6 +2,23 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.6.0 (2026-12-06)
+
+- Atualização pelo próprio app: uma vez por dia (dá para desligar em Configurações) ele vê se há versão nova no GitHub
+  e mostra um aviso com as novidades. Um clique baixa o instalador, confere a assinatura SHA-256 e instala. Também em
+  Ctrl+K → "Verificar atualizações". Quem está na 0.5.0 instala esta versão à mão uma última vez.
+- Consulta de preço de raros: quando nenhum anúncio é igual ao item, "Estimar por itens parecidos" procura itens
+  semelhantes (até 3 buscas por clique) e dá uma faixa de valor. Mantém sempre os mods que mais pesam no preço de cada
+  tipo de item (níveis de habilidade, espírito, velocidade de movimento nas botas, dano físico nas armas etc.) e
+  descarta anúncios repetidos, velhos ou com preço fora da realidade.
+- Itens: equipamento organizado como no inventário do jogo.
+- Calcs: as gemas do grupo calculado aparecem com sua arte.
+- Árvore: as joias aparecem desenhadas nos seus encaixes.
+- Loadouts: renomear e apagar um loadout inteiro; seletor de loadout sobre a árvore.
+- Notas: botões de cor como no PoB (inserem o código de cor onde está o cursor) e prévia colorida; as cores ficam
+  salvas na build.
+- Telas largas: as páginas usam o espaço todo em vez de uma faixa no meio.
+
 ## 0.5.0 (2026-12-06)
 
 Visual e ideias do PoB Redux (MIT).
