@@ -5,6 +5,8 @@
 @font-face { font-family: 'Figtree'; src: url('fonts/Figtree.ttf') format('truetype'); font-weight: 300 900; font-style: normal; font-display: block; }
 @font-face { font-family: 'Figtree'; src: url('fonts/Figtree-Italic.ttf') format('truetype'); font-weight: 300 900; font-style: italic; font-display: block; }
 :root {
+  /* widest a page grows: wide monitors use the room (columns spread out) instead of centring a narrow strip */
+  --page-max: 2600px;
   color-scheme: dark;
   --bg: oklch(15.0% 0.002 286);
   --bg-2: oklch(16.2% 0.003 286);
@@ -465,9 +467,9 @@ body.engine .web-only { display: none !important; }
 .build-name { margin: 2px 0 0; font-size: 12px; color: var(--brass); }
 
 .ev { overflow-y: auto; scrollbar-gutter: stable; padding: 22px 28px 48px; }
-.ev-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 auto 18px; max-width: 1480px; }
+.ev-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 auto 18px; max-width: var(--page-max); }
 .ev-head h2 { margin: 2px 0 0; font: 600 34px/1 var(--font-display); }
-.ev > :not(.ev-head) { max-width: 1480px; margin-inline: auto; }
+.ev > :not(.ev-head) { max-width: var(--page-max); margin-inline: auto; }
 .ev input:not([type='checkbox']), .ev select, .ev textarea, .pob-side select, #save-name, #name-input {
   height: 32px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--bg-2);
   color: var(--text); font: 13px var(--font-ui); min-width: 0;
@@ -516,6 +518,14 @@ body.engine .web-only { display: none !important; }
 
 /* skills */
 .sk-layout { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; align-items: start; }
+/* wide screens: the group list spreads into columns (fewer scrolls) and the gem editor keeps a readable width */
+@media (min-width: 1800px) {
+  .sk-layout { grid-template-columns: minmax(340px, 1fr) minmax(620px, 1000px); }
+  .sk-layout > .sk-list { display: block; columns: 330px auto; column-gap: 16px; position: static; }
+  .sk-layout > .sk-list section { display: block; margin-bottom: 14px; }
+  .sk-layout > .sk-list .sk-item { break-inside: avoid; margin-bottom: 4px; }
+  .sk-layout > .sk-list .label { display: block; break-after: avoid; }
+}
 .sk-list { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; }
 .sk-list section { display: flex; flex-direction: column; gap: 4px; }
 .sk-list .label { margin-bottom: 4px; color: var(--brass); }
@@ -543,8 +553,9 @@ body.engine .web-only { display: none !important; }
 
 /* items */
 .it-layout { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.15fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
-.slot-row { display: grid; grid-template-columns: 34px 96px 1fr auto; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
-.slot-row .slot-name { font-size: 12px; color: var(--text-3); }
+.slot-row { display: grid; grid-template-columns: 34px 96px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.slot-row .slot-name { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1500px) { .slot-row { grid-template-columns: 30px 62px minmax(0, 1fr) auto; gap: 6px; } }
 .slot-row select { width: 100%; }
 .slot-row.r-unique select { color: #e3a066; } .slot-row.r-rare select { color: #f1df7a; } .slot-row.r-magic select { color: #9fb2e8; }
 .it-slots h3 + .slot-row { margin-top: 0; }
@@ -559,9 +570,9 @@ body.engine .web-only { display: none !important; }
 .slot-art, .list-art { width: 34px; height: 34px; object-fit: contain; display: block; }
 /* equipment panel: the game's inventory layout (views.js DOLL) */
 .it-slots { container-type: inline-size; }
-.it-doll { --u: min(36px, calc((100cqw - 35px) / 8)); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(6, var(--u)); gap: 5px; justify-content: center; margin: 4px 0 8px; }
-.it-doll-belt { display: flex; justify-content: center; gap: 5px; margin-bottom: 6px; }
-.it-doll-belt .doll-cell { width: 40px; height: 52px; }
+.it-doll { --u: min(52px, calc((100cqw - 35px) / 8)); display: grid; grid-template-columns: repeat(8, var(--u)); grid-template-rows: repeat(6, var(--u)); gap: 5px; justify-content: center; margin: 4px 0 8px; }
+.it-doll-belt { --u: min(52px, calc((100cqw - 35px) / 8)); display: flex; justify-content: center; gap: 5px; margin-bottom: 6px; }
+.it-doll-belt .doll-cell { width: calc(var(--u) * 1.1); height: calc(var(--u) * 1.45); }
 .doll-cell { position: relative; display: grid; place-items: center; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-sm); background: radial-gradient(ellipse at 50% 40%, color-mix(in oklab, var(--surface-2) 80%, transparent), var(--surface-1, var(--surface))); cursor: pointer; overflow: hidden; }
 .doll-cell:hover { border-color: var(--line-strong, var(--text-3)); }
 .doll-cell.r-unique { border-color: color-mix(in oklab, #e3a066 55%, var(--line)); } .doll-cell.r-rare { border-color: color-mix(in oklab, #f1df7a 45%, var(--line)); }

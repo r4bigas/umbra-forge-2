@@ -723,9 +723,9 @@ button.mp-mm:hover { border-color: var(--line-3); }
 /* Campanha (gde/campaign.js) */
 .cp-who { font-size: 13px; color: var(--text-2); margin-left: auto; margin-right: 12px; }
 .cp-who.lvl-ok { color: #9fd78a; } .cp-who.lvl-edge { color: #ffd27a; } .cp-who.lvl-warn { color: #ffb45a; } .cp-who.lvl-danger { color: #ff6a5a; }
-.cp-note { max-width: 1480px; margin: 0 auto 12px; font-size: 13px; color: var(--text-3); }
+.cp-note { max-width: var(--page-max); margin: 0 auto 12px; font-size: 13px; color: var(--text-3); }
 .cp-note.warn { color: #ffb45a; }
-.cp { max-width: 1480px; margin: 0 auto; }
+.cp { max-width: var(--page-max); margin: 0 auto; }
 .cp-main { display: grid; grid-template-columns: minmax(240px, 300px) 1fr; gap: 16px; }
 .cp-acth { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .cp-acth h3 { flex: 1; margin: 0; text-align: center; }
