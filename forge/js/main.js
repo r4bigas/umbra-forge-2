@@ -976,7 +976,7 @@ function setView(v) {
   if (v === 'build') renderBuild();
   if (v === 'tree') { renderer.resize(); requestDraw(); }
   const ev = { skills: renderSkills, items: renderItems, calcs: renderCalcs, config: renderConfig, notes: renderNotes,
-    optimize: (r) => renderOptimize(r, { icon, setView, focusNode: (id) => { const n = tree.nodes.get(id); if (n) { ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } }, allocNode: (id) => engineTree('alloc_node', { id }), afterSkills: () => { refreshEngine('skills'); syncUndoButtons(); } }),
+    optimize: (r) => renderOptimize(r, { icon, setView, focusNode: (id) => { const n = tree.nodes.get(id); if (n) { ui.focus = n.id; ui.matches = new Set([n.id]); flyTo(n.x, n.y, 0.4); requestDraw(); } }, allocNode: (id) => engineTree('alloc_node', { id }), afterSkills: () => { refreshEngine('skills'); syncUndoButtons(); }, afterItems: () => { refreshEngine('items'); syncUndoButtons(); }, toast }),
     import: (r) => renderSurface(r, 'import'), party: (r) => renderSurface(r, 'party'), compare: (r) => renderSurface(r, 'compare') }[v];
   if (ev && engine) ev($('#view-' + v));
   GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine

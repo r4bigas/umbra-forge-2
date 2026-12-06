@@ -55,6 +55,9 @@ function api.load_xml(a)
 	pob.frame()
 	build().buildName = a.name or build().buildName
 	pob.frame()
+	-- PoB2 takes the Items tab's first undo state while loading, before the tree has made its jewel sockets: undoing
+	-- the first item change would restore that state and empty every socketed jewel. Start the history from here.
+	build().itemsTab:ResetUndo()
 	return api.info()
 end
 
@@ -1932,6 +1935,396 @@ function api.gem_opt_apply(a)
 	gem.level = math.max(1, math.min(gd.naturalMaxLevel or 20, level or 1))
 	gem.quality = quality
 	return skillsChanged()
+end
+
+-- ------------------------------------------------------------------ rare designer (Otimizar tab)
+-- After PoB Redux's gear optimiser (MIT, crates/pob-engine/lua/bridge.lua): for each chosen slot, a rare on the slot's
+-- base built one affix at a time. Each affix the base can roll at the item level (its best tier, mid roll) is tried,
+-- PoB scores the build with it through the slot-replacement override (the item compare tooltip's path), and the one
+-- that raises the score most is kept, until the prefixes and suffixes are full or nothing helps. A slot already
+-- designed is worn while later slots are scored, so two slots do not chase the same missing resistance. The designs
+-- are worn only inside each slice: the player's gear is back before every slice ends, and proposals come back as item
+-- text to equip.
+local rareFamilyMap
+local function rareFamilies(mod, modId)
+	if not rareFamilyMap then rareFamilyMap = assert(loadstring(__mod_families_src, "@mod_families.lua"))() end
+	local g = mod.group or modId
+	return rareFamilyMap[g] or { "group:" .. g }
+end
+-- the game rolls one mod per family; PoB's group is only the mod type
+local function rareBlocked(used, mod, modId)
+	for _, f in ipairs(rareFamilies(mod, modId)) do if used[f] then return true end end
+	return false
+end
+local function rareUse(used, mod, modId) for _, f in ipairs(rareFamilies(mod, modId)) do used[f] = true end end
+
+local RARE_SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Belt", "Amulet", "Ring 1", "Ring 2" }
+-- weights on the log ratios of damage, life + energy shield, and effective HP
+local RARE_AIMS = { balanced = { dps = 1, life = 1, ehp = 1 }, defence = { dps = 0.5, life = 1.5, ehp = 1.5 }, damage = { dps = 2, life = 0.6, ehp = 0.6 } }
+-- the base an empty jewellery slot gets, best first
+local RARE_JEWELLERY = {
+	Amulet = { "Stellar Amulet", "Solar Amulet", "Lunar Amulet", "Bloodstone Amulet", "Amber Amulet" },
+	["Ring 1"] = { "Ruby Ring", "Iron Ring" },
+	["Ring 2"] = { "Sapphire Ring", "Topaz Ring", "Iron Ring" },
+	Belt = { "Heavy Belt", "Plate Belt", "Wide Belt", "Linen Belt" },
+}
+local RARE_ROLL = 0.5 -- mid roll: what a player usually finds, not a perfect item
+local RARE_STATS = { "Life", "EnergyShield", "Mana", "TotalEHP", "Armour", "Evasion", "FireResist", "ColdResist", "LightningResist",
+	"ChaosResist", "Str", "Dex", "Int", "SpiritUnreserved", "MovementSpeedMod" }
+
+-- keystones that change what a pool is worth, read from PoB's modifiers so a keystone an item grants counts too
+local function rareKeys(b)
+	local o = b.calcsTab.mainOutput or {}
+	local env = b.calcsTab.mainEnv
+	local function sum(n) local ok, v = pcall(function() return env.modDB:Sum("BASE", nil, n) end); return ok and tonumber(v) or 0 end
+	local function flag(n) local ok, v = pcall(function() return env.modDB:Flag(nil, n) end); return ok and v == true end
+	return { chaosImmune = o.ChaosInoculation == true or flag("ChaosInoculation"),
+		manaPool = sum("EnergyShieldConvertToMana") > 0 or finite(o.sharedMindOverMatter) > 0,
+		evasionToArmour = sum("EvasionConvertToArmour") > 0 }
+end
+
+-- log-ratio gains against the build as it was, minus the cost of breaking a constraint (resistance cap, chaos below
+-- zero, attribute requirements, spirit). Sized so ten missing points of resistance weigh about a 20% loss of damage.
+local function rareScore(o, base, w, keys)
+	local function lr(x, y) return math.log((math.max(0, x) + 1) / (math.max(0, y) + 1)) end
+	local function pool(x) return finite(x.Life) + finite(x.EnergyShield) + (keys.manaPool and finite(x.Mana) or 0) end
+	local s = w.dps * lr(gemOptDps(o), gemOptDps(base)) + w.life * lr(pool(o), pool(base)) + w.ehp * lr(finite(o.TotalEHP), finite(base.TotalEHP))
+	if finite(base.TotalEHP) > 0 and w.ehp >= w.dps then
+		local kept = finite(o.TotalEHP) / finite(base.TotalEHP)
+		if kept < 0.95 then s = s - (0.95 - kept) * 50 end
+	end
+	for _, r in ipairs({ "FireResist", "ColdResist", "LightningResist" }) do
+		local v = finite(o[r])
+		if v < 75 then s = s - (75 - v) * 0.02 end
+	end
+	if finite(o.ChaosResist) < 0 and not keys.chaosImmune then s = s + finite(o.ChaosResist) * 0.01 end
+	for _, at in ipairs({ "Str", "Dex", "Int" }) do
+		local short = finite(o["Req" .. at]) - finite(o[at])
+		if short > 0 then s = s - short * 0.05 end
+	end
+	local unres = finite(o.SpiritUnreserved)
+	if unres < 0 then s = s + unres * 0.08 end
+	if finite(o.Spirit) < finite(base.Spirit) then s = s - (finite(base.Spirit) - finite(o.Spirit)) * 0.05 end
+	return s
+end
+
+local function rareDelta(a, c)
+	local d = { dps = gemOptDps(c) - gemOptDps(a) }
+	if gemOptDps(a) > 0 then d.dpsPct = d.dps / gemOptDps(a) * 100 end
+	if finite(a.TotalEHP) > 0 then d.ehpPct = (finite(c.TotalEHP) - finite(a.TotalEHP)) / finite(a.TotalEHP) * 100 end
+	for _, k in ipairs(RARE_STATS) do
+		local v = finite(c[k]) - finite(a[k])
+		if math.abs(v) > 1e-6 then d[k] = v end
+	end
+	-- attribute points still missing for the gear and gems worn (negative: requirements met)
+	local function short(x)
+		local n = 0
+		for _, at in ipairs({ "Str", "Dex", "Int" }) do n = n + math.max(0, finite(x["Req" .. at]) - finite(x[at])) end
+		return n
+	end
+	if short(c) ~= short(a) then d.attrShort = short(c) - short(a) end
+	return d
+end
+
+-- an empty armour slot gets the defence type of the character's attributes; a second attribute close behind the first
+-- means a hybrid base fits better than a pure one
+local function rareDefence(o, keys)
+	local ranked = { { "Armour", finite(o.Str) }, { "Evasion", finite(o.Dex) }, { "Energy Shield", finite(o.Int) } }
+	table.sort(ranked, function(x, y) return x[2] > y[2] end)
+	local p = ranked[1][1]
+	if ranked[2][2] >= ranked[1][2] * 0.75 and ranked[2][2] > 20 then
+		local order = { Armour = 1, Evasion = 2, ["Energy Shield"] = 3 }
+		local pair = { ranked[1][1], ranked[2][1] }
+		table.sort(pair, function(x, y) return order[x] < order[y] end)
+		p = pair[1] .. "/" .. pair[2]
+	end
+	if keys.evasionToArmour and (p == "Armour" or p == "Evasion") then p = "Armour/Evasion" end
+	return p
+end
+
+-- the best base of a list the character's level can wear; Runeforged bases are a mapping-tier version, not before 70
+local function rareArmourBase(listName, level)
+	local best, bestVal
+	for _, e in ipairs(data.itemBaseLists[listName] or {}) do
+		local bb = e.base
+		local req = (level >= 70 or not e.name:find("^Runeforged ")) and (bb.req and bb.req.level or 0) or 999
+		local a = bb.armour or {}
+		local val = finite(a.Armour) + finite(a.Evasion) + finite(a.EnergyShield)
+		if req <= level and val > 0 and (not best or val > bestVal) then best, bestVal = e, val end
+	end
+	return best
+end
+
+local function rarePickBase(slotName, level, o, keys)
+	local family = ({ Helmet = "Helmet", ["Body Armour"] = "Body Armour", Gloves = "Gloves", Boots = "Boots" })[slotName]
+	if family then return rareArmourBase(family .. ": " .. rareDefence(o, keys), level) or rareArmourBase(family .. ": Armour", level) end
+	local list = data.itemBaseLists[slotName:match("^Ring") and "Ring" or slotName] or {}
+	for _, name in ipairs(RARE_JEWELLERY[slotName] or {}) do
+		for _, e in ipairs(list) do
+			if e.name == name and (e.base.req and e.base.req.level or 0) <= level then return e end
+		end
+	end
+end
+
+-- a blank rare on a base, built like PoB's own crafting window (ItemsTab:CraftItem's makeItem)
+local function rareItem(entry, title, variant)
+	local bb = entry.base
+	local item = new("Item")
+	item.name, item.base, item.baseName = entry.name, bb, entry.name
+	item.charmLimit, item.spiritValue = entry.charmLimit, entry.spiritValue
+	item.buffModLines, item.enchantModLines, item.runeModLines, item.classRequirementModLines = {}, {}, {}, {}
+	item.implicitModLines, item.explicitModLines, item.sockets, item.runes = {}, {}, {}, {}
+	item.quality = bb.quality and 0 or nil
+	if bb.socketLimit and (bb.weapon or bb.armour or bb.tags.wand or bb.tags.staff or bb.tags.sceptre) then
+		for _ = 1, bb.socketLimit do item.sockets[#item.sockets + 1] = { group = 0 } end
+		item.itemSocketCount = #item.sockets
+	end
+	item.rarity, item.crafted, item.title = "RARE", true, title
+	if bb.implicit then
+		local i = 1
+		for line in bb.implicit:gmatch("[^\n]+") do
+			local modList, extra = modLib.parseMod(line)
+			item.implicitModLines[#item.implicitModLines + 1] = { line = line, extra = extra, modList = modList or {}, modTags = bb.implicitModTypes and bb.implicitModTypes[i] or {} }
+			i = i + 1
+		end
+	end
+	-- a base with variants (Absent Amulet's granted skill): the worn item's variant, else the first
+	if bb.variantList then
+		item.variantList = copyTable(bb.variantList, true)
+		item.variant = variant or 1
+		item.baseLines = {}
+	end
+	item:NormaliseQuality()
+	item:BuildAndParseRaw()
+	return item
+end
+
+-- a mod line as a player shops for it, the way the trade site writes stats: every number or range as #
+local function rarePlain(label, seen, out)
+	for line in label:gmatch("[^/]+") do
+		local plain = line:gsub("%(%-?[%d%.]+%-%-?[%d%.]+%)", "#"):gsub("%d+%.?%d*", "#"):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+		if plain ~= "" and not seen[plain:lower()] then seen[plain:lower()] = true; out[#out + 1] = plain end
+	end
+end
+
+-- one slot: returns the proposal and the item, or nil and why the slot is left as it is
+local function rareSlot(run, si, slotName)
+	local b = run.b
+	local tab = b.itemsTab
+	local slot = tab.slots[slotName]
+	if not slot or slot.inactive then return nil, "noSlot" end
+	local current = slot.selItemId and slot.selItemId ~= 0 and tab.items[slot.selItemId] or nil
+	local entry
+	if current then
+		if current.rarity == "UNIQUE" or current.rarity == "RELIC" then return nil, "unique" end
+		if not data.itemBases[current.baseName] then return nil, "noBase" end
+		entry = { name = current.baseName, base = data.itemBases[current.baseName] }
+	else
+		-- an empty weapon hand: which weapon is the skill's call, not the designer's
+		if slotName:match("^Weapon") then return nil, "emptyWeapon" end
+		entry = rarePickBase(slotName, b.characterLevel or 1, run.baseOut, run.keys)
+		if not entry then return nil, "noBase" end
+	end
+	local item = rareItem(entry, "Designed " .. slotName, current and current.variant)
+	if not item.affixes or not item.prefixes then return nil, "noAffixes" end
+	item.itemLevel = run.itemLevel
+	if current then
+		-- same base: its quality, runes and enchants carry over, since the player can put them on the new item again
+		if current.quality and item.quality then item.quality = current.quality end
+		if current.runes and (item.itemSocketCount or 0) > 0 then
+			for i = 1, item.itemSocketCount do item.runes[i] = current.runes[i] or "None" end
+			item:UpdateRunes()
+		end
+		for _, l in ipairs(current.enchantModLines or {}) do item.enchantModLines[#item.enchantModLines + 1] = copyTable(l, true) end
+		item:BuildAndParseRaw()
+	end
+	-- the pool: one row per mod group with the best tier the item level rolls
+	local best = {}
+	for modId, mod in pairs(item.affixes) do
+		if (mod.type == "Prefix" or mod.type == "Suffix") and (mod.level or 1) <= run.itemLevel and item:GetModSpawnWeight(mod) > 0
+			and not (run.keys.noMana and (mod.group or ""):lower():find("mana", 1, true)) then
+			local key = mod.type .. ":" .. (mod.group or modId)
+			local cur = best[key]
+			if not cur or (mod.level or 0) > cur.level then best[key] = { modId = modId, type = mod.type, level = mod.level or 0, label = table.concat(mod, "/") } end
+		end
+	end
+	local cands = {}
+	for _, c in pairs(best) do cands[#cands + 1] = c end
+	table.sort(cands, function(x, y) return x.modId < y.modId end)
+	-- Craft re-parses the item, which makes new prefix and suffix tables: always read them from the item
+	local function list(ty) return ty == "Prefix" and item.prefixes or item.suffixes end
+	local limits = { Prefix = item.prefixes.limit or item.affixLimit / 2, Suffix = item.suffixes.limit or item.affixLimit / 2 }
+	for ty, n in pairs(limits) do for i = 1, n do list(ty)[i] = { modId = "None" } end end
+	local override = { repSlotName = slotName, repItem = item }
+	local function evaluate() item:Craft(); return run.eval(override) end
+	local used, tags, chosen, picks = {}, {}, { Prefix = 0, Suffix = 0 }, {}
+	local function take(c)
+		local mod = item.affixes[c.modId]
+		chosen[c.type] = chosen[c.type] + 1
+		list(c.type)[chosen[c.type]] = { modId = c.modId, range = RARE_ROLL }
+		rareUse(used, mod, c.modId)
+		for _, tg in ipairs(mod.tags or {}) do tags[tg] = true end
+		picks[#picks + 1] = c
+	end
+	-- boots: movement speed first, as on almost every published build (the score has no term for it)
+	if slotName == "Boots" then
+		for _, c in ipairs(cands) do
+			if item.affixes[c.modId].group == "MovementVelocity" then take(c); break end
+		end
+	end
+	local steps = limits.Prefix + limits.Suffix
+	run.est = math.max(1, steps * #cands)
+	run.done = 0
+	local bestScore = rareScore(evaluate(), run.baseOut, run.w, run.keys)
+	local bestOut
+	for _ = #picks + 1, steps do
+		local pick, pickScore, pickOut = nil, bestScore, nil
+		for _, c in ipairs(cands) do
+			local mod = item.affixes[c.modId]
+			if chosen[c.type] < limits[c.type] and not rareBlocked(used, mod, c.modId) and item:GetModSpawnWeight(mod, tags) > 0 then
+				list(c.type)[chosen[c.type] + 1] = { modId = c.modId, range = RARE_ROLL }
+				local out = evaluate()
+				list(c.type)[chosen[c.type] + 1] = { modId = "None" }
+				if out then
+					local sc = rareScore(out, run.baseOut, run.w, run.keys)
+					if sc > pickScore + 1e-9 then pick, pickScore, pickOut = c, sc, out end
+				end
+				run.done = run.done + 1
+				run.progress = math.min(99, math.floor(((si - 1) + math.min(1, run.done / run.est)) / #run.slots * 100))
+				if GetTime() >= run.deadline then coroutine.yield() end
+			end
+		end
+		if not pick then break end
+		take(pick)
+		bestScore, bestOut = pickScore, pickOut
+	end
+	item:Craft()
+	if not bestOut then
+		if #picks == 0 then return nil, run.err and "calcError" or "noGain" end
+		bestOut = run.eval(override)
+		bestScore = bestOut and rareScore(bestOut, run.baseOut, run.w, run.keys) or -math.huge
+	end
+	-- the search starts from a blank base, so it must also beat what the slot holds now
+	local curOut = run.eval(nil) or {}
+	if not bestOut or bestScore <= rareScore(curOut, run.baseOut, run.w, run.keys) + 1e-9 then return nil, "current" end
+	local mods, implicits, lookFor, seen = {}, {}, {}, {}
+	for _, l in ipairs(item.explicitModLines) do mods[#mods + 1] = l.line end
+	for _, l in ipairs(item.implicitModLines) do if item:CheckModLineVariant(l) then implicits[#implicits + 1] = l.line end end
+	for _, ty in ipairs({ "Prefix", "Suffix" }) do
+		for _, c in ipairs(picks) do if c.type == ty then rarePlain(c.label, seen, lookFor) end end
+	end
+	return { slot = slotName, base = entry.name, picked = current == nil, replaces = current and (current.title or current.name) or nil,
+		mods = mods, implicits = implicits, lookFor = lookFor, level = item.requirements.level, prefixes = chosen.Prefix, suffixes = chosen.Suffix,
+		raw = item:BuildRaw(), delta = rareDelta(curOut, bestOut) }, item
+end
+
+local function rareJob(run)
+	local props, skipped = {}, {}
+	for si, slotName in ipairs(run.slots) do
+		run.cur = slotName
+		local prop, item = rareSlot(run, si, slotName)
+		if type(prop) == "table" then
+			props[#props + 1] = prop
+			run.worn[slotName] = item
+			run.wear(run)
+		else
+			skipped[#skipped + 1] = { slot = slotName, reason = item }
+		end
+	end
+	return props, skipped
+end
+
+-- the designs so far, worn in their slots for one slice (fake ids past PoB's own), and the player's gear put back
+local RARE_ID = 900000
+local function rareWear(run)
+	local tab = run.b.itemsTab
+	local k = 0
+	for slotName, item in pairs(run.worn) do
+		k = k + 1
+		item.id = RARE_ID + k
+		tab.items[item.id] = item
+		tab.slots[slotName].selItemId = item.id
+	end
+end
+local function rareRestore(run)
+	local tab = run.b.itemsTab
+	for slotName, id in pairs(run.orig) do tab.slots[slotName].selItemId = id end
+	for id in pairs(tab.items) do if id > RARE_ID then tab.items[id] = nil end end
+end
+local function rareSig(b)
+	local s = { tostring(b.characterLevel) }
+	for _, name in ipairs(RARE_SLOTS) do
+		local slot = b.itemsTab.slots[name]
+		s[#s + 1] = slot and tostring(slot.selItemId) or "-"
+	end
+	return table.concat(s, ";")
+end
+
+-- a.start begins a run: a.aim (balanced | defence | damage), a.slots (slot names; default every rare, magic or empty
+-- armour and jewellery slot). Later calls continue it. Returns { progress, slot } until
+-- { done, aim, itemLevel, proposals, skipped, before, after }.
+local rareRun
+function api.rare_opt(a)
+	a = a or {}
+	local b = build()
+	if a.start then
+		local tab = b.itemsTab
+		local slots = {}
+		for _, name in ipairs(RARE_SLOTS) do
+			local slot = tab.slots[name]
+			if slot and not slot.inactive then
+				local want = true
+				if type(a.slots) == "table" then
+					want = false
+					for _, s in ipairs(a.slots) do if s == name then want = true end end
+				end
+				if want then slots[#slots + 1] = name end
+			end
+		end
+		if #slots == 0 then error("RAREOPT:NO_SLOTS", 0) end
+		local orig = {}
+		for _, name in ipairs(slots) do orig[name] = tab.slots[name].selItemId or 0 end
+		local aim = RARE_AIMS[a.aim] and a.aim or "balanced"
+		local base = b.calcsTab.mainOutput or {}
+		local keys = rareKeys(b)
+		keys.noMana = finite(base.Mana) <= 0
+		-- mods need an item level the character could have found; past 82 nothing new rolls
+		local itemLevel = math.max(1, math.min(82, tonumber(a.itemLevel) or b.characterLevel or 82))
+		local calcFunc = b.calcsTab:GetMiscCalculator()
+		local fast = { nodeAlloc = true, requirementsGems = true }
+		rareRun = { b = b, slots = slots, orig = orig, worn = {}, aim = aim, w = RARE_AIMS[aim], keys = keys, itemLevel = itemLevel,
+			baseOut = base, sig = rareSig(b), progress = 0 }
+		rareRun.eval = function(override)
+			local ok, out = pcall(calcFunc, override, false, fast)
+			if not ok then rareRun.err = rareRun.err or StripEscapes(tostring(out)) end
+			return ok and out or nil
+		end
+		rareRun.wear = rareWear
+		rareRun.co = coroutine.create(rareJob)
+	end
+	local run = rareRun
+	if not run then error("RAREOPT:NOT_STARTED", 0) end
+	if build() ~= run.b or rareSig(b) ~= run.sig then rareRun = nil; error("RAREOPT:STALE", 0) end
+	run.deadline = GetTime() + (a.budget or 300)
+	-- the calcs view keeps PoB from repeating the Full DPS pass the score does not read
+	local mode = b.viewMode
+	b.viewMode = "CALCS"
+	rareWear(run)
+	local ok, props, skipped = coroutine.resume(run.co, run)
+	local after = (ok and coroutine.status(run.co) == "dead") and run.eval(nil) or nil
+	rareRestore(run)
+	b.viewMode = mode
+	if not ok then rareRun = nil; error(props, 0) end
+	if coroutine.status(run.co) ~= "dead" then return { progress = run.progress, slot = run.cur } end
+	rareRun = nil
+	return { done = true, aim = run.aim, itemLevel = run.itemLevel, proposals = props, skipped = skipped,
+		total = after and rareDelta(run.baseOut, after) or nil, calcError = run.err }
+end
+
+-- equip one proposal: its item text goes into the build like a pasted item, in its slot (one undo step on Items)
+function api.rare_opt_apply(a)
+	assert(type(a.raw) == "string" and a.slot, "RAREOPT:STALE")
+	return api.item_add({ raw = a.raw, slot = a.slot })
 end
 
 -- ------------------------------------------------------------------ build review (Otimizar tab)

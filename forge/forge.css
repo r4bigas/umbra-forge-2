@@ -1010,3 +1010,18 @@ body.engine .web-only { display: none !important; }
 .op-alts .up { grid-area: p; color: var(--ok); }
 .op-alt-d { grid-area: d; color: var(--text-3); font-size: 11px; }
 .op-alts .btn { grid-area: b; }
+/* rare designer (Otimizar) */
+.op-rares { grid-column: 1 / -1; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.op-chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.op-chip.on { border-color: var(--brass); color: var(--text); background: var(--surface-3); }
+.op-chip:disabled { opacity: .45; cursor: default; }
+.op-chip small { color: var(--text-3); }
+.op-r-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 4px 0; }
+.op-rare-base { font-weight: 500; color: #f1df7a; }
+.op-delta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.op-delta .up { color: var(--ok); } .op-delta .down { color: var(--danger); }
+.op-mods { list-style: none; margin: 4px 0; padding: 0; font-size: 12px; color: #9fb2e8; }
+.op-mods.impl { color: var(--text-2); padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.op-look { margin: 6px 0; font-size: 12px; color: var(--text-2); } .op-look span { color: var(--text-3); }
+.op-rare-acts { display: flex; gap: 6px; }

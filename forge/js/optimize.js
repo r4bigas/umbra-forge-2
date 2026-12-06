@@ -1,10 +1,12 @@
 // "Otimizar" tab (engine only), after PoB Redux's Optimise (MIT): what is wrong with the open build, worst first,
 // with where to fix each problem (api.build_review), and the passive nodes that add the most per point for a chosen
 // stat (PoB's own power report, api.node_power). Every number is PoB2's.
-// The support gem optimiser (api.gem_opt) also comes from Redux. Not ported yet: its rare designer (a rare for each
-// slot from the mod pool).
+// The support gem optimiser (api.gem_opt) and the rare designer (api.rare_opt: a rare for each slot from the base's
+// mod pool) also come from Redux.
 import { t, locale } from './i18n.js';
 import { engine } from './engine.js';
+import { slotPt } from './views.js';
+import { copyText } from './gde/clip.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const runsHTML = (runs) => (runs || []).map(([x, c]) => `<span style="color:${c || 'inherit'}">${esc(x)}</span>`).join('');
@@ -18,7 +20,7 @@ const S = { stats: null, stat: 0, depth: '', power: null, running: false, progre
 let ctx = null;
 // what the last change made from this tab was, so Ctrl+Z here undoes it (a gem swap is PoB's Skills history)
 let lastChange = null;
-export const optimizeUndoTab = () => (lastChange === 'skills' ? 'skills' : null);
+export const optimizeUndoTab = () => (lastChange === 'skills' || lastChange === 'items' ? lastChange : null);
 
 /** Finding text: opt.f.<code> with its numbers; lists are joined here. */
 function findingText(f) {
@@ -95,7 +97,11 @@ function paintPower() { const el = ctx.root?.querySelector('.op-power .op-body')
 
 // ---- support gem optimiser (api.gem_opt): best swap for each support of the main skill
 const G = { metric: 'DPS', res: null, running: false, progress: 0, run: 0, error: '' };
-const errText = (e) => { const m = String(e?.message || e).replace(/\nstack traceback[\s\S]*/, ''); const c = m.match(/GEMOPT:(\w+)/); return c ? t('opt.g.err.' + c[1]) : m; };
+const errText = (e) => {
+  const m = String(e?.message || e).replace(/\nstack traceback[\s\S]*/, '');
+  const c = m.match(/(GEMOPT|RAREOPT):(\w+)/);
+  return c ? t((c[1] === 'GEMOPT' ? 'opt.g.err.' : 'opt.r.err.') + c[2]) : m;
+};
 const signed = (v, f = short) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
 
 function altHTML(slot, a) {
@@ -159,12 +165,121 @@ async function applyGem(b, root, c) {
 
 function paintGems() { const el = ctx.root?.querySelector('.op-gems .op-body'); if (el) el.innerHTML = gemsHTML(); }
 
+// ---- rare designer (api.rare_opt): a rare for each slot, affix by affix from the base's mod pool
+const RARE_SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring 1', 'Ring 2'];
+const R = { aim: 'balanced', chosen: null, gear: {}, res: null, running: false, progress: 0, slot: '', run: 0, error: '', applied: new Set() };
+const pct = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(Math.abs(v), 1) + '%';
+
+/** The slots as worn now: unique ones are left alone, an empty weapon hand is the skill's call. */
+async function loadGear() {
+  const r = await engine.call('items');
+  const byId = new Map(r.items.map((i) => [i.id, i]));
+  R.gear = {};
+  for (const s of r.slots) {
+    if (!RARE_SLOTS.includes(s.name) || !s.shown) continue;
+    const it = byId.get(s.itemId);
+    R.gear[s.name] = !it ? 'empty' : it.rarity === 'UNIQUE' || it.rarity === 'RELIC' ? 'unique' : 'rare';
+  }
+  const ok = (n) => R.gear[n] && R.gear[n] !== 'unique' && !(R.gear[n] === 'empty' && n.startsWith('Weapon'));
+  R.chosen = new Set((R.chosen ? [...R.chosen] : RARE_SLOTS).filter(ok));
+}
+
+function deltaHTML(d) {
+  const out = [];
+  const add = (label, v, text, good = v > 0) => out.push(`<span class="${good ? 'up' : 'down'}">${esc(label)} ${text}</span>`);
+  if (Math.abs(d.dpsPct || 0) >= 0.05) add(t('opt.s.dps'), d.dpsPct, pct(d.dpsPct));
+  if (Math.abs(d.ehpPct || 0) >= 0.05) add(t('opt.s.ehp'), d.ehpPct, pct(d.ehpPct));
+  if (Math.abs(d.Life || 0) >= 1) add(t('opt.s.life'), d.Life, signed(d.Life, fmt));
+  if (Math.abs(d.EnergyShield || 0) >= 1) add(t('opt.s.es'), d.EnergyShield, signed(d.EnergyShield, fmt));
+  for (const el of ['Fire', 'Cold', 'Lightning', 'Chaos']) if (Math.abs(d[el + 'Resist'] || 0) >= 1) add(t('opt.el.' + el), d[el + 'Resist'], signed(d[el + 'Resist'], fmt) + '%');
+  if (d.attrShort) add(t('opt.r.attrShort'), -d.attrShort, signed(d.attrShort, fmt));
+  if (Math.abs(d.SpiritUnreserved || 0) >= 1) add(t('opt.s.spirit'), d.SpiritUnreserved, signed(d.SpiritUnreserved, fmt));
+  if (Math.abs(d.MovementSpeedMod || 0) >= 0.005) add(t('opt.s.move'), d.MovementSpeedMod, signed(d.MovementSpeedMod * 100, fmt) + '%');
+  return `<div class="op-delta">${out.join('')}</div>`;
+}
+
+function rareCardHTML(p, i) {
+  const done = R.applied.has(p.slot);
+  return `<div class="op-slot op-rare"><header><b>${esc(slotPt(p.slot))}</b><span class="op-rare-base">${esc(p.base)}</span>
+      <span class="muted small">${esc(t('opt.r.level', { n: p.level || 1 }))}</span></header>
+    <p class="muted small">${esc(p.picked ? t('opt.r.picked') : t('opt.r.replaces', { name: p.replaces || '?' }))}</p>
+    ${deltaHTML(p.delta)}
+    ${p.implicits.length ? `<ul class="op-mods impl">${p.implicits.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
+    <ul class="op-mods">${p.mods.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    <p class="op-look"><span>${esc(t('opt.r.look'))}</span> ${esc(p.lookFor.join(' · '))}</p>
+    <div class="op-rare-acts"><button type="button" class="btn ${done ? 'ghost' : 'primary'} sm" data-op="requip" data-i="${i}" ${done ? 'disabled' : ''}>${ctx.icon('shield', 14)}${esc(t(done ? 'opt.r.equipped' : 'opt.r.equip'))}</button>
+      <button type="button" class="btn ghost sm" data-op="rcopy" data-i="${i}">${esc(t('opt.r.copy'))}</button></div></div>`;
+}
+
+function rareHTML() {
+  const chips = RARE_SLOTS.filter((n) => R.gear[n]).map((n) => {
+    const st = R.gear[n];
+    const off = st === 'unique' || (st === 'empty' && n.startsWith('Weapon'));
+    return `<button type="button" class="op-chip ${R.chosen?.has(n) ? 'on' : ''}" data-op="rslot" data-v="${esc(n)}" aria-pressed="${R.chosen?.has(n) ? 'true' : 'false'}" ${off || R.running ? 'disabled' : ''}>${esc(slotPt(n))}${st !== 'rare' ? ` <small>${esc(t('opt.r.' + st))}</small>` : ''}</button>`;
+  }).join('');
+  const head = `<div class="op-pw-form"><label><span>${esc(t('opt.r.aim'))}</span><select data-op="raim">${['balanced', 'defence', 'damage'].map((a) => `<option value="${a}" ${a === R.aim ? 'selected' : ''}>${esc(t('opt.r.aim.' + a))}</option>`).join('')}</select></label>
+    <button type="button" class="btn primary" data-op="rare" ${R.running || !R.chosen?.size ? 'disabled' : ''}>${ctx.icon('shield', 15)}${esc(t(R.res ? 'opt.p.again' : 'opt.p.run'))}</button></div>
+    <div class="op-chips" role="group" aria-label="${esc(t('opt.r.slots'))}">${chips}</div>`;
+  if (R.running) return head + `<div class="pw-progress"><i style="width:${R.progress || 0}%"></i></div><p class="muted small op-r-status">${esc(t('opt.r.running', { slot: slotPt(R.slot) || '…' }))}</p>`;
+  if (R.error) return head + `<p class="op-err">${esc(R.error)}</p>`;
+  if (!R.res) return head + `<p class="muted small">${esc(t('opt.r.hint'))}</p>`;
+  const r = R.res;
+  const kept = r.skipped.length ? `<p class="muted small">${esc(t('opt.r.kept'))} ${esc(r.skipped.map((s) => `${slotPt(s.slot)} (${t('opt.r.why.' + s.reason)})`).join(', '))}</p>` : '';
+  if (!r.proposals.length) return head + `<p class="op-ok">${esc(t('opt.r.none'))}</p>` + kept;
+  return head + `<div class="op-r-total">${r.proposals.length > 1 && r.total ? `<b>${esc(t('opt.r.total'))}</b>${deltaHTML(r.total)}` : ''}<span class="muted small">${esc(t('opt.r.ilvl', { n: r.itemLevel }))}</span></div>
+    <p class="muted small">${esc(t('opt.r.note'))}</p>
+    <div class="op-slots">${r.proposals.map(rareCardHTML).join('')}</div>` + kept;
+}
+
+async function runRare() {
+  const id = ++R.run;
+  R.running = true; R.progress = 0; R.slot = ''; R.error = ''; R.res = null; R.applied = new Set(); paintRare();
+  try {
+    let r = await engine.call('rare_opt', { start: true, aim: R.aim, slots: RARE_SLOTS.filter((n) => R.chosen.has(n)) });
+    while (!r.done) {
+      if (id !== R.run) return;
+      R.progress = r.progress || 0;
+      const bar = ctx.root?.querySelector('.op-rares .pw-progress i');
+      if (bar) bar.style.width = `${R.progress}%`;
+      if (r.slot && r.slot !== R.slot) {
+        R.slot = r.slot;
+        const st = ctx.root?.querySelector('.op-rares .op-r-status');
+        if (st) st.textContent = t('opt.r.running', { slot: slotPt(R.slot) });
+      }
+      r = await engine.call('rare_opt', {});
+    }
+    if (id !== R.run) return;
+    R.res = r;
+  } catch (e) {
+    R.error = errText(e);
+  }
+  R.running = false;
+  paintRare();
+}
+
+async function equipRare(b, root, c) {
+  const p = R.res?.proposals[Number(b.dataset.i)];
+  if (!p) return;
+  b.disabled = true;
+  lastChange = 'items';
+  try {
+    await engine.call('rare_opt_apply', { raw: p.raw, slot: p.slot });
+    // the other designs were scored with this slot's design already worn, so they stay valid
+    R.applied.add(p.slot);
+  } catch (e) { R.error = errText(e); }
+  c.afterItems?.();
+  if (ctx.root === root && root.isConnected) renderOptimize(root, c);
+}
+
+function paintRare() { const el = ctx.root?.querySelector('.op-rares .op-body'); if (el) el.innerHTML = rareHTML(); }
+
 export async function renderOptimize(root, c) {
   ctx = { ...c, root };
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${esc(t('opt.eyebrow'))}</span><h2>${esc(t('nav.optimize'))}</h2></div></div>
     <div class="op-grid"><section class="panel op-review"><header><h3>${esc(t('opt.review'))}</h3><span class="op-counts"></span></header><div class="op-body"><p class="muted">${esc(t('opt.loading'))}</p></div></section>
     <section class="panel op-power"><header><h3>${esc(t('opt.power'))}</h3></header><p class="muted small">${esc(t('opt.powerAbout'))}</p><div class="op-body"></div></section>
-    <section class="panel op-gems"><header><h3>${esc(t('opt.gems'))}</h3></header><p class="muted small">${esc(t('opt.gemsAbout'))}</p><div class="op-body"></div></section></div>`;
+    <section class="panel op-gems"><header><h3>${esc(t('opt.gems'))}</h3></header><p class="muted small">${esc(t('opt.gemsAbout'))}</p><div class="op-body"></div></section>
+    <section class="panel op-rares"><header><h3>${esc(t('opt.rare'))}</h3></header><p class="muted small">${esc(t('opt.rareAbout'))}</p><div class="op-body"></div></section></div>`;
   root.onclick = (e) => {
     const b = e.target.closest('[data-op]');
     if (!b) return;
@@ -174,6 +289,10 @@ export async function renderOptimize(root, c) {
     else if (b.dataset.op === 'focus') { ctx.setView('tree'); ctx.focusNode(v); }
     else if (b.dataset.op === 'gems') runGems();
     else if (b.dataset.op === 'gapply') applyGem(b, root, c);
+    else if (b.dataset.op === 'rare') runRare();
+    else if (b.dataset.op === 'requip') equipRare(b, root, c);
+    else if (b.dataset.op === 'rcopy') { const p = R.res?.proposals[Number(b.dataset.i)]; if (p) copyText(p.raw, c.toast).then((ok) => ok && c.toast?.(t('opt.r.copied'))); }
+    else if (b.dataset.op === 'rslot') { if (R.chosen.has(v)) R.chosen.delete(v); else R.chosen.add(v); R.res = null; paintRare(); }
     else if (b.dataset.op === 'alloc') { S.power = null; lastChange = 'tree'; ctx.allocNode(v).then(() => { if (ctx.root === root && root.isConnected) renderOptimize(root, c); }); }
   };
   root.onchange = (e) => {
@@ -181,6 +300,7 @@ export async function renderOptimize(root, c) {
     if (k === 'stat') { S.stat = Number(e.target.value); S.power = null; paintPower(); }
     if (k === 'depth') { S.depth = e.target.value; S.power = null; paintPower(); }
     if (k === 'gmetric') { G.metric = e.target.value; G.res = null; paintGems(); }
+    if (k === 'raim') { R.aim = e.target.value; R.res = null; paintRare(); }
   };
   try {
     if (!S.stats) {
@@ -190,6 +310,9 @@ export async function renderOptimize(root, c) {
     }
     paintPower();
     paintGems();
+    // a run in progress keeps its slots; otherwise the gear may have changed since the last visit
+    if (!R.running) await loadGear();
+    paintRare();
     const r = await engine.call('build_review');
     root.querySelector('.op-tiles')?.remove();
     root.querySelector('.ev-head').insertAdjacentHTML('afterend', summaryHTML(r.summary));

@@ -10,6 +10,8 @@ const HEADLESS: &str = include_str!("../../engine/headless.lua");
 const API: &str = include_str!("../../engine/api.lua");
 /// Trade upgrade search (GdE trader_bridge.lua), loaded by api.trader on first use.
 const TRADER: &str = include_str!("../../engine/trader.lua");
+/// PoE2 mod families (from PoB Redux), loaded by the rare designer on first use.
+const MOD_FAMILIES: &str = include_str!("../../engine/mod_families.lua");
 
 type Reply = mpsc::Sender<Result<String, String>>;
 
@@ -382,6 +384,7 @@ fn boot(pob_dir: &Path, user_dir: &Path, overrides: Option<&Path>) -> mlua::Resu
     }
 
     g.set("__trader_src", TRADER)?;
+    g.set("__mod_families_src", MOD_FAMILIES)?;
     lua.load(HEADLESS).set_name("@headless.lua").exec()?;
     lua.load(API).set_name("@api.lua").exec()?;
     let api: mlua::Table = g.get::<mlua::Table>("pob")?.get("api")?;
