@@ -48,6 +48,7 @@ export async function renderSidebar(root) {
       ${s.warnings.length ? `<ul class="pob-warn">${s.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`;
     renderSkillSelect($('#side-skill', root), 'build', () => ctx.onChanged('main'));
     bindSets(root, sets);
+    renderTreeLoadouts(sets);
   } catch (e) { root.innerHTML = `<p class="muted">${t('v.engineDown', { err: esc(e) })}</p>`; }
 }
 
@@ -55,15 +56,42 @@ export async function renderSidebar(root) {
 const SET_KINDS = [['tree', 'v.sets.tree'], ['items', 'v.sets.items'], ['skills', 'v.sets.skills'], ['config', 'v.sets.config']];
 const SET_OPEN = 'umbra-forge:v1:sets-open';
 
+/** The build's loadouts (PoB's dropdown without its own menu entries), each with its dropdown index i. */
+const loadoutList = (sets) => sets.loadouts.list.map((l, i) => ({ ...l, i: i + 1 })).filter((l) => !l.special && l.text !== 'No Loadouts');
+
+// Loadout switcher on the tree (#tree-loadouts): shown when the build has two or more, so a build made with loadouts
+// (levelling, endgame...) shows them where the player looks first.
+function renderTreeLoadouts(sets) {
+  const bar = $('#tree-loadouts');
+  if (!bar) return;
+  const list = loadoutList(sets);
+  bar.hidden = list.length < 2;
+  if (bar.hidden) { bar.innerHTML = ''; return; }
+  const chips = list.length <= 6;
+  bar.innerHTML = `<span class="label">${t('v.sets.loadouts')}</span>${chips
+    ? list.map((l) => `<button type="button" class="tl-chip" data-tl="${l.i}" aria-pressed="${l.i === sets.loadouts.sel}">${esc(l.text)}</button>`).join('')
+    : `<select data-tl-sel aria-label="Loadout"><option value="0">—</option>${list.map((l) => `<option value="${l.i}" ${l.i === sets.loadouts.sel ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select>`}`;
+  const pick = async (index) => {
+    if (!index || index === sets.loadouts.sel) return;
+    try { await engine.call('loadout_select', { index }); } catch (e) { fail(e); return; }
+    ctx.onSets();
+  };
+  bar.onclick = (e) => { const b = e.target.closest('[data-tl]'); if (b) pick(Number(b.dataset.tl)); };
+  bar.onchange = (e) => { if (e.target.matches('[data-tl-sel]')) pick(Number(e.target.value)); };
+}
+
 function setsHTML(sets) {
-  const loadouts = sets.loadouts.list.map((l, i) => ({ ...l, i: i + 1 })).filter((l) => !l.special);
+  const loadouts = loadoutList(sets);
+  const curLoadout = loadouts.find((l) => l.i === sets.loadouts.sel);
   const open = (() => { try { return localStorage.getItem(SET_OPEN) === '1'; } catch { return false; } })();
   const many = SET_KINDS.some(([k]) => sets[k].list.length > 1);
   return `<details class="sets" ${open ? 'open' : ''}>
     <summary><span class="label">${t('v.sets.title')}</span><small>${many ? esc(SET_KINDS.map(([k]) => sets[k].list.find((x) => x.id === sets[k].active)?.title).join(' · ')) : t('v.sets.oneEach')}</small></summary>
     <div class="set-row"><span>Loadout</span>
       <select data-loadout aria-label="Loadout"><option value="0">${loadouts.length ? '—' : t('v.none')}</option>${loadouts.map((l) => `<option value="${l.i}" ${l.i === sets.loadouts.sel ? 'selected' : ''}>${esc(l.text)}</option>`).join('')}</select>
-      <span class="set-acts"><button type="button" class="icon-btn sm" data-set-act="new" data-kind="loadout" title="${t('v.sets.newLoadoutTitle')}" aria-label="${t('v.sets.newLoadout')}">${ctx.icon('plus', 14)}</button></span></div>
+      <span class="set-acts"><button type="button" class="icon-btn sm" data-set-act="new" data-kind="loadout" title="${t('v.sets.newLoadoutTitle')}" aria-label="${t('v.sets.newLoadout')}">${ctx.icon('plus', 14)}</button>
+        <button type="button" class="icon-btn sm" data-set-act="rename" data-kind="loadout" title="${t('v.sets.renameLoadoutTitle')}" aria-label="${t('v.sets.renameLoadout')}" ${curLoadout ? '' : 'disabled'}>${ctx.icon('edit', 14)}</button>
+        <button type="button" class="icon-btn sm" data-set-act="delete" data-kind="loadout" title="${t('v.sets.deleteLoadoutTitle')}" aria-label="${t('v.sets.deleteLoadout')}" ${curLoadout && sets.tree.list.length > 1 ? '' : 'disabled'}>${ctx.icon('x', 14)}</button></span></div>
     ${SET_KINDS.map(([k, key]) => { const label = t(key); return `<div class="set-row"><span>${label}</span>
       <select data-set="${k}" aria-label="${t('v.sets.active', { kind: label })}">${sets[k].list.map((x) => `<option value="${x.id}" ${x.id === sets[k].active ? 'selected' : ''}>${esc(x.title)}${x.points != null ? ` (${esc(x.class)}, ${x.points})` : ''}${x.version ? ` [${esc(x.version)}]` : ''}</option>`).join('')}</select>
       <span class="set-acts">
@@ -105,8 +133,17 @@ function bindSets(root, sets) {
     if (!b) return;
     const { setAct: act, kind } = b.dataset;
     if (kind === 'loadout') {
-      const name = await askName(t('v.sets.newLoadout'));
-      if (name) run('loadout_new', { title: name });
+      const cur = loadoutList(sets).find((l) => l.i === sets.loadouts.sel);
+      if (act === 'new') {
+        const name = await askName(t('v.sets.newLoadout'));
+        if (name) run('loadout_new', { title: name });
+      } else if (act === 'rename' && cur) {
+        // a linked loadout ("Name {1}") is renamed without its link; the engine keeps it
+        const name = await askName(t('v.sets.renameLoadout'), cur.text.replace(/\s*\{[\w,]+\}\s*$/, ''));
+        if (name) run('loadout_rename', { index: cur.i, title: name });
+      } else if (act === 'delete' && cur && confirm(t('v.sets.deleteLoadoutConfirm', { name: cur.text }))) {
+        run('loadout_delete', { index: cur.i });
+      }
       return;
     }
     const label = t(SET_KINDS.find(([k]) => k === kind)[1]).toLowerCase();

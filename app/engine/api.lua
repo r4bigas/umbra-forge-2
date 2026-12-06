@@ -2630,6 +2630,45 @@ function api.loadout_new(a)
 	return api.sets()
 end
 
+-- The raw dropdown value of one loadout (a.index in api.sets().loadouts.list); never one of PoB's own menu entries.
+local function loadoutName(b, index)
+	b:SyncLoadouts()
+	local v = b.controls.buildLoadouts.list[index]
+	assert(v and v:sub(1, 4) ~= "^7^7" and v ~= "No Loadouts", "loadout inexistente")
+	return v
+end
+
+-- Renames the tree, item, skill and config sets of one loadout at once (PoB2's buildMode:RenameLoadout). A loadout
+-- linked by braces ("Name {1}") keeps its link, so its sets still match.
+function api.loadout_rename(a)
+	local b = build()
+	local old = loadoutName(b, a.index)
+	local name = assert(a.title and a.title:match("%S") and a.title:gsub("^%s+", ""):gsub("%s+$", ""), "nome vazio")
+	local link = old:match("%{([%w,]+)%}")
+	if link and not name:match("%{[%w,]+%}") then name = name .. " {" .. link .. "}" end
+	b:RenameLoadout(old, name)
+	treeDropdownSync(b)
+	return setsChanged(b)
+end
+
+-- Deletes the tree, item, skill and config sets of one loadout (PoB2's buildMode:DeleteLoadout keeps the last set of
+-- each kind) and switches to another loadout. The build keeps at least one tree.
+function api.loadout_delete(a)
+	local b = build()
+	local name = loadoutName(b, a.index)
+	assert(#b.treeTab.specList > 1, "o build precisa de pelo menos uma árvore")
+	local nextName
+	for i, v in ipairs(b.controls.buildLoadouts.list) do
+		if i ~= a.index and v:sub(1, 4) ~= "^7^7" and v ~= "No Loadouts" then nextName = v; break end
+	end
+	b:DeleteLoadout(name, nextName or name)
+	-- DeleteLoadout leaves the tree index pointing past a removed spec when there was no other loadout to switch to
+	if not b.treeTab.specList[b.treeTab.activeSpec] then b.treeTab:SetActiveSpec(#b.treeTab.specList) end
+	treeDropdownSync(b)
+	if b.itemsTab.AddUndoState then b.itemsTab:AddUndoState() end
+	return setsChanged(b)
+end
+
 -- ------------------------------------------------------------------ configuration
 local varList = LoadModule("Modules/ConfigOptions")
 function api.config()
