@@ -4,7 +4,7 @@ import { summarize, nodeStats, aggregate, CAT_LABEL, ATTRS, attrStats } from './
 import { decodeCode, encodeCode, parseBuild, serializeBuild, packShare, unpackShare } from './pob.js';
 import { engine } from './engine.js';
 import { renderMaps, mapsBuildChanged } from './gde/maps.js';
-import { renderRegex } from './gde/regex.js';
+import { renderRegex, selectRegexCat } from './gde/regex.js';
 import { renderEconomy } from './gde/economy.js';
 import { renderGuides } from './gde/guides.js';
 import { renderBuilds, importContext } from './gde/builds.js';
@@ -976,6 +976,15 @@ function setGroup(g) {
 }
 const GDE_VIEWS = { campaign: renderCampaign, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, builds: renderBuilds, tools: renderTools };
 
+/** A guide's "go to" button ({ view, cat?, tool? } from guides-core parseRoute): opens that tab, on that tool. */
+function gdeGoto(r) {
+  if (typeof r === 'string') r = { view: r }; // Campanha passes a view name
+  if (!r || !GDE_VIEWS[r.view] || !usable(r.view)) return;
+  if (r.view === 'regex' && r.cat) selectRegexCat(r.cat);
+  if (r.view === 'tools' && r.tool) selectTool(r.tool);
+  setView(r.view);
+}
+
 function setView(v) {
   // a torn-off window shows its one tab: a link to another tab opens it in the main window
   if (popView && v !== popView) { gotoMain(v); return; }
@@ -996,7 +1005,7 @@ function setView(v) {
   if (v === 'build') renderBuild();
   if (v === 'tree') { renderer.resize(); requestDraw(); }
   renderEngineView(v);
-  GDE_VIEWS[v]?.($('#view-' + v), { toast, engine }); // Exilado tabs also work without the engine
+  GDE_VIEWS[v]?.($('#view-' + v), { toast, engine, goto: gdeGoto }); // Exilado tabs also work without the engine
   $('#main').focus({ preventScroll: true });
 }
 

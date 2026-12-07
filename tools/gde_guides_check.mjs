@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import * as W from '../forge/js/gde/workshop-core.js';
 import { GUIDES } from '../forge/js/gde/guides-data.js';
+import { GDE_GUIDES } from '../forge/js/gde/guides-content.js';
+import * as G from '../forge/js/gde/guides-core.js';
+import { readFileSync, existsSync } from 'node:fs';
 
 // seeded rand so every branch is reproducible
 function seeded(seed) {
@@ -111,5 +114,68 @@ for (const g of GUIDES) {
   }
 }
 assert.equal(GUIDES[0].chapters.at(-1).blocks[0].t, 'workshop');
+
+// GdE 0.8.0 guides (guides-content.js): both languages have the same chapters, every block is one the reader draws,
+// pictures exist, the text names this app and not GdE's own features
+const TYPES_GDE = new Set(['p', 'h', 'rarity', 'cur', 'flow', 'callout', 'table', 'image', 'code', 'goto', 'links']);
+const asset = (p) => new URL('../assets/gde/' + p, import.meta.url);
+assert.ok(GDE_GUIDES.length >= 9, 'GdE guides imported');
+assert.ok(!GDE_GUIDES.some((g) => g.id === 'craft-basico' || g.id === 'filtro-de-itens'), 'skipped guides stay out');
+for (const x of GDE_GUIDES) {
+  assert.deepEqual(x.pt.chapters.map((c) => c.id), x.en.chapters.map((c) => c.id), `${x.id}: pt and en chapters differ`);
+  for (const lang of ['pt', 'en']) {
+    const g = x[lang];
+    assert.equal(g.id, x.id);
+    assert.ok(g.title && g.desc && g.chapters.length, `${x.id}/${lang} incomplete`);
+    if (g.cover) assert.ok(existsSync(asset(g.cover)), `${x.id}: cover ${g.cover} missing`);
+    const text = JSON.stringify(g);
+    assert.ok(!/Guia do Exilado|aba Filtro|Loot Filter tab/.test(text), `${x.id}/${lang} names GdE or its Loot Filter tab`);
+    assert.ok(!('notes' in g), 'authors notes left out');
+    for (const c of [{ id: 'about', blocks: g.about ?? [] }, ...g.chapters]) for (const b of c.blocks) {
+      assert.ok(TYPES_GDE.has(b.t), `${x.id}: unknown block ${b.t}`);
+      for (const k of ['text']) if (typeof b[k] === 'string') assert.equal(b[k].split('**').length % 2, 1, `unbalanced ** in ${x.id}/${c.id}`);
+      if (b.t === 'image') assert.ok(existsSync(asset(b.src)), `${x.id}: image ${b.src} missing`);
+      if (b.t === 'code') assert.ok(typeof b.pattern === 'string' && b.pattern && b.label, `${x.id}: code block`);
+      if (b.t === 'goto') assert.ok(G.parseRoute(b.route), `${x.id}: goto ${b.route} has no screen here`);
+      if (b.t === 'table') for (const row of b.rows) assert.equal(row.length, b.head.length, `${x.id}: table row width`);
+    }
+  }
+}
+
+// library: the app's Craft básico (with the simulator) plus GdE's, in GdE's order; English text in 'en'
+const pt = G.guidesFor('pt'); const en = G.guidesFor('en', 'About');
+assert.equal(pt.length, GUIDES.length + GDE_GUIDES.length);
+assert.equal(new Set(pt.map((g) => g.id)).size, pt.length);
+assert.deepEqual(pt.map((g) => g.order), [...pt.map((g) => g.order)].sort((a, b) => a - b));
+assert.equal(pt.find((g) => g.id === 'craft-basico').chapters.at(-1).blocks[0].t, 'workshop');
+assert.equal(en.find((g) => g.id === 'farm-breach').title, 'Breach: rare monsters');
+const breach = pt.find((g) => g.id === 'farm-breach');
+assert.equal(breach.creator, 'Zahduk');
+assert.deepEqual([breach.chapters[0].id, breach.chapters[0].title, breach.chapters[0].intro], ['about', 'Sobre', breach.desc]);
+assert.equal(en.find((g) => g.id === 'farm-breach').chapters[0].title, 'About');
+
+// routes of the "goto" buttons
+assert.deepEqual(G.parseRoute('/regex?type=tablet'), { view: 'regex', cat: 'tablet' });
+assert.deepEqual(G.parseRoute('/regex?type=maps'), { view: 'maps' });
+assert.deepEqual(G.parseRoute('/regex'), { view: 'regex' });
+assert.deepEqual(G.parseRoute('/ferramentas?tab=craft'), { view: 'tools', tool: 'craft' });
+assert.equal(G.parseRoute('/filtro'), null, 'no Loot Filter tab in the app');
+assert.equal(G.parseRoute(''), null);
+
+// links: the JS list is the native open_url allowlist, never wider
+const rust = readFileSync(new URL('../app/src-tauri/src/native/price.rs', import.meta.url), 'utf8');
+const allow = rust.slice(rust.indexOf('pub fn open_url'), rust.indexOf('if !ok'));
+const native = [...allow.matchAll(/"(https:[^"]+)"/g)].map((m) => m[1]);
+assert.deepEqual([...G.LINK_PREFIXES].sort(), [...native].sort(), 'guide links follow price.rs open_url');
+assert.ok(G.linkAllowed('https://poe2db.tw/us/Crafting'));
+assert.ok(G.linkAllowed('https://maxroll.gg/poe2/getting-started/defence-guide'));
+for (const bad of ['https://filterblade.xyz/', 'https://poe2.re', 'http://poe2db.tw/us/x', 'https://poe2db.tw/us/a"b', 'https://poe2db.tw/us/a b', 'javascript:alert(1)', null])
+  assert.equal(G.linkAllowed(bad), false, String(bad));
+
+// search of a code block for the game client's language
+assert.equal(G.codePattern({ pattern: 'en' }, 'pt'), 'en', 'no pt field: the English search');
+assert.equal(G.codePattern({ pattern: 'en', patternPt: 'pt' }, 'pt'), 'pt');
+assert.equal(G.codePattern({ pattern: 'en', patternPt: '' }, 'pt'), null, 'no Portuguese version yet');
+assert.equal(G.codePattern({ pattern: 'en', patternPt: '' }, 'en'), 'en');
 
 console.log('gde guides check: ok');

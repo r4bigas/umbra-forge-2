@@ -8,6 +8,12 @@
    "where": "Clearfell",
    "area": "g1_2",
    "how": "Derrote Beira of the Rotten Pack e use a Head of the Winter Wolf.",
+   "items": [
+    {
+     "item": "Head of the Winter Wolf",
+     "verb": "use"
+    }
+   ],
    "value": 10
   },
   {
@@ -17,6 +23,12 @@
    "where": "Hunting Grounds",
    "area": "g1_11",
    "how": "Derrote The Crowbell e use o Book of Specialisation.",
+   "items": [
+    {
+     "item": "Book of Specialisation",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -26,6 +38,12 @@
    "where": "Freythorn",
    "area": "g1_12",
    "how": "Faça os três rituais da área e o ritual final. Derrote The King in the Mists e use o Gembloom Skull. Ele também dá uma Uncut Spirit Gem nível 4.",
+   "items": [
+    {
+     "item": "Gembloom Skull",
+     "verb": "use"
+    }
+   ],
    "value": 30
   },
   {
@@ -35,6 +53,16 @@
    "where": "Ogham Farmlands",
    "area": "g1_13_1",
    "how": "Pegue Una's Lute na cabana, entregue pra Una em Clearfell Encampment e use o Book of Specialisation.",
+   "items": [
+    {
+     "item": "Una's Lute",
+     "verb": "give"
+    },
+    {
+     "item": "Book of Specialisation",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -43,7 +71,13 @@
    "title": "+20 Maximum Life",
    "where": "Ogham Manor",
    "area": "g1_15",
-   "how": "No primeiro andar, interaja com o Psalm of Madness. Derrote Candlemass, the Living Rite e use a Candlemass' Essence."
+   "how": "No primeiro andar, interaja com o Psalm of Madness. Derrote Candlemass, the Living Rite e use a Candlemass' Essence.",
+   "items": [
+    {
+     "item": "Candlemass' Essence",
+     "verb": "use"
+    }
+   ]
   },
   {
    "act": 1,
@@ -51,7 +85,13 @@
    "title": "Salvage Bench",
    "where": "Ogham Village",
    "area": "g1_13_2",
-   "how": "Pegue as Smithing Tools e entregue pro Renly em Clearfell Encampment."
+   "how": "Pegue as Smithing Tools e entregue pro Renly em Clearfell Encampment.",
+   "items": [
+    {
+     "item": "Smithing Tools",
+     "verb": "give"
+    }
+   ]
   },
   {
    "act": 2,
@@ -60,6 +100,16 @@
    "where": "Keth",
    "area": "g2_4_1",
    "how": "Derrote Kabala, Constrictor Queen e use o Book of Specialisation. Aproveite pra pegar o Kabala Clan Relic, que cai dos inimigos da área. Ele também pode cair em The Lost City.",
+   "items": [
+    {
+     "item": "Kabala Clan Relic",
+     "verb": "take"
+    },
+    {
+     "item": "Book of Specialisation",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -68,7 +118,13 @@
    "title": "Sun Clan Relic",
    "where": "The Bone Pits",
    "area": "g2_5_2",
-   "how": "Mate os inimigos do Sun Clan até cair a relíquia. Leve as duas relíquias pro altar no Valley of the Titans."
+   "how": "Mate os inimigos do Sun Clan até cair a relíquia. Leve as duas relíquias pro altar no Valley of the Titans.",
+   "items": [
+    {
+     "item": "Sun Clan Relic",
+     "verb": "take"
+    }
+   ]
   },
   {
    "act": 2,
@@ -77,6 +133,16 @@
    "where": "Valley of the Titans",
    "area": "g2_6",
    "how": "Coloque o Kabala Clan Relic e o Sun Clan Relic no altar perto do waypoint. Você ganha +1 Charm Slot e escolhe um dos efeitos abaixo. Dá pra trocar o efeito voltando ao altar.",
+   "items": [
+    {
+     "item": "Kabala Clan Relic",
+     "verb": "place"
+    },
+    {
+     "item": "Sun Clan Relic",
+     "verb": "place"
+    }
+   ],
    "options": [
     "30% increased Charm Charges gained",
     "30% increased Charm Effect Duration"
@@ -89,6 +155,16 @@
    "where": "Deshar",
    "area": "g2_8",
    "how": "Pegue a Final Letter no Fallen Dekhara, na base de uma das torres funerárias. Entregue a carta pra Shambrin na Ardura Caravan e use o Book of Specialisation.",
+   "items": [
+    {
+     "item": "Final Letter",
+     "verb": "give"
+    },
+    {
+     "item": "Book of Specialisation",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -115,6 +191,12 @@
    "where": "Jungle Ruins",
    "area": "g3_3",
    "how": "Derrote Mighty Silverfist e use o Book of Specialisation.",
+   "items": [
+    {
+     "item": "Book of Specialisation",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -124,6 +206,12 @@
    "where": "The Venom Crypts",
    "area": "g3_4",
    "how": "Pegue o Corpse-snake Venom no cadáver em Den of the Serpent Priestess. Entregue pra Servi em Ziggurat Encampment, escolha uma poção e use-a.",
+   "items": [
+    {
+     "item": "Corpse-snake Venom",
+     "verb": "give"
+    }
+   ],
    "options": [
     "Stone · 25% increased Stun Threshold",
     "Veil · 30% increased Elemental Ailment Threshold",
@@ -138,6 +226,12 @@
    "where": "Jiquani's Machinarium",
    "area": "g3_6_1",
    "how": "Use um Small Soul Core pra abrir The Oubliette. Derrote Blackjaw, the Remnant e use The Flame Core.",
+   "items": [
+    {
+     "item": "The Flame Core",
+     "verb": "use"
+    }
+   ],
    "value": 10
   },
   {
@@ -147,6 +241,12 @@
    "where": "The Azak Bog",
    "area": "g3_7",
    "how": "Derrote Ignagduk, the Bog Witch e use o Gemrot Skull. Ele também dá uma Uncut Spirit Gem nível 10.",
+   "items": [
+    {
+     "item": "Gemrot Skull",
+     "verb": "use"
+    }
+   ],
    "value": 30
   },
   {
@@ -155,7 +255,13 @@
    "title": "Reforging Bench",
    "where": "The Molten Vault",
    "area": "g3_9",
-   "how": "Derrote Mektul, the Forgemaster e entregue The Hammer of Kamasa pro Oswald em Ziggurat Encampment."
+   "how": "Derrote Mektul, the Forgemaster e entregue The Hammer of Kamasa pro Oswald em Ziggurat Encampment.",
+   "items": [
+    {
+     "item": "The Hammer of Kamasa",
+     "verb": "give"
+    }
+   ]
   },
   {
    "act": 3,
@@ -164,6 +270,12 @@
    "where": "Aggorat",
    "area": "g3_16",
    "how": "Pegue o Sacrificial Heart dos inimigos em Utzaal ou Aggorat. No altar de Blood Sacrifice, pegue a Sacrificial Dagger, coloque o coração no altar e interaja pra sacrificá-lo.",
+   "items": [
+    {
+     "item": "Sacrificial Heart",
+     "verb": "sacrifice"
+    }
+   ],
    "value": 2
   },
   {
@@ -173,6 +285,12 @@
    "where": "Journey's End",
    "area": "g4_2_2",
    "how": "Derrote Omniphobia, Fear Manifest na quest Dark Mists. Fale com Tujen em Kingsmarch e use o Mist-shrouded Tome.",
+   "items": [
+    {
+     "item": "Mist-shrouded Tome",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -204,6 +322,16 @@
    "where": "Halls of the Dead",
    "area": "g4_4_2",
    "how": "Trial of the Ancestors: derrote Yama The White em Halls of the Dead e pegue a Silver Coin. Atravesse o portal, fale com Navali, receba a Tattoo of Hinekora e use-a.",
+   "items": [
+    {
+     "item": "Silver Coin",
+     "verb": "give"
+    },
+    {
+     "item": "Tattoo of Hinekora",
+     "verb": "use"
+    }
+   ],
    "value": 2
   },
   {
@@ -225,6 +353,12 @@
    "where": "Whakapanu Island",
    "area": "g4_3_1",
    "how": "Derrote The Great White One e entregue o Shark Fin pra Kaimana em Ngakanu ou Kingsmarch, conforme seu progresso. Escolha uma Lesson e use-a.",
+   "items": [
+    {
+     "item": "Shark Fin",
+     "verb": "give"
+    }
+   ],
    "options": [
     "Kaom's Lesson: 30% increased Global Armour, Evasion and Energy Shield",
     "Rakiata's Lesson: 15% of Armour also applies to Elemental Damage, Gain Deflection Rating equal to 12% of Evasion Rating e 12% faster start of Energy Shield Recharge"

@@ -8,7 +8,7 @@
 import { parseItem } from '../gde/item-parser.js';
 import { isPtItemText } from '../gde/item-lang.js';
 import { noticeItem, toEnglishAsync } from '../gde/client-lang.js';
-import { CURRENCY_OPTIONS, LISTED_OPTIONS, applyQuality, applyRange, buildExchangeQuery, buildPlan, buildSearchQuery, withRange } from '../gde/price-build.js';
+import { CURRENCY_OPTIONS, LISTED_OPTIONS, applyQuality, applyRange, buildExchangeQuery, buildPlan, buildSearchQuery, rangePctFor, withRange } from '../gde/price-build.js';
 import { createPriceData } from '../gde/price-data.js';
 import { toTip } from '../gde/price-tip.js';
 import { socketedAugments } from '../gde/price-extraction.js';
@@ -328,7 +328,7 @@ export function mount(root, { t, native }) {
   }
 
   // ---------------------------------------------------------------- flow (GdE PriceCheckComponent)
-  const rangePct = () => (cfg().exact ? 0 : 10);
+  const rangePct = () => rangePctFor(item, cfg().exact);
   const withCatalyst = (it) => {
     const type = catSel ? CATALYSTS.find((c) => c.id === catSel.id) : undefined;
     return type ? applyCatalyst(it, type, catSel.amount) : it;

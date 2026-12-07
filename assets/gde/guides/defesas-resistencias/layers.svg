@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 330" width="900" height="330" font-family="Segoe UI,Arial,sans-serif">
+<rect width="900" height="330" rx="16" fill="#110d0a" stroke="#3a2d20"/>
+<text x="30" y="36" font-size="15" fill="#c9a27a" letter-spacing="2">AS TRÊS CAMADAS DA SUA SOBREVIVÊNCIA</text>
+<rect x="30" y="64" width="270" height="226" rx="14" fill="#261814" stroke="#4a2d25"/>
+<circle cx="70" cy="104" r="20" fill="none" stroke="#e8aa97" stroke-width="2"/>
+<text x="70" y="111" font-size="20" font-weight="700" fill="#e8aa97" text-anchor="middle">1</text>
+<text x="50" y="160" font-size="19" font-weight="700" fill="#e8aa97">Resistências</text>
+<text x="50" y="195" font-size="16" fill="#e6dccb">Cortam o dano de fogo,</text>
+<text x="50" y="221" font-size="16" fill="#e6dccb">gelo, raio e caos.</text>
+<text x="50" y="247" font-size="16" fill="#e6dccb">Comece por aqui.</text>
+<rect x="320" y="64" width="270" height="226" rx="14" fill="#14201a" stroke="#284233"/>
+<circle cx="360" cy="104" r="20" fill="none" stroke="#a9dbb7" stroke-width="2"/>
+<text x="360" y="111" font-size="20" font-weight="700" fill="#a9dbb7" text-anchor="middle">2</text>
+<text x="340" y="160" font-size="19" font-weight="700" fill="#a9dbb7">Vida e escudo</text>
+<text x="340" y="195" font-size="16" fill="#e6dccb">É o tamanho da sua</text>
+<text x="340" y="221" font-size="16" fill="#e6dccb">"barra". Quanto maior,</text>
+<text x="340" y="247" font-size="16" fill="#e6dccb">mais golpes aguenta.</text>
+<rect x="610" y="64" width="270" height="226" rx="14" fill="#14181f" stroke="#2a3647"/>
+<circle cx="650" cy="104" r="20" fill="none" stroke="#a9c3e4" stroke-width="2"/>
+<text x="650" y="111" font-size="20" font-weight="700" fill="#a9c3e4" text-anchor="middle">3</text>
+<text x="630" y="160" font-size="16" font-weight="700" fill="#a9c3e4">Armadura, esquiva e bloqueio</text>
+<text x="630" y="195" font-size="16" fill="#e6dccb">Fazem os golpes</text>
+<text x="630" y="221" font-size="16" fill="#e6dccb">machucarem menos</text>
+<text x="630" y="247" font-size="16" fill="#e6dccb">ou nem acertarem.</text>
+<text x="30" y="316" font-size="13" fill="#7d6f5e">Uma camada fraca derruba as outras: não adianta ter muita vida e zero resistência.</text>
+</svg>

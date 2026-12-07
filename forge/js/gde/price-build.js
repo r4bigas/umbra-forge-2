@@ -410,6 +410,11 @@ export function applyQuality(plan, item, quality, range) {
 }
 
 /** Redoes the minimum of every filter for another margin: 0 = exact match, 10 = broad (-10%). */
+/** Search margin of a Normal item: 100% takes the minimum of its defence and damage down to 0 (GdE 0.8.0, EE2). */
+export const NORMAL_ITEM_RANGE_PCT = 100;
+/** Margin of the stat filters: a Normal item is priced by its base, so its defence and damage start at 0. */
+export const rangePctFor = (item, exact) => (item?.rarity === 'Normal' ? NORMAL_ITEM_RANGE_PCT : exact ? 0 : 10);
+
 export function applyRange(plan, percent) {
   if (plan.fixedRange) return plan;
   const stats = plan.stats.map((s) => {
@@ -454,7 +459,8 @@ export function buildPlan(rawItem, data, range, preset = 'pseudo') {
   const base = {
     mode: 'search',
     title: item.name || item.base,
-    subtitle: item.name && item.base ? item.base : '',
+    // a normal item's name is already its base: no second line repeating it (GdE 0.8.0)
+    subtitle: item.name && item.base && item.base !== item.name ? item.base : '',
     rarity,
     category: CLASS_TO_CATEGORY[item.itemClass] ?? null,
     categoryLabel: cls,

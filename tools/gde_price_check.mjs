@@ -325,4 +325,36 @@ Foil Unique`);
   assert.equal(E.nearestRows([...far, ...close.slice(0, 2)]).length, 5, 'too few close ones: the loose step joins');
 }
 
+// Normal item (GdE 0.8.0): its single name line is the base ("Superior" dropped), no subtitle repeating it, and the
+// stat filters start at 0 (100% margin) because the price is the base's
+{
+  const normal = parseItem(`Item Class: Body Armours
+Rarity: Normal
+Superior Expert Leather Vest
+--------
+Quality: +12% (augmented)
+Evasion Rating: 600 (augmented)
+--------
+Item Level: 82`);
+  assert.equal(normal.base, 'Expert Leather Vest');
+  assert.equal(P.rangePctFor(normal, false), 100);
+  assert.equal(P.rangePctFor(normal, true), 100);
+  assert.equal(P.rangePctFor({ rarity: 'Rare' }, false), 10);
+  assert.equal(P.rangePctFor({ rarity: 'Rare' }, true), 0);
+  assert.equal(P.rangePctFor(null, false), 10);
+  const np = P.buildPlan(parseItem(`Item Class: Body Armours
+Rarity: Normal
+Expert Leather Vest
+--------
+Evasion Rating: 400
+--------
+Item Level: 82`), data, P.NORMAL_ITEM_RANGE_PCT);
+  assert.equal(np.subtitle, '', 'a normal item does not repeat its base as subtitle');
+  assert.equal(parseItem(`Item Class: Body Armours
+Rarity: Normal
+Exceptional Expert Leather Vest
+--------
+Item Level: 82`).base, 'Expert Leather Vest');
+}
+
 console.log('gde price check ok');

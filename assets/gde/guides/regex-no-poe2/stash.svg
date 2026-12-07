@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360" font-family="Segoe UI,Arial,sans-serif">
+  <defs><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#241b13"/><stop offset="1" stop-color="#17120d"/></linearGradient></defs>
+  <rect width="900" height="360" rx="16" fill="#110d0a" stroke="#3a2d20"/>
+  <g font-size="15" fill="#c9a27a" letter-spacing="2"><text x="30" y="36">ILUSTRAÇÃO: STASH ANTES E DEPOIS DA BUSCA</text></g>
+  <!-- antes -->
+  <text x="30" y="76" font-size="17" fill="#a89a86">Sem busca: tudo igual</text>
+  <g stroke="#3a2d20" fill="url(#c)">
+    <rect x="30" y="90" width="64" height="64" rx="6"/><rect x="100" y="90" width="64" height="64" rx="6"/><rect x="170" y="90" width="64" height="64" rx="6"/><rect x="240" y="90" width="64" height="64" rx="6"/>
+    <rect x="30" y="160" width="64" height="64" rx="6"/><rect x="100" y="160" width="64" height="64" rx="6"/><rect x="170" y="160" width="64" height="64" rx="6"/><rect x="240" y="160" width="64" height="64" rx="6"/>
+    <rect x="30" y="230" width="64" height="64" rx="6"/><rect x="100" y="230" width="64" height="64" rx="6"/><rect x="170" y="230" width="64" height="64" rx="6"/><rect x="240" y="230" width="64" height="64" rx="6"/>
+  </g>
+  <g fill="#6b5a46" opacity=".8">
+    <circle cx="62" cy="122" r="16"/><rect x="118" y="106" width="28" height="32" rx="4"/><circle cx="202" cy="122" r="16"/><rect x="258" y="106" width="28" height="32" rx="4"/>
+    <rect x="48" y="176" width="28" height="32" rx="4"/><circle cx="132" cy="192" r="16"/><rect x="188" y="176" width="28" height="32" rx="4"/><circle cx="272" cy="192" r="16"/>
+    <circle cx="62" cy="262" r="16"/><rect x="118" y="246" width="28" height="32" rx="4"/><circle cx="202" cy="262" r="16"/><rect x="258" y="246" width="28" height="32" rx="4"/>
+  </g>
+  <path d="M338 192h70M394 176l16 16-16 16" stroke="#e39a5b" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- depois -->
+  <text x="450" y="76" font-size="17" fill="#a89a86">Com <tspan font-family="Consolas,monospace" fill="#7fb2ff">"re res|ld res|ng res"</tspan></text>
+  <g stroke="#3a2d20" fill="url(#c)" opacity=".45">
+    <rect x="450" y="90" width="64" height="64" rx="6"/><rect x="520" y="90" width="64" height="64" rx="6"/><rect x="590" y="90" width="64" height="64" rx="6"/><rect x="660" y="90" width="64" height="64" rx="6"/>
+    <rect x="450" y="160" width="64" height="64" rx="6"/><rect x="590" y="160" width="64" height="64" rx="6"/><rect x="660" y="160" width="64" height="64" rx="6"/>
+    <rect x="450" y="230" width="64" height="64" rx="6"/><rect x="520" y="230" width="64" height="64" rx="6"/><rect x="660" y="230" width="64" height="64" rx="6"/>
+  </g>
+  <g fill="#6b5a46" opacity=".3">
+    <circle cx="482" cy="122" r="16"/><rect x="538" y="106" width="28" height="32" rx="4"/><circle cx="622" cy="122" r="16"/><rect x="678" y="106" width="28" height="32" rx="4"/>
+    <rect x="468" y="176" width="28" height="32" rx="4"/><rect x="608" y="176" width="28" height="32" rx="4"/><circle cx="692" cy="192" r="16"/>
+    <circle cx="482" cy="262" r="16"/><rect x="538" y="246" width="28" height="32" rx="4"/><rect x="678" y="246" width="28" height="32" rx="4"/>
+  </g>
+  <g fill="url(#c)" stroke="#7fb2ff" stroke-width="3">
+    <rect x="520" y="160" width="64" height="64" rx="6"/><rect x="590" y="230" width="64" height="64" rx="6"/>
+  </g>
+  <circle cx="552" cy="192" r="16" fill="#e39a5b"/><rect x="608" y="246" width="28" height="32" rx="4" fill="#e39a5b"/>
+  <text x="450" y="326" font-size="15" fill="#7fb2ff">Só os itens que você quer ficam acesos; o resto escurece.</text>
+</svg>

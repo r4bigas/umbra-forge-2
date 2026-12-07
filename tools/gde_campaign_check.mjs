@@ -259,4 +259,11 @@ assert.deepEqual(C.titleParts('Fale com Renly'), { pre: 'Fale com Renly', hl: ''
   assert.equal(benn.length, bonuses.length, 'English bonuses in the same order');
 }
 
+
+// remembered character level (GdE 0.8.0 gde.lastLevel): valid values only, and only for the configured character
+assert.deepEqual(C.seedLevel({ character: 'Exilada', className: 'Witch', level: 37 }), { character: 'Exilada', className: 'Witch', level: 37 });
+assert.deepEqual(C.seedLevel({ character: 'Exilada', level: 37 }, ' exilada '), { character: 'Exilada', className: '', level: 37 });
+assert.equal(C.seedLevel({ character: 'Exilada', className: 'Witch', level: 37 }, 'Other'), null);
+for (const bad of [null, 'x', {}, { character: '', level: 3 }, { character: 'A', level: 0 }, { character: 'A', level: 101 }, { character: 'A', level: 2.5 }, { character: 'A', level: '9' }])
+  assert.equal(C.seedLevel(bad), null, JSON.stringify(bad));
 console.log(`gde campaign check ok: ${all.length} steps, ${bonuses.length} bonuses`);

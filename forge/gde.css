@@ -478,13 +478,24 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .gd-callout.warn { --cc: var(--brass); }
 
 .gd-table { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.gd-tr { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--line); color: var(--text-2); }
+.gd-tr { display: grid; grid-template-columns: var(--cols, 1.6fr 1fr); gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--line); color: var(--text-2); }
 .gd-tr:last-child { border-bottom: 0; }
 .gd-tr span:last-child { color: var(--brass-hi); }
 .gd-tr.head { background: var(--surface-2); color: var(--text-3); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
 .gd-tr.head span:last-child { color: var(--text-3); }
 
 .gd-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.gd-pill.off { color: var(--text-3); border-style: dashed; cursor: default; }
+.gd-tr b { color: var(--brass-hi); font-weight: 600; }
+.gd-sub { margin: 6px 0 0; font: 600 20px/1.25 var(--font-display); color: var(--text); }
+.gd-by { display: block; margin-top: 6px; font-size: 12.5px; color: var(--text-3); }
+.gd-title + .gd-by { margin: -6px 0 14px; }
+.gd-code { display: grid; gap: 8px; padding: 13px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-2); }
+.gd-code small { color: var(--text-3); line-height: 1.45; }
+.gd-code small.warn { color: var(--brass); }
+.gd-coderow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gd-coderow code { flex: 1 1 260px; min-width: 0; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); color: var(--brass-hi); font: 13px/1.4 var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; user-select: all; }
+.gd-img figcaption { margin-top: 6px; font-size: 12.5px; color: var(--text-3); }
 .gd-pager { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
 .gd-img { margin: 0; }
 .gd-img img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 16px; }

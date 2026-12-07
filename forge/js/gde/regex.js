@@ -49,6 +49,13 @@ for (const k of ['tablet', 'relic', 'base']) S.mod[k] = emptyMod();
 let root = null;
 let ctx = null;
 
+/** Opens the Criar view on a builder category next time the tab renders (a guide's "Montar busca" button). */
+export function selectRegexCat(cat) {
+  if (!['vendor', 'tablet', 'relic', 'base'].includes(cat)) return;
+  S.tab = 'vendor';
+  S.cat = cat;
+}
+
 // ---------------------------------------------------------------- saved searches (localStorage gde.regex.saved)
 let savedList = null;
 function getSaved() {

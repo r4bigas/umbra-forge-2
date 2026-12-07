@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410" font-family="Segoe UI,Arial,sans-serif">
+<rect width="900" height="410" rx="16" fill="#110d0a" stroke="#3a2d20"/>
+<text x="30" y="36" font-size="15" fill="#c9a27a" letter-spacing="2">ARCOS: DANO FÍSICO POR SEGUNDO (ESTIMADO) POR NÍVEL</text>
+<line x1="50" y1="300" x2="870" y2="300" stroke="#3a2d20"/>
+<rect x="60" y="256.9" width="74" height="43.1" rx="6" fill="#e39a5b"/>
+<text x="97" y="248.9" font-size="16" font-weight="700" fill="#f4ebde" text-anchor="middle">13</text>
+<text x="97" y="322" font-size="13" fill="#f4ebde" text-anchor="middle">Shortbow</text>
+<text x="97" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 5</text>
+<rect x="148" y="239.5" width="74" height="60.5" rx="6" fill="#4a3d2f"/>
+<text x="185" y="231.5" font-size="16" font-weight="700" fill="#a99b87" text-anchor="middle">18</text>
+<text x="185" y="322" font-size="13" fill="#a99b87" text-anchor="middle">Warden</text>
+<text x="185" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 11</text>
+<rect x="236" y="216.9" width="74" height="83.1" rx="6" fill="#e39a5b"/>
+<text x="273" y="208.9" font-size="16" font-weight="700" fill="#f4ebde" text-anchor="middle">25</text>
+<text x="273" y="322" font-size="13" fill="#f4ebde" text-anchor="middle">Recurve</text>
+<text x="273" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 16</text>
+<rect x="324" y="201.4" width="74" height="98.6" rx="6" fill="#4a3d2f"/>
+<text x="361" y="193.4" font-size="16" font-weight="700" fill="#a99b87" text-anchor="middle">30</text>
+<text x="361" y="322" font-size="13" fill="#a99b87" text-anchor="middle">Composite</text>
+<text x="361" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 22</text>
+<rect x="412" y="198.0" width="74" height="102.0" rx="6" fill="#4a3d2f"/>
+<text x="449" y="190.0" font-size="16" font-weight="700" fill="#a99b87" text-anchor="middle">31</text>
+<text x="449" y="322" font-size="13" fill="#a99b87" text-anchor="middle">Dualstring</text>
+<text x="449" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 28</text>
+<rect x="500" y="185.7" width="74" height="114.3" rx="6" fill="#e39a5b"/>
+<text x="537" y="177.7" font-size="16" font-weight="700" fill="#f4ebde" text-anchor="middle">35</text>
+<text x="537" y="322" font-size="13" fill="#f4ebde" text-anchor="middle">Cultist</text>
+<text x="537" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 33</text>
+<rect x="588" y="146.2" width="74" height="153.8" rx="6" fill="#4a3d2f"/>
+<text x="625" y="138.2" font-size="16" font-weight="700" fill="#a99b87" text-anchor="middle">47</text>
+<text x="625" y="322" font-size="13" fill="#a99b87" text-anchor="middle">Zealot</text>
+<text x="625" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 39</text>
+<rect x="676" y="99.4" width="74" height="200.6" rx="6" fill="#e39a5b"/>
+<text x="713" y="91.4" font-size="16" font-weight="700" fill="#f4ebde" text-anchor="middle">61</text>
+<text x="713" y="322" font-size="13" fill="#f4ebde" text-anchor="middle">Artillery</text>
+<text x="713" y="340" font-size="12" fill="#7d6f5e" text-anchor="middle">nível 45</text>
+<rect x="30" y="368" width="14" height="14" rx="3" fill="#e39a5b"/><text x="52" y="380" font-size="13" fill="#d6c8b2">Vale trocar</text>
+<rect x="160" y="368" width="14" height="14" rx="3" fill="#4a3d2f"/><text x="182" y="380" font-size="13" fill="#a99b87">Pode pular</text>
+<text x="870" y="380" font-size="12" fill="#7d6f5e" text-anchor="end">Média do dano × velocidade de ataque, só da base. Números do PoE2DB.</text>
+</svg>

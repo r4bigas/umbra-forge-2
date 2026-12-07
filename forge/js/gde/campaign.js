@@ -33,6 +33,7 @@ let ctx = null; // { toast, goto }
 let root = null;
 let escMenu = true;
 let characterSet = false; // a character name is set in the integration settings (the log filters it already)
+let seeded = false; // character and level come from the remembered value (gde.lastLevel), not from the log yet
 let overGame = false;
 const V = { view: 'progress', viewAct: null, legend: false };
 // Rewards view filters (GdE RewardsService.list): kept while moving between tabs, not saved
@@ -112,8 +113,11 @@ function onLog(ev) {
       break;
     case 'level': {
       // no character set: follow the first one seen and ignore party members; a new character (level ≤ 2) takes over
-      if (!characterSet && log.character && ev.character !== log.character && ev.level > 2 && !ev.initial) break;
+      // a remembered level never blocks a real one, even from another character (GdE 0.8.0)
+      if (!seeded && !characterSet && log.character && ev.character !== log.character && ev.level > 2 && !ev.initial) break;
+      seeded = false;
       log.character = ev.character; log.className = ev.className; log.level = ev.level;
+      save('lastLevel', { character: ev.character, className: ev.className, level: ev.level }); // a failed write only forgets it
       if (!ev.initial && data) {
         const r = C.timerOnLevel({ run: st.timer.run, currentAct: st.timer.currentAct, manualPause: st.timer.manualPause, history: st.history },
           ev.character, ev.level, C.actOf(data.areas, log.areaId), Date.now(), firstAreaAt, lastAct());
@@ -126,10 +130,19 @@ function onLog(ev) {
       }
       break;
     }
-    case 'death': if (!ev.initial && (!log.character || ev.character === log.character)) engine?.onDeath(); break;
+    case 'death': if (!ev.initial && (seeded || !log.character || ev.character === log.character)) engine?.onDeath(); break;
     case 'login': log.atLogin = true; engine?.onLogin(); break;
   }
   changed();
+}
+
+/** Shows the last known level until the log has one (GdE LogWatcherService.seedLevel). */
+function seedLevel(wanted) {
+  if (log.level != null) return;
+  const s = C.seedLevel(load('lastLevel', null), wanted);
+  if (!s) return;
+  seeded = true;
+  log.character = s.character; log.className = s.className; log.level = s.level;
 }
 
 // ---------------------------------------------------------------- HUD (GdE HudSyncService)
@@ -242,6 +255,7 @@ export async function startCampaign(c) {
     const n = await native.call('config_get');
     escMenu = n.hotkeys?.escMenu !== false;
     characterSet = !!n.log?.character;
+    seedLevel(n.log?.character);
     const e = await native.call('env').catch(() => null);
     if (e) env = { available: e.available, poeFocused: e.poeFocused, idleSec: 0 };
     const s = await native.call('log_state');

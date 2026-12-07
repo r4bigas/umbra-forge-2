@@ -160,6 +160,19 @@ export function createEngine(opts) {
 // ---------------------------------------------------------------- level indicator (GdE LevelService)
 
 /** Over/under-level of the area from the log only; safe band 3 + level/16 (Exile-UI's PoE2 rule). */
+/**
+ * Last character level seen in Client.txt (saved as gde.lastLevel, GdE 0.8.0). The log only has "is now level" lines
+ * when the character levels up, so a new session starts without a level: the HUD shows the remembered one until the
+ * log tells. Returns null for a broken value or another character than the one set in the integration settings.
+ */
+export function seedLevel(raw, wanted = '') {
+  if (!raw || typeof raw !== 'object' || typeof raw.character !== 'string' || !raw.character) return null;
+  if (!Number.isInteger(raw.level) || raw.level < 1 || raw.level > 100) return null;
+  const want = String(wanted ?? '').trim().toLowerCase();
+  if (want && raw.character.toLowerCase() !== want) return null;
+  return { character: raw.character, className: typeof raw.className === 'string' ? raw.className : '', level: raw.level };
+}
+
 export function levelInfo(charLevel, areaLevel, areaId, areas) {
   const area = isTown(areaId) ? null : areaLevel;
   const diff = charLevel == null || area == null ? null : charLevel - area;

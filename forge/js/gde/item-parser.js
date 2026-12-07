@@ -242,8 +242,17 @@ export function parseItem(raw) {
   item.prefixes = item.mods.filter((m) => m.kind === 'prefix').length;
   item.suffixes = item.mods.filter((m) => m.kind === 'suffix').length;
   item.maxAffixes = item.rarity === 'Rare' ? 3 : item.rarity === 'Magic' ? 1 : 0;
-  if (item.rarity === 'Magic' && !item.base) item.base = magicBase(item);
+  if (!item.base && (item.rarity === 'Normal' || item.unidentified)) item.base = singleLineBase(item.name);
+  else if (item.rarity === 'Magic' && !item.base) item.base = magicBase(item);
   return item;
+}
+
+/**
+ * Normal and unidentified items have a single name line, and it is the base. "Superior" (quality) and "Exceptional"
+ * only show in the name, not in the base the trade site knows (GdE 0.8.0, like Exiled Exchange 2).
+ */
+function singleLineBase(name) {
+  return String(name ?? '').replace(/^(Superior|Exceptional) /, '').trim();
 }
 
 /** A magic item has a single name line ("Prefix Base of Suffix"): strips the affix names. */
