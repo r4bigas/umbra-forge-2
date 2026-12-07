@@ -2,6 +2,27 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.8.0 (2026-12-07)
+
+Traz os recursos novos do Guia do Exilado 0.8.0 (só o espelho para o OBS fica para depois).
+
+- Ferramentas → Filtro de itens: ajuste o filtro online que o jogo baixou (NeverSink / FilterBlade) sem sair do jogo.
+  Mostre ou esconda tiers, arraste itens para outro tier (ou use o botão direito ou a busca), adicione e tire itens,
+  desfaça cada mudança. "Aplicar no jogo" salva uma cópia chamada UmbraForge (o filtro original não muda) e manda um
+  `/itemfilter` no chat; "Buscar atualização" pede ao jogo a versão nova do filtro. As mudanças continuam valendo
+  quando o filtro atualiza. Novo guia "Filtro de itens" explica o passo a passo.
+- Ferramentas → Buscar upgrade: mais filtros (pesos dos mods, nível máximo ou o nível da build, encaixes, runas,
+  unção, corrompido / espelhado, mods obrigatórios ou proibidos) e busca a partir de um link do trade colado.
+- Ferramentas → Unções e Runas (com preço do poe.ninja). Alt+R abre as Runas por cima do jogo e Shift+Space traz o app
+  para a frente do jogo.
+- F7 (segurando): preço de cada item da aba aberta do baú, por cima do jogo. Ajustes em Configurações.
+- Alt+L: layout da área atual por cima do jogo (também na aba Campanha).
+- Alt+T: a árvore passiva da build por cima do jogo.
+- A consulta de item mostra as gemas da build que cabem nele.
+- Campanha: o HUD pode ser uma barra horizontal (Campanha → Formato).
+- Integração com o jogo: acha o Client.txt do cliente próprio da GGG instalado em qualquer pasta (por exemplo E:\poe2),
+  e não só na Steam ou nas pastas padrão.
+
 ## 0.7.0 (2026-12-07)
 
 Traz do Guia do Exilado 0.8.0 os guias, os dados e as correções. Os recursos novos dele (abas Filtro e Upgrader,
