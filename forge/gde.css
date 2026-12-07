@@ -1278,6 +1278,9 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .an-emos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 8px 0; }
 .an-emo { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
 .an-emo.has { border-color: var(--brass); }
+.an-emo-name img { vertical-align: middle; margin-right: 4px; }
+.an-recipe:has(.img) { flex-direction: row; min-width: 0; }
+.an-dot.img { padding: 0; background: none; }
 .an-emo-name { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .an-emo-count { display: flex; gap: 4px; align-items: center; }
 .an-emo-count button { width: 24px; height: 24px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface-3); color: var(--text); }
@@ -1308,3 +1311,21 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .an-body { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }
 .an-stat { color: var(--text-2); font-size: 12px; }
 .an-ref { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--brass); color: var(--brass); }
+
+/* Ferramentas → Runas (runes.js, GdE 0.8.0) */
+.rn-panel { max-width: 760px; display: flex; flex-direction: column; gap: 8px; }
+.rn-panel .small { font-size: 11.5px; }
+.rn-sbox { position: relative; }
+.rn-sbox input { width: 100%; font: inherit; font-size: 14px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 7px 44px 7px 9px; }
+.rn-q { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--brass); font-weight: 700; }
+.rn-cmp { border: 1px solid var(--line); border-radius: var(--r-md); padding: 8px 10px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.rn-pick { display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: var(--r-sm); }
+.rn-pick.best { outline: 1px solid var(--ok); }
+.rn-qty { min-width: 34px; text-align: center; font-size: 12.5px; }
+.rn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rn-row { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--text); }
+.rn-row:hover { background: var(--surface-2); border-color: var(--line); }
+.rn-ic { width: 26px; height: 26px; flex: none; display: inline-flex; }
+.rn-ic img { width: 26px; height: 26px; object-fit: contain; }
+.rn-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.rn-val { flex: none; font-size: 12.5px; }

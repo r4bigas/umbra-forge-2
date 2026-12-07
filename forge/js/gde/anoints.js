@@ -6,6 +6,7 @@ import { engine } from '../engine.js';
 import { load, save } from './store.js';
 import { copyText } from './clip.js';
 import * as A from './anoints-core.js';
+import { gameName } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PAGE = 60;
@@ -18,6 +19,9 @@ const S = {
   list: null, dict: null, error: '', search: '', filter: { must: [], any: [], exclude: [] }, mode: 'must',
   shown: PAGE, allChips: false, confirmReset: false, notice: '',
 };
+// emotion icons (assets/gde/anoints.json, poecdn art the price check already uses)
+let ICONS = null;
+const iconOf = (e) => ICONS?.[A.EMOTION_ITEMS[e]] ?? '';
 const persist = () => save('anoints.v1', { stock: S.stock, reforge: S.reforge, desc: S.desc, hidden: [...S.hidden] });
 
 /** Mounts the panel into `host`. */
@@ -44,6 +48,12 @@ export function mountAnoints(host, { t, native, toast }) {
     return { all, shown };
   }
 
+  const emoName = (e) => gameName(A.EMOTION_ITEMS[e]);
+  const emoImg = (e, size) => (iconOf(e) ? `<img src="${esc(iconOf(e))}" alt="" width="${size}" height="${size}" loading="lazy" draggable="false">` : '');
+  if (!ICONS) {
+    ICONS = {};
+    fetch('../assets/gde/anoints.json').then((r) => r.json()).then((j) => { for (const o of j.oils ?? []) if (o.en && o.icon) ICONS[o.en] = o.icon; paint(); }).catch(() => {});
+  }
   const reforgeText = (n) => (n === 1 ? t('anoints.reforgeOne') : t('anoints.reforgeMany', { n }));
   const total = () => A.stockTotal(S.stock);
 
@@ -53,10 +63,10 @@ export function mountAnoints(host, { t, native, toast }) {
         <button type="button" class="btn sm danger-ghost" data-an="reset" ${total() ? '' : 'disabled'}>${t(S.confirmReset ? 'anoints.resetConfirm' : 'anoints.reset')}</button></header>
       <p class="muted small">${t('anoints.stockHint', { key: esc(omnikey || 'Ctrl+Alt+C') })}</p>
       <div class="an-emos">${A.EMOTIONS.map((e) => `<div class="an-emo${S.stock[e] ? ' has' : ''}">
-        <span class="an-emo-name" title="${esc(A.EMOTION_ITEMS[e])}">${esc(A.EMOTION_ITEMS[e])}</span>
-        <div class="an-emo-count"><button type="button" data-an="step" data-e="${e}" data-d="-1" ${S.stock[e] ? '' : 'disabled'} aria-label="${esc(t('anoints.less', { name: A.EMOTION_ITEMS[e] }))}">−</button>
-          <input type="number" min="0" max="${A.MAX_COUNT}" data-an-count="${e}" value="${S.stock[e]}" aria-label="${esc(A.EMOTION_ITEMS[e])}">
-          <button type="button" data-an="step" data-e="${e}" data-d="1" aria-label="${esc(t('anoints.more', { name: A.EMOTION_ITEMS[e] }))}">+</button></div></div>`).join('')}</div>
+        <span class="an-emo-name" title="${esc(emoName(e))}">${emoImg(e, 22)}${esc(emoName(e))}</span>
+        <div class="an-emo-count"><button type="button" data-an="step" data-e="${e}" data-d="-1" ${S.stock[e] ? '' : 'disabled'} aria-label="${esc(t('anoints.less', { name: emoName(e) }))}">−</button>
+          <input type="number" min="0" max="${A.MAX_COUNT}" data-an-count="${e}" value="${S.stock[e]}" aria-label="${esc(emoName(e))}">
+          <button type="button" data-an="step" data-e="${e}" data-d="1" aria-label="${esc(t('anoints.more', { name: emoName(e) }))}">+</button></div></div>`).join('')}</div>
       <div class="an-opts">
         <label class="an-switch"><input type="checkbox" data-an-opt="reforge" ${S.reforge ? 'checked' : ''}><span><b>${t('anoints.reforge')}</b><small class="muted">${t('anoints.reforgeHint')}</small></span></label>
         <div class="seg" role="radiogroup" aria-label="${esc(t('anoints.sort'))}">
@@ -90,7 +100,7 @@ export function mountAnoints(host, { t, native, toast }) {
     else {
       const rows = shown.slice(0, S.shown).map((r) => `<li class="an-row">
         <button type="button" class="an-main" data-an="copy" data-id="${r.anoint.id}" title="${esc(t('anoints.clickTitle'))}">
-          <span class="an-recipe">${r.anoint.recipe.map((e) => `<span class="an-dot e${A.emotionIndex(e)}" title="${esc(A.EMOTION_ITEMS[e])}">${esc(e)}</span>`).join('')}</span>
+          <span class="an-recipe">${r.anoint.recipe.map((e) => (iconOf(e) ? `<span class="an-dot img" title="${esc(emoName(e))}">${emoImg(e, 24)}</span>` : `<span class="an-dot e${A.emotionIndex(e)}" title="${esc(emoName(e))}">${esc(e)}</span>`)).join('')}</span>
           <span class="an-body"><b>${esc(r.anoint.name)}</b>${r.reforges ? ` <span class="an-ref">${reforgeText(r.reforges)}</span>` : ''}
             ${r.anoint.stats.map((s) => `<span class="an-stat">${esc(s)}</span>`).join('')}</span></button>
         <button type="button" class="btn sm ghost" data-an="hide" data-id="${r.anoint.id}" title="${esc(t('anoints.hide'))}" aria-label="${esc(t('anoints.hide'))}">−</button></li>`).join('');

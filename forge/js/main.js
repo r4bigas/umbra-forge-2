@@ -10,6 +10,7 @@ import { renderGuides } from './gde/guides.js';
 import { renderBuilds, importContext } from './gde/builds.js';
 import { native } from './native.js';
 import { renderTools, startAlarms, TOOL_TABS, selectTool } from './gde/tools.js';
+import { resetRunes } from './gde/runes.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 import { initPalette } from './palette.js';
 import { renderOptimize, optimizeUndoTab } from './optimize.js';
@@ -1173,6 +1174,9 @@ async function boot() {
   startObs(); // OBS mirror data (native/obs.rs), when the player turned it on
   startPopups(); // item popup, macro and quick regex menus (native/popups.rs)
   startPrice(); // Ctrl+D / Ctrl+Alt+D price check (window: overlay/price.js)
+  // Alt+R (GdE 0.8.0 runeshape): the app comes over the game (native show_over_game) on Ferramentas → Runas
+  native.useHotkeys('runes', ['runeshape']);
+  native.on('native:hotkey', (h) => { if (h?.action === 'runeshape') { resetRunes(); selectTool('runes'); setView('tools'); } });
   startUpdates({ toast, flush: saveNow }); // daily check of the GitHub releases (native/update.rs), app only
   document.body.classList.add('ready');
   // reopen the last tab, and keep the other group's last tab for the switch
