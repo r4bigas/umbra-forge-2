@@ -2217,4 +2217,9 @@ export default {
   'stashov.empty': 'Nada nessa aba vale o preço mínimo.',
   'stashov.demo': 'Exemplo no navegador: preços inventados numa tela 1920×1080.',
   'stashov.strip': 'Aba:',
+  // Campaign HUD layout (GdE 0.8.0)
+  'settings.hudLayout': 'Formato',
+  'settings.hudLayout.d': 'A barra horizontal é mais baixa e larga, para cobrir menos o jogo.',
+  'settings.hudLayout.panel': 'Painel',
+  'settings.hudLayout.bar': 'Barra horizontal',
 };

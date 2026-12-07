@@ -1,4 +1,5 @@
-// Campaign HUD overlay, ported from Guia do Exilado (MIT: hud/hud.component.*). Keeps no state: shows the snapshot
+// Campaign HUD overlay, ported from Guia do Exilado (MIT: hud/hud.component.*; the horizontal bar from GdE 0.8.0
+// leveling/hud-bar.component). Keeps no state: shows the snapshot
 // the main window sends (campaign.js snapshot()) and sends back prev / next / openRoute / close. Only the buttons and
 // the drag handle take the mouse ([data-hit]); the rest lets clicks through to the game.
 import { gi } from '../gde/icons.js';
@@ -13,12 +14,36 @@ const G = (text, size) => guideText(text, size, ICONS);
 export function mount(root, { t, send }) {
   document.body.classList.add('hud-mode');
   let snap = null;
+  const grip = () => `<span class="hud-grip" data-drag data-hit title="${esc(t('hud.drag'))}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">${[2, 6, 10].flatMap((y) => [2, 6, 10].map((x) => `<circle cx="${x}" cy="${y}" r="1.1"/>`)).join('')}</svg></span>
+      <button type="button" class="hud-close" data-hit data-cmd="close" title="${esc(t('common.close'))}" aria-label="${esc(t('common.close'))}">×</button>`;
+  // one wide, short strip: place | objective and what goes with it | timer, level and navigation
+  const bar = (s) => {
+    const tp = titleParts(s.stepTitle);
+    const paused = s.timer.state !== 'running' ? ' paused' : '';
+    return `<div class="hud bar" style="opacity:${s.opacity ?? 0.94}">${grip()}
+      <div class="hb-where"><span class="act">${esc(s.actLabel)}</span><span class="area">${esc(s.areaName)}</span></div>
+      <div class="hb-body">
+        <div class="hb-row main"><span class="hb-it obj">${gi(kindIcon(s.stepKind), 20, 2)}${s.optionalFocus ? `<span class="opt-tag">(${esc(t('hud.optional'))})</span>` : ''}<span class="title">${G(tp.pre, 21)}${tp.hl ? `<em>${G(tp.hl, 21)}</em>` : ''}${G(tp.post, 21)}</span></span>
+          ${(s.bonuses ?? []).slice(0, 2).map((b) => `<span class="hb-it bonus">${gi('gift', 18, 2.2)}<span>${esc(b.where ? b.title + ' · ' + b.where : b.title)}</span></span>`).join('')}</div>
+        <div class="hb-row sub">${s.rewards.slice(0, 2).map((r) => `<span class="hb-it rw">${rewardLine(r.from, r.items, 17, false, ICONS)}</span>`).join('')}${s.optionals.slice(0, 3).map((o) => `<span class="hb-it opt">${gi('plus', 16, 2.2)}<span class="txt">${esc(o.text)}</span>${o.reward.length ? rewardLine('', o.reward, 16, true, ICONS) : ''}</span>`).join('')}${s.destination ? `<span class="hb-it dest">${gi('pin', 17, 2)}<span class="muted">${esc(t('hud.destination'))} ·</span><span class="dest-name">${esc(s.destination)}</span></span>` : ''}${s.vendorTip ? `<span class="hb-it vendor">${gi('bag', 17, 1.8)}<span>${esc(t('hud.vendorTip', { n: s.vendorTip.count }))}</span></span>` : ''}</div>
+      </div>
+      <div class="hb-side">
+        ${s.timer.enabled ? `<div class="hb-timer${paused}" title="${esc(s.timer.reason)}">${gi('timer', 17, 2)}<strong>${esc(s.timer.total)}</strong><span class="muted">· ${esc(t('timer.act'))}</span><strong>${esc(s.timer.act)}</strong></div>` : ''}
+        <div class="hb-nav">
+          <button type="button" class="hud-chev" data-hit data-cmd="prev" ${s.hasPrev ? '' : 'disabled'} aria-label="${esc(t('campaign.back'))}">${gi('chevronLeft', 18, 2.2)}</button>
+          ${s.level.char ? `<span class="lvl-${s.level.state}" title="${s.level.recommended ? esc(t('level.recommended') + ': ' + s.level.recommended) : ''}">${esc(t('level.char'))} ${s.level.char}${s.level.diff ? ` <strong>(${esc(s.level.diff)})</strong>` : ''}</span>` : ''}
+          <button type="button" class="hud-chev" data-hit data-cmd="next" ${s.hasNext ? '' : 'disabled'} aria-label="${esc(t('campaign.next'))}">${gi('chevronRight', 18, 2.2)}</button>
+          <button type="button" class="f-item route" data-hit data-cmd="openRoute">${gi('map', 17, 2)}<span>${esc(t('hud.viewRoute'))}</span></button>
+        </div>
+      </div>
+    </div>`;
+  };
   const draw = () => {
     const s = snap;
+    if (s?.layout === 'bar') { root.innerHTML = bar(s); return; }
     const tp = s ? titleParts(s.stepTitle) : null;
     root.innerHTML = `<div class="hud" style="opacity:${s?.opacity ?? 0.94}">
-      <span class="hud-grip" data-drag data-hit title="${esc(t('hud.drag'))}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">${[2, 6, 10].flatMap((y) => [2, 6, 10].map((x) => `<circle cx="${x}" cy="${y}" r="1.1"/>`)).join('')}</svg></span>
-      <button type="button" class="hud-close" data-hit data-cmd="close" title="${esc(t('common.close'))}" aria-label="${esc(t('common.close'))}">×</button>
+      ${grip()}
       ${s ? `<div class="hud-where">${esc(s.actLabel)} · ${esc(s.areaName)}</div>
       <div class="hud-main">
         <button type="button" class="hud-chev" data-hit data-cmd="prev" ${s.hasPrev ? '' : 'disabled'} aria-label="${esc(t('campaign.back'))}">${gi('chevronLeft', 20, 2.2)}</button>

@@ -17,7 +17,7 @@ const CSV_FILE = 'campanhas-poe2.csv';
 const DEFAULT_CFG = {
   guide: { leagueStart: true, showOptionals: true, autoAdvance: true },
   timer: { enabled: true, autoStart: true, pauseOnFocusLoss: true, pauseAfk: true, afkSeconds: 10, pauseInHideout: true },
-  hud: { enabled: true, onlyWithGame: true, opacity: 0.94, showTimers: true, hideOutsideCampaign: true },
+  hud: { enabled: true, onlyWithGame: true, opacity: 0.94, showTimers: true, hideOutsideCampaign: true, layout: 'panel' },
 };
 
 // ---------------------------------------------------------------- state
@@ -179,6 +179,7 @@ function snapshot() {
     timer: { enabled: cfg.timer.enabled && cfg.hud.showTimers, total: C.formatSeconds(C.totalSeconds(st.timer.run)), act: C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct, lastAct())), state: status(), reason: r ? t('timer.reason.' + r) : '' },
     level: { char: lvl.char, area: lvl.area, diff: lvl.diffLabel, state: lvl.state, recommended: lvl.recommended },
     opacity: cfg.hud.opacity,
+    layout: cfg.hud.layout === 'bar' ? 'bar' : 'panel',
   };
 }
 let hudSent = '';
@@ -487,6 +488,7 @@ function settingsView() {
       ${ck('hud', 'onlyWithGame', t('settings.hudOnlyGame'))}
       ${ck('hud', 'hideOutsideCampaign', t('settings.hudCampaignOnly'), t('fs.hudCampaignOnly.d'))}
       ${ck('hud', 'showTimers', t('settings.hudTimers'))}
+      <label class="cp-set"><span><b>${t('settings.hudLayout')}</b><small>${t('settings.hudLayout.d')}</small></span><select data-cfg="hud.layout">${['panel', 'bar'].map((v) => `<option value="${v}" ${(cfg.hud.layout === 'bar' ? 'bar' : 'panel') === v ? 'selected' : ''}>${t('settings.hudLayout.' + v)}</option>`).join('')}</select></label>
       <label class="cp-set"><span><b>${t('settings.hudOpacity')}</b></span><input type="range" min="0.4" max="1" step="0.02" data-cfg="hud.opacity" value="${cfg.hud.opacity}"></label>
       <div class="cp-set"><span><b>${t('fs.hudPos')}</b><small>${t('fs.hudPos.d')}</small></span><button type="button" class="btn sm" data-act="hud-pos" ${full ? '' : 'disabled'}>${t('fs.hudPos.btn')}</button></div>
     </section>
@@ -564,7 +566,7 @@ function onChange(e) {
   const el = e.target;
   if (el.dataset.cfg) {
     const [sec, key] = el.dataset.cfg.split('.');
-    cfg[sec][key] = el.type === 'checkbox' ? el.checked : key === 'afkSeconds' ? Math.max(5, Math.min(600, Math.round(Number(el.value) || 10))) : Math.max(0.4, Math.min(1, Number(el.value)));
+    cfg[sec][key] = el.type === 'checkbox' ? el.checked : key === 'layout' ? (el.value === 'bar' ? 'bar' : 'panel') : key === 'afkSeconds' ? Math.max(5, Math.min(600, Math.round(Number(el.value) || 10))) : Math.max(0.4, Math.min(1, Number(el.value)));
     saveCfg();
     hudShown = null;
     changed();
