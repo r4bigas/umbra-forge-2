@@ -208,6 +208,31 @@ fn drives() -> Vec<PathBuf> {
     (b'C'..=b'Z').map(|c| PathBuf::from(format!("{}:\\", c as char))).filter(|d| d.exists()).collect()
 }
 
+/// The standalone client's folder as GGG's installer records it: HKCU\Software\GrindingGearGames\Path of Exile 2,
+/// value InstallLocation (read only).
+#[cfg(windows)]
+fn registry_install() -> Option<PathBuf> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (key, name) = (wide(r"Software\GrindingGearGames\Path of Exile 2"), wide("InstallLocation"));
+    let mut buf = vec![0u16; 1024];
+    let mut size = (buf.len() * 2) as u32;
+    // SAFETY: both names end in a NUL, the buffer holds `size` bytes and the call writes at most that many
+    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut size) };
+    if r != 0 { return None; }
+    install_path(&String::from_utf16_lossy(&buf[..(size as usize / 2).min(buf.len())]))
+}
+
+#[cfg(not(windows))]
+fn registry_install() -> Option<PathBuf> { None }
+
+/// A registry InstallLocation as a folder: "E:\poe2\" is E:\poe2, a bare drive keeps its backslash, odd values are None.
+fn install_path(raw: &str) -> Option<PathBuf> {
+    let t = raw.trim_end_matches('\0').trim().trim_end_matches(['\\', '/']);
+    if t.len() < 2 || t.chars().any(|c| c.is_control()) || !t.as_bytes()[0].is_ascii_alphabetic() || t.as_bytes()[1] != b':' { return None; }
+    Some(PathBuf::from(if t.len() == 2 { format!("{t}\\") } else { t.to_string() }))
+}
+
 /// Steam libraries: the usual roots plus every path listed in their libraryfolders.vdf.
 fn steam_libraries(drives: &[PathBuf]) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = vec![PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")];
@@ -242,7 +267,9 @@ fn dedup(v: Vec<PathBuf>) -> Vec<PathBuf> {
 /// Folders where Path of Exile 2 may be installed (Steam, GGG standalone, Epic).
 pub fn game_folders() -> Vec<PathBuf> {
     let ds = drives();
-    let mut out: Vec<PathBuf> = steam_libraries(&ds).into_iter().map(|l| l.join("steamapps").join("common").join("Path of Exile 2")).collect();
+    // the standalone client can be installed anywhere (e.g. E:poe2): its installer records the folder
+    let mut out: Vec<PathBuf> = registry_install().into_iter().collect();
+    out.extend(steam_libraries(&ds).into_iter().map(|l| l.join("steamapps").join("common").join("Path of Exile 2")));
     for d in &ds {
         out.push(d.join("Program Files (x86)").join("Grinding Gear Games").join("Path of Exile 2"));
         out.push(d.join("Program Files").join("Grinding Gear Games").join("Path of Exile 2"));
@@ -286,6 +313,16 @@ pub fn find_client_logs() -> Vec<(PathBuf, u64, u64)> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn registry_install_location() {
+        assert_eq!(install_path(r"E:\poe2\"), Some(PathBuf::from(r"E:\poe2")));
+        assert_eq!(install_path("C:\\Program Files (x86)\\Grinding Gear Games\\Path of Exile 2\0"), Some(PathBuf::from(r"C:\Program Files (x86)\Grinding Gear Games\Path of Exile 2")));
+        assert_eq!(install_path(r"E:\"), Some(PathBuf::from(r"E:\")), "a bare drive is not drive-relative");
+        assert_eq!(install_path(""), None);
+        assert_eq!(install_path("poe2"), None, "relative paths are ignored");
+        assert_eq!(install_path("E:\\a\nb"), None);
+    }
 
     #[test]
     fn area_lines() {
