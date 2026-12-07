@@ -8,8 +8,10 @@ fn main() {
     });
     let dll = pob.join("lua51.dll");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // target/<profile>/ is three levels above OUT_DIR (build/<pkg>/out)
-    let target_dir = out.ancestors().nth(3).unwrap().to_path_buf();
+    // target/<profile>/ is the parent of the "build" folder above OUT_DIR: build/<pkg>-<hash>/out in older cargo,
+    // build/<pkg>/<hash>/out in newer ones (a fixed depth copied the DLL into build/ and the exe did not start)
+    let target_dir = out.ancestors().find(|p| p.file_name().is_some_and(|n| n == "build")).and_then(|p| p.parent())
+        .unwrap_or_else(|| out.ancestors().nth(3).unwrap()).to_path_buf();
     for dir in [target_dir.clone(), target_dir.join("examples"), target_dir.join("deps")] {
         let _ = std::fs::create_dir_all(&dir);
         let _ = std::fs::copy(&dll, dir.join("lua51.dll"));
