@@ -10,6 +10,7 @@ import { gi } from './icons.js';
 import { gameIcon, guideText, rewardLine } from './game-icons.js';
 import { native } from '../native.js';
 import { t, getLang, uiLang, locale, gameName, localize, onLangChange } from '../i18n.js';
+import { layoutIndex, layoutsHTML, layoutsClick } from '../overlay/layouts.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CSV_FILE = 'campanhas-poe2.csv';
@@ -25,7 +26,7 @@ const cfg = Object.fromEntries(Object.entries(DEFAULT_CFG).map(([k, v]) => [k, {
 const st = load('campaign.v1', { stepId: null, timer: { run: null, currentAct: 1, manualPause: false }, history: [] });
 // runs saved with the interludes (7 slots) become acts 1–4 (GdE 0.7.0)
 if (C.migrateTimer(st)) save('campaign.v1', st);
-const log = { areaId: null, areaLevel: null, character: '', className: '', level: null, atLogin: false, status: null };
+const log = { areaId: null, seed: null, areaLevel: null, character: '', className: '', level: null, atLogin: false, status: null };
 let env = { available: false, poeFocused: true, idleSec: 0 };
 let data = null; // { all, areas, bonuses }
 let engine = null;
@@ -98,7 +99,8 @@ function onLog(ev) {
   switch (ev.type) {
     case 'status': log.status = ev; break;
     case 'area':
-      log.areaId = ev.areaId; log.areaLevel = ev.areaLevel; log.atLogin = false;
+      log.areaId = ev.areaId; log.areaLevel = ev.areaLevel; log.seed = ev.seed ?? null; log.atLogin = false;
+      if (layoutsOpen) syncLayouts();
       if (!ev.initial && ev.areaId === 'g1_1') firstAreaAt = Date.now(); // a new character's first minutes count
       engine?.onArea(ev.areaId, !!ev.initial);
       if (!ev.initial && data) {
@@ -192,7 +194,15 @@ function syncHud() {
   hudSent = snap;
   native.call('overlay_send', { kind: 'hud', payload: JSON.parse(snap) }).catch(() => { hudSent = ''; });
 }
+// ---------------------------------------------------------------- area layouts over the game (Alt+L, GdE 0.8.0)
+let layoutsOpen = false;
+function syncLayouts() {
+  native.call('overlay_show', { kind: 'layouts', show: layoutsOpen }).catch(() => {});
+  if (layoutsOpen) native.call('overlay_send', { kind: 'layouts', payload: { areaId: log.areaId || '', seed: log.seed || '', name: areaName(log.areaId) } }).catch(() => {});
+}
+
 function onOverlayMsg(m) {
+  if (m.kind === 'layouts') { if (m.payload?.type === 'close') { layoutsOpen = false; syncLayouts(); } return; }
   if (m.kind !== 'hud') return;
   const c = m.payload?.type;
   if (c === 'next') engine.next();
@@ -214,7 +224,7 @@ function changed() {
 }
 
 function useEsc() {
-  native.useHotkeys('campaign', escMenu ? ['esc', 'overGame'] : []);
+  native.useHotkeys('campaign', [...(escMenu ? ['esc', 'overGame'] : []), 'zoneLayouts']);
 }
 
 // GdE 0.6: the guide is written in Portuguese; data/en/guide.json (by step id) and en/campaign-bonuses.json (same
@@ -250,7 +260,10 @@ export async function startCampaign(c) {
   native.on('native:log', onLog);
   native.on('native:env', (e) => { env = e; changed(); });
   native.on('native:overlay-msg', onOverlayMsg);
-  native.on('native:hotkey', (h) => { if (h.action === 'escHold') overGame = true; });
+  native.on('native:hotkey', (h) => {
+    if (h.action === 'escHold') overGame = true;
+    else if (h.action === 'zoneLayouts') { layoutsOpen = !layoutsOpen; syncLayouts(); }
+  });
   try {
     const n = await native.call('config_get');
     escMenu = n.hotkeys?.escMenu !== false;
@@ -332,6 +345,7 @@ function progressView() {
         return `<li>${guideText(op.text)}${op.reward.length ? ` <span class="opt-rw">${rewardLine('', op.reward, 20)}</span>` : ''}</li>`;
       }).join('')}</ul></div>` : ''}
       ${(step.notes?.length ?? 0) > 1 ? `<ul class="cp-notes">${step.notes.slice(1).map((n) => `<li>${G(n)}</li>`).join('')}</ul>` : ''}
+      ${layoutsBlock(step)}
       ${step.target ? `<div class="cp-blk next"><span class="k">${t('campaign.nextDestination')}</span><span class="cp-dest">${esc(areaName(step.target))} →</span></div>` : ''}
       <div class="cp-actions">
         <button type="button" class="btn sm" data-act="prev" ${engine.hasPrev() ? '' : 'disabled'}>${gi('arrowLeft', 16)} ${t('campaign.back')}</button>
@@ -493,6 +507,16 @@ function liveTimer() {
   syncHud();
 }
 
+let zlIndex = null;
+let zlOpen = false;
+function layoutsBlock(step) {
+  if (!zlIndex) { layoutIndex().then((j) => { zlIndex = j; changed(); }); return ''; }
+  const area = step.area;
+  if (!zlIndex.areas?.[String(area || '').toLowerCase()]) return '';
+  return `<details class="cp-blk cp-zl" ${zlOpen ? 'open' : ''}><summary class="k" data-act="zl-toggle">${gi('map', 15)} ${t('zl.title')} <small class="muted">${t('zl.key')}</small></summary>
+    ${zlOpen ? layoutsHTML(zlIndex, area, log.areaId === area ? log.seed : '', t, false) : ''}</details>`;
+}
+
 function paint() {
   if (!root) return;
   if (!data) { root.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
@@ -503,6 +527,8 @@ function paint() {
 }
 
 function onClick(e) {
+  if (e.target.closest('[data-zl-pick], [data-zl-back]')) { layoutsClick(e).then(() => paint()); return; }
+  if (e.target.closest('[data-act="zl-toggle"]')) { e.preventDefault(); zlOpen = !zlOpen; paint(); return; }
   const b = e.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const { act, v, id } = b.dataset;

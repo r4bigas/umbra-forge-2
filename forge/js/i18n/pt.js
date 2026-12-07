@@ -2160,4 +2160,16 @@ export default {
   'runesov.hidden': 'Mais {n}: digite para achar.',
   'runesov.source': 'Preço por unidade · poe.ninja · {league}',
   'runes.reload': 'Atualizar preços',
+  // Layouts das áreas, Alt+L (GdE 0.8.0)
+  'nat.key.zoneLayouts': 'Layouts da área por cima do jogo',
+  'zl.title': 'Layouts da área',
+  'zl.noArea': 'Entre numa área da campanha para ver o layout dela.',
+  'zl.none': 'Ainda não temos o layout desta área.',
+  'zl.pick': 'Clique no desenho igual ao seu minimapa.',
+  'zl.back': 'Voltar',
+  'zl.option': 'Opção {n}',
+  'zl.legend': 'Legenda',
+  'zl.generic': 'Geral',
+  'zl.close': 'Fechar',
+  'zl.key': 'Alt+L no jogo',
 };

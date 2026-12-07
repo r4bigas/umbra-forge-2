@@ -2159,4 +2159,16 @@ export default {
   'runesov.hidden': '{n} more: type to find them.',
   'runesov.source': 'Price per unit · poe.ninja · {league}',
   'runes.reload': 'Refresh prices',
+  // Layouts das áreas, Alt+L (GdE 0.8.0)
+  'nat.key.zoneLayouts': 'Area layouts over the game',
+  'zl.title': 'Area layouts',
+  'zl.noArea': 'Enter a campaign area to see its layout.',
+  'zl.none': 'There is no layout for this area yet.',
+  'zl.pick': 'Click the drawing that matches your minimap.',
+  'zl.back': 'Back',
+  'zl.option': 'Option {n}',
+  'zl.legend': 'Legend',
+  'zl.generic': 'General',
+  'zl.close': 'Close',
+  'zl.key': 'Alt+L in game',
 };

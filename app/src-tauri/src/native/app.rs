@@ -26,10 +26,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 /// Overlay kinds (forge/overlay.html#<kind>) and their default size in CSS px.
 pub const OVERLAYS: &[(&str, f64, f64)] = &[
     ("hud", 440.0, 300.0), ("item", 330.0, 260.0), ("macros", 300.0, 360.0), ("regex", 340.0, 420.0),
-    ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0),
+    ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0), ("layouts", 480.0, 320.0),
 ];
 /// Hotkey actions a feature may ask for, by config key.
-pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "overGame", "runeshape", "esc"];
+pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "overGame", "runeshape", "zoneLayouts", "esc"];
 const ESC_HOLD: Duration = Duration::from_millis(250);
 static ESC_WATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// an overlay that ESC should close is open: a tap goes to us (native:hotkey escTap), not to the game
@@ -600,7 +600,7 @@ mod tests {
     use super::*;
     #[test]
     fn default_hotkeys_parse() {
-        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+Space", "Alt+R", "Shift+F2", "Alt+Q"] {
+        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+Space", "Alt+R", "Alt+L", "Shift+F2", "Alt+Q"] {
             assert!(k.parse::<Shortcut>().is_ok(), "{k} does not parse");
         }
         for (a, ..) in OVERLAYS { assert!(!a.is_empty()); }

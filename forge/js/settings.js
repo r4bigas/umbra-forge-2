@@ -14,7 +14,7 @@ import { autoCheck, setAutoCheck, openUpdate, updatesAvailable } from './update.
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // hotkey actions in the order shown (app.rs ACTIONS)
-const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'compareItem', 'macroMenu', 'hideout', 'regexMenu', 'overGame', 'runeshape'];
+const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'compareItem', 'macroMenu', 'hideout', 'regexMenu', 'overGame', 'runeshape', 'zoneLayouts'];
 
 let ctx = null;
 let cfg = null;

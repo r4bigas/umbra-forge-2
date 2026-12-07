@@ -1329,3 +1329,32 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .rn-ic img { width: 26px; height: 26px; object-fit: contain; }
 .rn-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .rn-val { flex: none; font-size: 12.5px; }
+
+/* Area layouts (overlay/layouts.js and Campanha, GdE 0.8.0); drawings are 600 px, labels sized in cqw */
+.zl-card { min-width: 290px; }
+.zl-msg, .zl-hint { margin: 0; padding: 6px 10px; font-size: 12.5px; color: var(--text-2); }
+.zl-hint { padding-bottom: 0; color: var(--text-3); font-size: 11.5px; }
+.zl-tiles { display: grid; gap: 8px; padding: 8px; }
+.zl-tiles.big { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.zl-tile { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.zl-tile figcaption { font-size: 11.5px; color: var(--text-3); }
+.zl-draw { position: relative; width: 222px; height: 222px; padding: 0; border: 1px solid #3b3026; border-radius: 8px; overflow: hidden;
+  background: radial-gradient(circle at 50% 40%, #1f1b17 0%, #120f0d 100%); container-type: inline-size; cursor: pointer; }
+.zl-draw:hover { border-color: #a9784a; }
+.zl-draw.static { cursor: default; }
+.zl-draw.static:hover { border-color: #3b3026; }
+.zl-tiles.single .zl-draw { width: 356px; height: 356px; }
+.zl-tiles.big .zl-draw { width: 100%; height: auto; aspect-ratio: 1; }
+.zl-img { position: absolute; inset: 0; display: block; }
+.zl-img img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.zl-lbl { position: absolute; transform: translateY(-50%); white-space: pre; font-weight: 600; line-height: 1; pointer-events: none; }
+.zl-lbl.c { transform: translate(-50%, -50%); }
+.zl-lbl.t-white, .zl-lbl .t-white { color: #e4ded3; }
+.zl-lbl.t-grey, .zl-lbl .t-grey { color: #a89f90; }
+.zl-lbl.t-cyan, .zl-lbl .t-cyan { color: #9cc0f0; }
+.zl-lbl.t-green, .zl-lbl .t-green { color: #7fd18b; }
+.zl-lbl.t-yellow, .zl-lbl .t-yellow { color: #e8d36a; }
+.zl-back { margin: 0 8px 8px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text-2); border-radius: var(--r-sm); padding: 3px 10px; font-size: 12px; }
+.zl-back:hover { color: var(--text); }
+.cp-zl summary { cursor: pointer; list-style: none; }
+.cp-zl summary::-webkit-details-marker { display: none; }
