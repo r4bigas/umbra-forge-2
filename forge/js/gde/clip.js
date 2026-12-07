@@ -7,14 +7,14 @@ export async function copyText(text, toast) {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    const t = document.createElement('textarea');
-    t.value = text;
-    t.style.cssText = 'position:fixed;opacity:0';
-    document.body.append(t);
-    t.select();
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(ta);
+    ta.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch { /* not supported */ }
-    t.remove();
+    ta.remove();
     if (!ok) toast?.(t('eco.x.couldNotCopyTo'), false, true);
     return ok;
   }

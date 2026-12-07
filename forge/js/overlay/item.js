@@ -7,6 +7,7 @@ import { parseItem, modifiersPage } from '../gde/item-parser.js';
 import { toEnglishAsync } from '../gde/client-lang.js';
 import * as M from '../gde/map-core.js';
 import { load, save } from '../gde/store.js';
+import { emotionStack, normalizeStock } from '../gde/anoints-core.js';
 import { gameName, term } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -93,6 +94,9 @@ export function mount(root, { t, native }) {
       raw = p.text; expanded = false; draw();
       const r = await toEnglishAsync(p.text, native);
       if (my === seq && r.pt) { raw = r.text; draw(); }
+      // an emotion stack under the omnikey sets that emotion's count in Ferramentas → Unções (GdE 0.8.0 takeEmotionStack)
+      const st = my === seq && emotionStack(raw);
+      if (st) { const a = load('anoints.v1', {}); save('anoints.v1', { ...a, stock: { ...normalizeStock(a.stock), [st.emotion]: st.count } }); }
     },
   };
 }

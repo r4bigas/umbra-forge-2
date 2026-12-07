@@ -116,6 +116,7 @@ await import('./gde_guides_check.mjs');
 
 // alarms, stopwatch, diary and trades (Ferramentas tab, ported from Guia do Exilado)
 await import('./gde_tools_check.mjs');
+await import('./gde_anoints_check.mjs');
 
 // vendor search builder (Regex tab) and poe.ninja price logic (Economia tab)
 await import('./gde_regex_check.mjs');

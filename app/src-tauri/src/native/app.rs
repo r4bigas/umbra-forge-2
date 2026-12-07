@@ -29,7 +29,7 @@ pub const OVERLAYS: &[(&str, f64, f64)] = &[
     ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0),
 ];
 /// Hotkey actions a feature may ask for, by config key.
-pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "esc"];
+pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "overGame", "esc"];
 const ESC_HOLD: Duration = Duration::from_millis(250);
 static ESC_WATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// an overlay that ESC should close is open: a tap goes to us (native:hotkey escTap), not to the game
@@ -541,6 +541,8 @@ pub fn on_shortcut<R: Runtime>(app: &AppHandle<R>, sc: &Shortcut, ev: ShortcutEv
         return;
     }
     if action == "esc" { esc_pressed(app); return; }
+    // GdE 0.8.0: Shift+Space also opens the app over the game (one key = one function)
+    if action == "overGame" { show_over_game(app); return; }
     if action == "priceCheck" || action == "priceLocked" { price::pressed(app, action == "priceLocked", "price", accel); return; }
     if action == "compareItem" { price::pressed(app, true, "compare", accel); return; }
     let _ = app.emit("native:hotkey", json!({ "action": action, "accel": accel }));
@@ -596,7 +598,7 @@ mod tests {
     use super::*;
     #[test]
     fn default_hotkeys_parse() {
-        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+F2", "Alt+Q"] {
+        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+Space", "Shift+F2", "Alt+Q"] {
             assert!(k.parse::<Shortcut>().is_ok(), "{k} does not parse");
         }
         for (a, ..) in OVERLAYS { assert!(!a.is_empty()); }

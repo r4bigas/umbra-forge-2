@@ -773,6 +773,22 @@ function api.node_tooltip(a)
 	return tooltipLines(tt)
 end
 
+-- Anoint recipes (GdE 0.8.0 Unções, MIT: main/src/pob/pob2-data.cjs): the notables of the open build's tree with a
+-- three-emotion recipe (English base names), as PoB2's PassiveTree keeps them. Read only.
+function api.anoints()
+	local tree = build().spec.tree
+	local out = {}
+	for id, node in pairs(tree.nodes) do
+		if type(node.recipe) == 'table' and #node.recipe == 3 then
+			local stats = {}
+			for _, s in ipairs(node.sd or {}) do stats[#stats + 1] = tostring(s) end
+			out[#out + 1] = { id = tonumber(id) or 0, name = node.dn or node.name or '', stats = stats, recipe = { tostring(node.recipe[1]), tostring(node.recipe[2]), tostring(node.recipe[3]) } }
+		end
+	end
+	table.sort(out, function(a, b) return a.name < b.name end)
+	return { version = tree.treeVersion or '', list = out }
+end
+
 -- What the planner can't know from the static tree data: cluster-jewel subgraphs (nodes PoB generates from the
 -- socketed jewel, with their positions and links) and the jewel art PoB draws inside each allocated socket.
 local nodeTypes = { Normal = "normal", Notable = "notable", Keystone = "keystone", Socket = "socket", Mastery = "mastery" }

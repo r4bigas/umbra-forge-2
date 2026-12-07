@@ -214,7 +214,7 @@ function changed() {
 }
 
 function useEsc() {
-  native.useHotkeys('campaign', escMenu ? ['esc'] : []);
+  native.useHotkeys('campaign', escMenu ? ['esc', 'overGame'] : []);
 }
 
 // GdE 0.6: the guide is written in Portuguese; data/en/guide.json (by step id) and en/campaign-bonuses.json (same
