@@ -17,6 +17,7 @@
 use super::{obs, popups, price, trade::Trade, win, Core};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -242,6 +243,25 @@ impl Native {
                 if let Some(w) = app.get_webview_window("main") { let _ = w.set_always_on_top(false); let _ = w.minimize(); }
                 let g = self.st.lock().unwrap().game;
                 json!(g.is_some_and(|(h, _)| win::restore_foreground(h)))
+            }
+            // Filtro tab (lootfilter.rs): the game's filter folder (the one chosen, else found), its online filters, the app's own copy
+            "filter_list" => super::lootfilter::list_json(&s("dir"), app.path().document_dir().ok()),
+            "filter_write" => {
+                let backups = app.path().app_data_dir().map_err(|e| e.to_string())?.join("lootfilter-backups");
+                super::lootfilter::write_local(Path::new(&s("dir")), &s("text"), &backups)?;
+                json!(true)
+            }
+            // one click = one /itemfilter message; the answer comes as native:filter-sent { sent, command }
+            "filter_send" => {
+                let text = s("text");
+                if !super::lootfilter::valid_command(&text) { return Err("invalid".into()); }
+                let game = self.st.lock().unwrap().game.map(|g| g.0);
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let sent = super::lootfilter::send_to_game(&app, game, &text);
+                    let _ = app.emit("native:filter-sent", json!({ "sent": sent, "command": text }));
+                });
+                json!(true)
             }
             // the campaign CSV (one row per run): <app data>/exports/<name>
             "csv_save" => {

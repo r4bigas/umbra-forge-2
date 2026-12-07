@@ -10,6 +10,7 @@
 // watcher and hands its events to the UI through a poll endpoint.
 pub mod app;
 pub mod log;
+pub mod lootfilter;
 pub mod obs;
 pub mod popups;
 pub mod price;
@@ -196,6 +197,9 @@ impl Core {
             "log_candidates" => Self::log_candidates(),
             "log_restart" => { self.restart_log(); Value::Null }
             "env" => json!({ "focus": win::foreground_info(), "native": win::AVAILABLE }),
+            // Filtro tab, read only (the dev server has no Documents path from Tauri; the app overrides filter_list)
+            "filter_list" => lootfilter::list_json(args["dir"].as_str().unwrap_or(""), None),
+            "filter_read" => lootfilter::read_json(args["dir"].as_str().unwrap_or(""), args["file"].as_str().unwrap_or(""))?,
             _ => return Err(format!("unknown native call: {cmd}")),
         })
     }

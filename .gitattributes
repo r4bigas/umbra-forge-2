@@ -1,0 +1,2 @@
+# the loot filter fixture is compared byte for byte (tools/gde_lootfilter_check.mjs)
+tests/fixtures/*.filter text eol=lf

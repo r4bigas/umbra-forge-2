@@ -18,6 +18,7 @@ import { mountComparePanel, queueComparePanel } from './compare-view.js';
 import { mountUpgrade } from './upgrade.js';
 import { mountAnoints } from './anoints.js';
 import { mountRunes } from './runes.js';
+import { mountLootfilter } from './lootfilter.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const RING_MS = 12000;
@@ -29,6 +30,7 @@ const TABS = [
   ['upgrade', 'target', 'pob.up.title'],
   ['anoints', 'drop', 'anoints.title'],
   ['runes', 'coins', 'runesov.title'],
+  ['lootfilter', 'layers', 'lf.title'],
   ['profit', 'spark', 'nav.profit'],
   ['alarm', 'timer', 'widget.alarms'],
   ['notes', 'book', 'tools.x.diary'],
@@ -394,13 +396,14 @@ function paint() {
   root.innerHTML = `<div class="ev-head"><div><span class="eyebrow">${t('tools.x.alarmsDiaryAndTrades')}</span><h2>${t('nav.tools')}</h2></div></div>
     <div class="tl">
       <nav class="tl-side" aria-label="${t('nav.tools')}">${TABS.map(([k, ic, label]) => `<button type="button" data-act="tab" data-v="${k}" aria-pressed="${S.tab === k}">${gi(ic, 18)}<span>${t(label)}</span>${k === 'alarm' && nAct ? `<small>${nAct}</small>` : SOON[k] ? `<small>${t('tools.x.soon')}</small>` : k === 'craft' ? '<small>BETA</small>' : ''}</button>`).join('')}</nav>
-      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : S.tab === 'craft' ? '<div class="cr-host"></div>' : S.tab === 'compare' ? '<div class="cmp-host"></div>' : S.tab === 'upgrade' ? '<div class="cmp-host up-host"></div>' : S.tab === 'anoints' ? '<div class="cmp-host an-host"></div>' : S.tab === 'runes' ? '<div class="cmp-host rn-host"></div>' : soonView(S.tab)}</div>
+      <div class="tl-body">${S.tab === 'alarm' ? alarmView() : S.tab === 'notes' ? notesView() : S.tab === 'trades' ? tradesView() : S.tab === 'macros' ? macrosView() : S.tab === 'craft' ? '<div class="cr-host"></div>' : S.tab === 'compare' ? '<div class="cmp-host"></div>' : S.tab === 'upgrade' ? '<div class="cmp-host up-host"></div>' : S.tab === 'anoints' ? '<div class="cmp-host an-host"></div>' : S.tab === 'runes' ? '<div class="cmp-host rn-host"></div>' : S.tab === 'lootfilter' ? '<div class="cmp-host lf-host"></div>' : soonView(S.tab)}</div>
     </div>`;
   const host = root.querySelector('.cr-host');
   if (host) mountCraft(host);
   const cmpHost = root.querySelector('.cmp-host');
   if (cmpHost?.classList.contains('an-host')) mountAnoints(cmpHost, { t, native, toast });
   else if (cmpHost?.classList.contains('rn-host')) mountRunes(cmpHost, { t, locale });
+  else if (cmpHost?.classList.contains('lf-host')) mountLootfilter(cmpHost, { t, native, locale });
   else if (cmpHost?.classList.contains('up-host')) mountUpgrade(cmpHost, { t, locale, native, onTest: (raw) => { queueComparePanel(raw); S.tab = 'compare'; paint(); } });
   else if (cmpHost) mountComparePanel(cmpHost, { t, locale, native });
   root.scrollTop = top;

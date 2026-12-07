@@ -1,0 +1,75 @@
+#Online Item Filter
+#name:Sample Filter
+#version:0.1
+#realm:poe2
+#===============================================================================================================
+# Sample loot filter written for the Guia do Exilado tests (same shape as the generated filters, made-up tiers)
+#===============================================================================================================
+
+Show # %D7 $type->gold $tier->stack2 !gold_large
+	StackSize >= 500
+	BaseType == "Gold"
+	SetTextColor 255 255 255 255
+	SetBorderColor 255 255 255 255
+	PlayEffect Orange Temp
+
+Show # $type->gold $tier->any
+	BaseType == "Gold"
+	SetTextColor 180 180 180
+
+# Rare decorator: only adds a border and keeps going
+Show # $type->decorators->rare $tier->border !utility_border
+	Rarity Rare
+	AreaLevel >= 65
+	SetBorderColor 0 0 0 255
+	Continue
+
+#Show  # $type->decorators->rare $tier->large !gear_unstyled
+#	Width >= 2
+#	Rarity Rare
+#	Continue
+
+Show # %D9 $type->currency $tier->t1 !currency_t1
+	Class == "Stackable Currency"
+	BaseType == "Divine Orb" "Mirror of Kalandra"
+	SetFontSize 45
+	SetTextColor 255 0 0 255
+	SetBorderColor 255 0 0 255
+	SetBackgroundColor 255 255 255 255
+	PlayAlertSound 6 300
+	PlayEffect Red
+	MinimapIcon 0 Red Star
+
+Show # %D6 $type->currency $tier->t2 !currency_t2
+	Class == "Stackable Currency"
+	BaseType == "Exalted Orb" "Chaos Orb"
+	SetFontSize 42
+	SetTextColor 0 0 0 255
+	SetBackgroundColor 240 90 35 255
+	PlayAlertSound 2 300
+	MinimapIcon 1 Yellow Circle
+
+Show # $type->currency $tier->t3 !currency_t3
+	Class == "Stackable Currency"
+	BaseType == "Orb of Augmentation" "Orb of Transmutation" "Regal Orb"
+	SetFontSize 38
+	SetTextColor 190 178 135
+
+Hide # $type->currency $tier->trash !currency_trash
+	Class == "Stackable Currency"
+	BaseType == "Scroll of Wisdom"
+	SetFontSize 18
+
+Show # $type->uniques $tier->exceptions
+	Rarity Unique
+	BaseType "Legacy of"
+	SetTextColor 175 96 37
+
+Show
+	Class == "Quest Items"
+	SetFontSize 45
+	SetTextColor 74 230 58
+
+#===============================================================================================================
+# End of the sample
+#===============================================================================================================
