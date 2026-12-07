@@ -2,10 +2,9 @@
 //   node tools/gde_import_guides.mjs <path to a guia-do-exilado checkout>
 // Writes forge/js/gde/guides-content.js (both languages, the authors' working notes left out) and copies each guide's
 // cover and pictures to assets/gde/guides/<id>/. "craft-basico" is skipped: the app keeps its own copy in
-// guides-data.js, with the craft simulator inside the guide. "filtro-de-itens" is skipped too: it teaches GdE's Loot
-// Filter tab, which the app does not have. Creators keep only their display name. The text names this app instead of
-// GdE where it describes a feature both have (Regex, Campanha, the F6 menu), and loses the sentence about the Loot
-// Filter tab.
+// guides-data.js, with the craft simulator inside the guide. Creators keep only their display name. The text names this
+// app instead of GdE where it describes a feature both have (Regex, Campanha, the F6 menu, GdE's Loot Filter tab, which
+// is Ferramentas → Filtro de itens here and writes UmbraForge.filter).
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,11 +12,27 @@ import { fileURLToPath } from 'node:url';
 const src = process.argv[2];
 if (!src || !existsSync(join(src, 'content', 'guides'))) { console.error('usage: node tools/gde_import_guides.mjs <guia-do-exilado checkout>'); process.exit(1); }
 const root = fileURLToPath(new URL('../', import.meta.url));
-const SKIP = new Set(['craft-basico', 'filtro-de-itens']);
+const SKIP = new Set(['craft-basico']);
 // [pattern, replacement] applied to every text, in order
 const TEXT_EDITS = [
-  [/ Assim você também pode ajustar o filtro na aba Filtro do Guia do Exilado \(o passo a passo está no guia Filtro de itens\)/g, ''],
-  [/ This way you can also adjust the filter in the Loot Filter tab of Guia do Exilado \(step by step in the Loot filter guide\)/g, ''],
+  // GdE's Loot Filter tab is a tool here (forge/js/gde/lootfilter.js), the folder is pasted, and the update notice is a banner
+  [/na aba Filtro do Guia do Exilado/g, 'em Ferramentas → Filtro de itens'],
+  [/a aba Filtro do Guia do Exilado/g, 'o Filtro de itens do Umbra Forge'],
+  [/um \*\*ponto laranja\*\* aparece na aba \*\*Filtro\*\*/g, 'aparece um aviso no topo de **Ferramentas → Filtro de itens**'],
+  [/Abra a aba \*\*Filtro\*\*/g, 'Abra **Ferramentas → Filtro de itens**'],
+  [/Como funciona a aba Filtro\?/g, 'Como funciona o Filtro de itens?'],
+  [/Como fazer na aba Filtro/g, 'Como fazer no Filtro de itens'],
+  [/Abrir a aba Filtro/g, 'Abrir o Filtro de itens'],
+  [/está no OneDrive\), use \*\*Escolher pasta\*\*/g, 'está no OneDrive), cole o caminho da pasta e use **Escolher pasta**'],
+  [/in the Loot Filter tab of Guia do Exilado/g, 'in Tools → Loot filter'],
+  [/the Loot Filter tab of Guia do Exilado/g, "Umbra Forge's Loot filter tool"],
+  [/an \*\*orange dot\*\* appears on the \*\*Loot Filter\*\* tab/g, 'a notice shows at the top of **Tools → Loot filter**'],
+  [/Open the \*\*Loot Filter\*\* tab/g, 'Open **Tools → Loot filter**'],
+  [/How does the Loot Filter tab work\?/g, 'How does the Loot filter tool work?'],
+  [/How to do it in the Loot Filter tab/g, 'How to do it in the Loot filter tool'],
+  [/Open the Loot Filter tab/g, 'Open the Loot filter tool'],
+  [/is on OneDrive\), use \*\*Choose folder\*\*/g, 'is on OneDrive), paste the folder path and use **Choose folder**'],
+  [/GuiaDoExilado/g, 'UmbraForge'],
   [/Guia do Exilado/g, 'Umbra Forge'],
   [/\b(o|do|pelo) Guia\b/g, '$1 app'],
   [/\bthe Guide\b/g, 'the app'],

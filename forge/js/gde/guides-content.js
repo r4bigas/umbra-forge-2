@@ -1423,7 +1423,7 @@ export const GDE_GUIDES = [
         ],
         [
          "3. Sincronizar",
-         "Use a sincronização online: o FilterBlade manda o filtro direto para a sua conta e ele aparece no jogo."
+         "Use a sincronização online: o FilterBlade manda o filtro direto para a sua conta e ele aparece no jogo. Assim você também pode ajustar o filtro em Ferramentas → Filtro de itens (o passo a passo está no guia Filtro de itens)"
         ],
         [
          "4. Ligar no jogo",
@@ -1723,7 +1723,7 @@ export const GDE_GUIDES = [
         ],
         [
          "3. Sync",
-         "Use online sync: FilterBlade sends the filter straight to your account and it shows up in the game."
+         "Use online sync: FilterBlade sends the filter straight to your account and it shows up in the game. This way you can also adjust the filter in Tools → Loot filter (step by step in the Loot filter guide)"
         ],
         [
          "4. Turn it on in game",
@@ -3651,6 +3651,571 @@ export const GDE_GUIDES = [
        "t": "callout",
        "kind": "bad",
        "text": "**Activating Uncharted Waters without reading the Rumours.** You spend the Logbook on a Grand Expedition you didn't want."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "id": "filtro-de-itens",
+  "order": 999,
+  "creator": "Zahduk",
+  "pt": {
+   "id": "filtro-de-itens",
+   "title": "Filtro de itens: o que é e como configurar um",
+   "category": "campanha",
+   "level": "iniciante",
+   "readMin": 5,
+   "desc": "Monte um filtro de itens no FilterBlade e ajuste-o no Umbra Forge.",
+   "cover": "guides/filtro-de-itens/cover.webp",
+   "about": [
+    {
+     "t": "p",
+     "text": "Leva uns 5 minutos e não precisa instalar nada."
+    }
+   ],
+   "chapters": [
+    {
+     "id": "o-que-e",
+     "title": "O que é um filtro de itens?",
+     "intro": "O que um filtro de itens faz e por que usar um.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "Um **filtro de itens** define como cada item aparece no chão. Itens valiosos ganham cor forte, som e até um feixe de luz. Itens sem valor ficam pequenos ou somem."
+      },
+      {
+       "t": "p",
+       "text": "O filtro é uma função do próprio Path of Exile 2. Ele não pega itens e não mexe no jogo: só muda como os itens aparecem no chão."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Sem filtro",
+        "Com filtro"
+       ],
+       "rows": [
+        [
+         "Todos os itens aparecem iguais",
+         "Os itens importantes chamam atenção"
+        ],
+        [
+         "Você precisa ler cada item",
+         "Só os itens que valem a pena se destacam"
+        ],
+        [
+         "Moedas valiosas se perdem entre os outros itens",
+         "Moedas valiosas têm som e destaque"
+        ]
+       ]
+      },
+      {
+       "t": "callout",
+       "kind": "good",
+       "text": "**Dica:** não precisa criar um filtro do zero. Existem filtros prontos, e o mais usado é o **FilterBlade**."
+      }
+     ]
+    },
+    {
+     "id": "filterblade",
+     "title": "Filtro pronto no FilterBlade",
+     "intro": "Como pegar um filtro pronto e mandar para a sua conta do jogo.",
+     "blocks": [
+      {
+       "t": "h",
+       "text": "Passo a passo"
+      },
+      {
+       "t": "table",
+       "head": [
+        "Passo",
+        "Como fazer"
+       ],
+       "rows": [
+        [
+         "1. Abrir o site",
+         "Entre em filterblade.xyz e escolha **Path of Exile 2**"
+        ],
+        [
+         "2. Escolher o rigor",
+         "Comece em **Semi-Strict** (detalhes no próximo capítulo)"
+        ],
+        [
+         "3. Escolher o estilo",
+         "O estilo só muda as cores. Na dúvida, mantenha o padrão"
+        ],
+        [
+         "4. Enviar para o jogo",
+         "Use **Export to PoE**, entre com a conta do Path of Exile e salve com **sincronização**"
+        ]
+       ]
+      },
+      {
+       "t": "h",
+       "text": "Como funciona a sincronização?"
+      },
+      {
+       "t": "p",
+       "text": "Um filtro sincronizado fica salvo na sua conta e já aparece no jogo. Quando sai uma versão nova do filtro, o jogo baixa sem você fazer nada."
+      },
+      {
+       "t": "callout",
+       "kind": "info",
+       "text": "**Importante:** você também pode baixar o arquivo e colocar em **Documentos → My Games → Path of Exile 2**. Nesse caso, você precisa atualizar na mão, e o Filtro de itens do Umbra Forge não acha esse arquivo. Prefira a sincronização."
+      }
+     ]
+    },
+    {
+     "id": "rigor",
+     "title": "Níveis de rigor",
+     "intro": "O que é o rigor do filtro e qual nível escolher.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "O rigor (**strictness**) é o quanto o filtro esconde. Quanto mais rigoroso, mais limpo fica o chão e mais itens somem."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Rigor",
+        "Bom para"
+       ],
+       "rows": [
+        [
+         "Soft / Regular",
+         "Primeiro personagem; mostra quase tudo"
+        ],
+        [
+         "Semi-Strict",
+         "Melhor para começar: campanha e início do endgame"
+        ],
+        [
+         "Strict",
+         "Endgame, quando tem itens demais no chão"
+        ],
+        [
+         "Very Strict ou acima",
+         "Personagem já bem equipado; esconde muitos itens"
+        ]
+       ]
+      },
+      {
+       "t": "callout",
+       "kind": "warn",
+       "text": "**Importante:** não use Very Strict ou acima na campanha. Esses níveis escondem equipamentos que você precisa para avançar."
+      },
+      {
+       "t": "callout",
+       "kind": "good",
+       "text": "**Recomendado:** comece no Semi-Strict e suba um nível quando tiver muito item sem valor no chão."
+      }
+     ]
+    },
+    {
+     "id": "no-jogo",
+     "title": "Ativando o filtro no jogo",
+     "intro": "Como escolher o filtro nas opções do jogo.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "No jogo, aperte **Esc**, abra **Options → Game** e escolha o filtro na lista de filtros. O chão muda na hora."
+      },
+      {
+       "t": "p",
+       "text": "Se o filtro não aparecer na lista, tente reiniciar o jogo depois de sincronizar no site."
+      },
+      {
+       "t": "callout",
+       "kind": "info",
+       "text": "**Dica:** quando você escolhe o filtro nas opções, o jogo também baixa o filtro para o computador. Esse é o arquivo que o Umbra Forge usa no próximo capítulo."
+      }
+     ]
+    },
+    {
+     "id": "no-guia",
+     "title": "Ajustes em Ferramentas → Filtro de itens",
+     "intro": "Como esconder ou destacar itens do filtro sem voltar ao site.",
+     "blocks": [
+      {
+       "t": "h",
+       "text": "Escolhendo o filtro"
+      },
+      {
+       "t": "p",
+       "text": "Abra **Ferramentas → Filtro de itens**. O Umbra Forge acha a pasta do jogo sozinho e mostra os filtros online que o jogo já baixou. Escolha o filtro em **Qual filtro você quer ajustar?**."
+      },
+      {
+       "t": "p",
+       "text": "Se ele não achar a pasta (por exemplo, quando a pasta Documentos está no OneDrive), cole o caminho da pasta e use **Escolher pasta**."
+      },
+      {
+       "t": "h",
+       "text": "Como funciona o Filtro de itens?"
+      },
+      {
+       "t": "p",
+       "text": "À esquerda ficam as **Categorias**: moedas, Waystones, gemas, equipamento da campanha e outras. Cada categoria mostra os **tiers** do filtro, com uma prévia de como o item aparece no chão."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Objetivo",
+        "Como fazer no Filtro de itens"
+       ],
+       "rows": [
+        [
+         "Esconder um tier inteiro",
+         "Desmarque a caixa ao lado do tier"
+        ],
+        [
+         "Mudar o destaque de um item",
+         "Abra o tier e arraste o item para outro tier"
+        ],
+        [
+         "Encontrar um item",
+         "Use **Procurar item** no topo"
+        ],
+        [
+         "Mover ou tirar um item sem arrastar",
+         "Clique com o botão direito no item: **Mover … para** ou **Tirar deste tier**"
+        ],
+        [
+         "Colocar um item num tier",
+         "Com o tier aberto, escreva o nome em **Adicionar item** e clique em **Adicionar**"
+        ]
+       ]
+      },
+      {
+       "t": "h",
+       "text": "Aplicando as mudanças"
+      },
+      {
+       "t": "p",
+       "text": "Para usar as mudanças, clique em **Aplicar no jogo**. O Umbra Forge salva uma cópia do filtro com as mudanças, chamada **UmbraForge**, e o jogo passa a usar essa cópia."
+      },
+      {
+       "t": "callout",
+       "kind": "good",
+       "text": "**Importante:** o filtro original não muda. As mudanças ficam no Umbra Forge e vão só para a cópia. Em **Suas mudanças** você vê tudo o que mudou e pode usar **Desfazer** em uma mudança ou **Voltar tudo ao original**."
+      },
+      {
+       "t": "goto",
+       "label": "Abrir o Filtro de itens",
+       "route": "/filtro"
+      }
+     ]
+    },
+    {
+     "id": "atualizacoes",
+     "title": "Atualizações do filtro",
+     "intro": "O que acontece com os seus ajustes quando sai uma versão nova do filtro.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "Os filtros ganham versão nova a cada patch. Os ajustes que você fez no Umbra Forge continuam."
+      },
+      {
+       "t": "h",
+       "text": "Como atualizar?"
+      },
+      {
+       "t": "p",
+       "text": "Quando o filtro online tem uma versão nova, aparece um aviso no topo de **Ferramentas → Filtro de itens**. Clique em **Aplicar no jogo**: o Umbra Forge usa a versão nova e põe as suas mudanças de novo por cima dela."
+      },
+      {
+       "t": "p",
+       "text": "Para pedir a versão mais recente na hora, use **Buscar atualização** e, quando ela chegar, clique em **Aplicar no jogo**."
+      },
+      {
+       "t": "callout",
+       "kind": "info",
+       "text": "**Importante:** se uma mudança não servir mais na versão nova (por exemplo, um tier que deixou de existir), ela fica marcada em **Suas mudanças** para você revisar."
+      },
+      {
+       "t": "callout",
+       "kind": "warn",
+       "text": "**Importante:** **Aplicar no jogo** e **Buscar atualização** mandam um comando no chat do jogo, então o Path of Exile 2 precisa estar aberto. Com o jogo fechado, **Aplicar no jogo** só salva o filtro; depois é só escolher **UmbraForge** nas opções do jogo."
+      }
+     ]
+    }
+   ]
+  },
+  "en": {
+   "id": "filtro-de-itens",
+   "title": "Loot filter: what it is and how to set one up",
+   "category": "campanha",
+   "level": "iniciante",
+   "readMin": 5,
+   "desc": "Set up a loot filter on FilterBlade and adjust it in Umbra Forge.",
+   "cover": "guides/filtro-de-itens/cover.webp",
+   "about": [
+    {
+     "t": "p",
+     "text": "It takes about 5 minutes and you don't need to install anything."
+    }
+   ],
+   "chapters": [
+    {
+     "id": "o-que-e",
+     "title": "What is a loot filter?",
+     "intro": "What a loot filter does and why to use one.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "A **loot filter** defines how each item appears on the ground. Valuable items get a strong color, a sound and even a beam of light. Worthless items get small or disappear."
+      },
+      {
+       "t": "p",
+       "text": "The filter is a feature of Path of Exile 2 itself. It doesn't pick up items or change the game: it only changes how items look on the ground."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Without a filter",
+        "With a filter"
+       ],
+       "rows": [
+        [
+         "All items look the same",
+         "Important items stand out"
+        ],
+        [
+         "You have to read every item",
+         "Only items worth picking up are highlighted"
+        ],
+        [
+         "Valuable currency gets lost among other items",
+         "Valuable currency has a sound and a highlight"
+        ]
+       ]
+      },
+      {
+       "t": "callout",
+       "kind": "good",
+       "text": "**Tip:** you don't need to build a filter from scratch. There are ready-made filters, and the most popular one is **FilterBlade**."
+      }
+     ]
+    },
+    {
+     "id": "filterblade",
+     "title": "Ready-made filter on FilterBlade",
+     "intro": "How to get a ready-made filter and send it to your game account.",
+     "blocks": [
+      {
+       "t": "h",
+       "text": "Step by step"
+      },
+      {
+       "t": "table",
+       "head": [
+        "Step",
+        "How to do it"
+       ],
+       "rows": [
+        [
+         "1. Open the website",
+         "Go to filterblade.xyz and choose **Path of Exile 2**"
+        ],
+        [
+         "2. Choose the strictness",
+         "Start at **Semi-Strict** (details in the next chapter)"
+        ],
+        [
+         "3. Choose the style",
+         "The style only changes the colors. If in doubt, keep the default"
+        ],
+        [
+         "4. Send it to the game",
+         "Use **Export to PoE**, log in with the Path of Exile account and save with **sync**"
+        ]
+       ]
+      },
+      {
+       "t": "h",
+       "text": "How does syncing work?"
+      },
+      {
+       "t": "p",
+       "text": "A synced filter is saved on your account and shows up in the game on its own. When a new version of the filter comes out, the game downloads it without you doing anything."
+      },
+      {
+       "t": "callout",
+       "kind": "info",
+       "text": "**Important:** you can also download the file and put it in **Documents → My Games → Path of Exile 2**. In that case, you have to update it by hand, and Umbra Forge's Loot filter tool can't find that file. Sync is the better choice."
+      }
+     ]
+    },
+    {
+     "id": "rigor",
+     "title": "Strictness levels",
+     "intro": "What filter strictness is and which level to choose.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "The filter **strictness** is how much the filter hides. The stricter it is, the cleaner the ground and the more items disappear."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Strictness",
+        "Best for"
+       ],
+       "rows": [
+        [
+         "Soft / Regular",
+         "First character; shows almost everything"
+        ],
+        [
+         "Semi-Strict",
+         "Best to start with: campaign and early endgame"
+        ],
+        [
+         "Strict",
+         "Endgame, when there are too many items on the ground"
+        ],
+        [
+         "Very Strict or above",
+         "Character already well geared; hides many items"
+        ]
+       ]
+      },
+      {
+       "t": "callout",
+       "kind": "warn",
+       "text": "**Important:** do not use Very Strict or above in the campaign. These levels hide gear you need to progress."
+      },
+      {
+       "t": "callout",
+       "kind": "good",
+       "text": "**Recommended:** start at Semi-Strict and move up one level when you see too many worthless items on the ground."
+      }
+     ]
+    },
+    {
+     "id": "no-jogo",
+     "title": "Enabling the filter in the game",
+     "intro": "How to pick the filter in the game options.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "In the game, press **Esc**, open **Options → Game** and choose the filter in the filter list. The ground changes right away."
+      },
+      {
+       "t": "p",
+       "text": "If the filter does not appear in the list, try restarting the game after syncing on the website."
+      },
+      {
+       "t": "callout",
+       "kind": "info",
+       "text": "**Tip:** when you pick the filter in the options, the game also downloads it to your computer. This is the file Umbra Forge uses in the next chapter."
+      }
+     ]
+    },
+    {
+     "id": "no-guia",
+     "title": "Adjustments in Tools → Loot filter",
+     "intro": "How to hide or highlight filter items without going back to the website.",
+     "blocks": [
+      {
+       "t": "h",
+       "text": "Choosing the filter"
+      },
+      {
+       "t": "p",
+       "text": "Open **Tools → Loot filter**. Umbra Forge finds the game folder automatically and shows the online filters the game has already downloaded. Choose the filter in **Which filter do you want to adjust?**."
+      },
+      {
+       "t": "p",
+       "text": "If it can't find the folder (for example, when your Documents folder is on OneDrive), paste the folder path and use **Choose folder**."
+      },
+      {
+       "t": "h",
+       "text": "How does the Loot filter tool work?"
+      },
+      {
+       "t": "p",
+       "text": "On the left are the **Categories**: currency, Waystones, gems, campaign gear and others. Each category shows the filter **tiers**, with a preview of how the item appears on the ground."
+      },
+      {
+       "t": "table",
+       "head": [
+        "Goal",
+        "How to do it in the Loot filter tool"
+       ],
+       "rows": [
+        [
+         "Hide a whole tier",
+         "Uncheck the box next to the tier"
+        ],
+        [
+         "Change how an item is highlighted",
+         "Open the tier and drag the item to another tier"
+        ],
+        [
+         "Find an item",
+         "Use **Search item** at the top"
+        ],
+        [
+         "Move or remove an item without dragging",
+         "Right-click the item: **Move … to** or **Remove from this tier**"
+        ],
+        [
+         "Put an item in a tier",
+         "With the tier open, type the name in **Add item** and click **Add**"
+        ]
+       ]
+      },
+      {
+       "t": "h",
+       "text": "Applying the changes"
+      },
+      {
+       "t": "p",
+       "text": "To use the changes, click **Apply in game**. Umbra Forge saves a copy of the filter with the changes, named **UmbraForge**, and the game starts using that copy."
+      },
+      {
+       "t": "callout",
+       "kind": "good",
+       "text": "**Important:** the original filter doesn't change. The changes stay in Umbra Forge and only go into the copy. In **Your changes** you can see everything you changed and use **Undo** on a change or **Reset everything**."
+      },
+      {
+       "t": "goto",
+       "label": "Open the Loot filter tool",
+       "route": "/filtro"
+      }
+     ]
+    },
+    {
+     "id": "atualizacoes",
+     "title": "Filter updates",
+     "intro": "What happens to your adjustments when a new version of the filter comes out.",
+     "blocks": [
+      {
+       "t": "p",
+       "text": "Filters get a new version every patch. The adjustments you made in Umbra Forge stay."
+      },
+      {
+       "t": "h",
+       "text": "How to update?"
+      },
+      {
+       "t": "p",
+       "text": "When the online filter has a new version, a notice shows at the top of **Tools → Loot filter**. Click **Apply in game**: Umbra Forge uses the new version and puts your changes back on top of it."
+      },
+      {
+       "t": "p",
+       "text": "To request the latest version right away, use **Get update** and, when it arrives, click **Apply in game**."
+      },
+      {
+       "t": "callout",
+       "kind": "info",
+       "text": "**Important:** if a change no longer works with the new version (for example, a tier that no longer exists), it gets flagged in **Your changes** so you can review it."
+      },
+      {
+       "t": "callout",
+       "kind": "warn",
+       "text": "**Important:** **Apply in game** and **Get update** send a command in the game chat, so Path of Exile 2 has to be open. With the game closed, **Apply in game** only saves the filter; then just choose **UmbraForge** in the game options."
       }
      ]
     }

@@ -24,7 +24,7 @@ export function guidesFor(lang, aboutTitle = 'Sobre') {
 
 /**
  * A "goto" route of GdE (e.g. '/regex?type=tablet') as a place in this app: { view, cat?, tool? }, or null when the
- * app has no such screen (GdE's Loot Filter tab), so the button is not drawn.
+ * app has no such screen, so the button is not drawn.
  */
 export function parseRoute(route) {
   const [path, query = ''] = String(route ?? '').split('?');
@@ -39,6 +39,7 @@ export function parseRoute(route) {
     const tab = q.get('tab');
     return { view: 'tools', ...(tab ? { tool: tab } : {}) };
   }
+  if (path === '/filtro') return { view: 'tools', tool: 'lootfilter' }; // GdE's Loot Filter tab is a tool here
   if (path === '/campanha') return { view: 'campaign' };
   if (path === '/mapas') return { view: 'maps' };
   if (path === '/economia') return { view: 'economy' };

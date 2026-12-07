@@ -120,7 +120,8 @@ assert.equal(GUIDES[0].chapters.at(-1).blocks[0].t, 'workshop');
 const TYPES_GDE = new Set(['p', 'h', 'rarity', 'cur', 'flow', 'callout', 'table', 'image', 'code', 'goto', 'links']);
 const asset = (p) => new URL('../assets/gde/' + p, import.meta.url);
 assert.ok(GDE_GUIDES.length >= 9, 'GdE guides imported');
-assert.ok(!GDE_GUIDES.some((g) => g.id === 'craft-basico' || g.id === 'filtro-de-itens'), 'skipped guides stay out');
+assert.ok(!GDE_GUIDES.some((g) => g.id === 'craft-basico'), 'skipped guides stay out');
+assert.ok(GDE_GUIDES.some((g) => g.id === 'filtro-de-itens'), 'the loot filter guide is in (the app has the tool)');
 for (const x of GDE_GUIDES) {
   assert.deepEqual(x.pt.chapters.map((c) => c.id), x.en.chapters.map((c) => c.id), `${x.id}: pt and en chapters differ`);
   for (const lang of ['pt', 'en']) {
@@ -129,7 +130,7 @@ for (const x of GDE_GUIDES) {
     assert.ok(g.title && g.desc && g.chapters.length, `${x.id}/${lang} incomplete`);
     if (g.cover) assert.ok(existsSync(asset(g.cover)), `${x.id}: cover ${g.cover} missing`);
     const text = JSON.stringify(g);
-    assert.ok(!/Guia do Exilado|aba Filtro|Loot Filter tab/.test(text), `${x.id}/${lang} names GdE or its Loot Filter tab`);
+    assert.ok(!/Guia do Exilado|GuiaDoExilado|aba Filtro|Loot Filter tab|ponto laranja|orange dot/.test(text), `${x.id}/${lang} names GdE or its Loot Filter tab`);
     assert.ok(!('notes' in g), 'authors notes left out');
     for (const c of [{ id: 'about', blocks: g.about ?? [] }, ...g.chapters]) for (const b of c.blocks) {
       assert.ok(TYPES_GDE.has(b.t), `${x.id}: unknown block ${b.t}`);
@@ -159,7 +160,8 @@ assert.deepEqual(G.parseRoute('/regex?type=tablet'), { view: 'regex', cat: 'tabl
 assert.deepEqual(G.parseRoute('/regex?type=maps'), { view: 'maps' });
 assert.deepEqual(G.parseRoute('/regex'), { view: 'regex' });
 assert.deepEqual(G.parseRoute('/ferramentas?tab=craft'), { view: 'tools', tool: 'craft' });
-assert.equal(G.parseRoute('/filtro'), null, 'no Loot Filter tab in the app');
+assert.deepEqual(G.parseRoute('/filtro'), { view: 'tools', tool: 'lootfilter' }, "GdE's Loot Filter tab is a tool here");
+assert.equal(G.parseRoute('/nada'), null);
 assert.equal(G.parseRoute(''), null);
 
 // links: the JS list is the native open_url allowlist, never wider
