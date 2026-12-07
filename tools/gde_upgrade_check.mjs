@@ -107,4 +107,29 @@ function site(totals, opts = {}) {
   assert.equal(out.items.length, U.MAX_PAGES * 10);
 }
 
+// a pasted trade link is searched once, as it is (GdE 0.8.0 evaluate-url)
+{
+  const s = site((min) => (min > 120 ? 300 : 10000));
+  const out = await U.searchUpgrades({ gen: { post_body: fixture().post_body, anonymous_post_body: fixture().post_body }, league: 'Standard', pages: 1, authed: true, req: s.req, adjust: false });
+  assert.equal(out.body.query.stats[0].value.min, fixture().post_body.query.stats[0].value.min);
+  assert.equal(out.items.length, 10);
+}
+// advanced options (GdE 0.8.0)
+assert.ok(U.isTradeSearchUrl('https://www.pathofexile.com/trade2/search/poe2/Standard/abc'));
+assert.ok(U.isTradeSearchUrl(' https://br.pathofexile.com/trade2/search/poe2/Standard?q=x '));
+assert.ok(!U.isTradeSearchUrl('https://evil.example/trade2/search/poe2/x'));
+assert.ok(!U.isTradeSearchUrl('http://www.pathofexile.com/trade2/search/x'));
+{
+  let l = { required: [], blocked: [] };
+  l = U.addConstraint(l, 'required', { id: 'explicit.a', text: 'A' }, '5');
+  l = U.addConstraint(l, 'required', { id: 'explicit.a', text: 'A' }, '');
+  assert.deepEqual(l.required, [{ id: 'explicit.a', text: 'A', min: 5 }]);
+  l = U.addConstraint(l, 'blocked', { id: 'explicit.a', text: 'A' }, '');
+  assert.deepEqual([l.required.length, l.blocked], [0, [{ id: 'explicit.a', text: 'A', min: null }]]);
+  for (let i = 0; i < 7; i++) l = U.addConstraint(l, 'required', { id: 'x' + i }, null);
+  assert.equal(l.required.length, U.MAX_CONSTRAINTS);
+}
+assert.deepEqual(U.cleanWeights([{ stat: 'Life', label: 'Life', weightMult: 9 }, { stat: 'Life', weightMult: 1 }, { foo: 1 }]), [{ stat: 'Life', label: 'Life', weightMult: 5 }]);
+assert.deepEqual(U.cleanWeights([]), U.DEFAULT_WEIGHTS);
+
 console.log('gde upgrade check: ok');

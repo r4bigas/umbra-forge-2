@@ -919,10 +919,16 @@ function M.generate_query(params)
 					},
 				}
 			end
-			if type(params.max_price) == "number" and params.max_price > 0 then
+			-- A chosen currency filters on its own (e.g. only Chaos Orb listings, no limit), with or without a max price (GdE 0.8.0).
+			local has_max_price = type(params.max_price) == "number" and params.max_price > 0
+			local has_price_type = type(params.max_price_type) == "string" and params.max_price_type ~= ""
+			if has_max_price or has_price_type then
 				budget = budget - 3
-				local price_filter = { max = params.max_price }
-				if type(params.max_price_type) == "string" and params.max_price_type ~= "" then
+				local price_filter = {}
+				if has_max_price then
+					price_filter.max = params.max_price
+				end
+				if has_price_type then
 					price_filter.option = params.max_price_type
 				end
 				filters.trade_filters = {

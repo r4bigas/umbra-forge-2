@@ -123,7 +123,7 @@ export function limitWait(e) {
  * `req(cmd, args)` calls native trade (price_search / price_fetch) and waits for the site's limit when it asks;
  * `progress({ stage, page, pages })` reports. Returns { res, body, items }.
  */
-export async function searchUpgrades({ gen, league, pages, authed, req, progress = () => {} }) {
+export async function searchUpgrades({ gen, league, pages, authed, req, progress = () => {}, adjust = true }) {
   const maxFetch = Math.max(1, Math.min(MAX_PAGES, Number(pages) || DEFAULT_PAGES)) * 10;
   let body = structuredClone(authed && gen.post_body ? gen.post_body : gen.anonymous_post_body || gen.post_body);
   if (!body?.query) throw new Error('empty query');
@@ -151,7 +151,7 @@ export async function searchUpgrades({ gen, league, pages, authed, req, progress
   res = await search(body);
   const type0 = body.query.stats?.[0]?.type;
   let broad = null;
-  if (type0 === 'count') {
+  if (!adjust) { /* a pasted trade link is searched as it is (GdE evaluate-url) */ } else if (type0 === 'count') {
     // too few listings: one mod less, up to three times
     const target = Math.min(20, maxFetch);
     for (let step = 0; step < 3; step++) {
@@ -201,6 +201,29 @@ export async function searchUpgrades({ gen, league, pages, authed, req, progress
     for (const b of batches(rest, broad.id)) items.push(...(await req('price_fetch', { ids: b.ids, queryId: b.id })));
   }
   return { res, body, items };
+}
+
+/** A trade search link of the PoE2 site (www or br), the only kind the "paste a link" box accepts (GdE 0.8.0). */
+export const isTradeSearchUrl = (url) => /^https:\/\/(www\.|br\.)?pathofexile\.com\/trade2\/search\//i.test(String(url ?? '').trim());
+
+/** Required / blocked mods: at most 5 of each, like PoB2; a mod is never in both lists (GdE 0.8.0). */
+export const MAX_CONSTRAINTS = 5;
+export function addConstraint(lists, kind, mod, min) {
+  const other = kind === 'required' ? 'blocked' : 'required';
+  const cur = lists[kind] ?? [];
+  if (!mod?.id || cur.length >= MAX_CONSTRAINTS || cur.some((m) => m.id === mod.id)) return lists;
+  const n = Number(min);
+  const entry = { id: mod.id, text: mod.text || mod.id, min: min === '' || min === null || min === undefined || !Number.isFinite(n) ? null : n };
+  return { ...lists, [kind]: [...cur, entry], [other]: (lists[other] ?? []).filter((m) => m.id !== mod.id) };
+}
+
+/** Stat weights kept between 0 and 5, at least one; unknown entries dropped (GdE setWeight / removeWeight). */
+export function cleanWeights(list) {
+  const out = (Array.isArray(list) ? list : []).filter((w) => w && typeof w.stat === 'string' && w.stat)
+    .map((w) => ({ stat: w.stat, label: String(w.label || w.stat), weightMult: Math.max(0, Math.min(5, Number(w.weightMult) || 0)) }));
+  const seen = new Set();
+  const uniq = out.filter((w) => !seen.has(w.stat) && seen.add(w.stat));
+  return uniq.length ? uniq : DEFAULT_WEIGHTS.map((w) => ({ ...w }));
 }
 
 /** Listings sorted for the chosen view (PoB2's sort modes). */
