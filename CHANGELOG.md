@@ -2,6 +2,21 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## 0.7.0 (2026-12-07)
+
+Traz do Guia do Exilado 0.8.0 os guias, os dados e as correções. Os recursos novos dele (abas Filtro e Upgrader,
+overlays novos) ficam para uma próxima versão.
+
+- Guias: 9 guias novos ou que ainda não estavam no app: primeiros passos no Endgame; defesas e resistências;
+  equipamentos da campanha; Regex; e os farms de Abyss, Breach, Delirium, Expedition e Boss rush / Lineages. Mostram
+  quem fez cada guia, têm texto em português e em inglês (segue o idioma do app) e trazem buscas prontas com botão
+  Copiar. Os botões "Montar busca" levam à aba Regex (Tablets) ou à aba Mapas.
+- Campanha: o nível do personagem fica salvo entre sessões e aparece no HUD e na aba Campanha logo ao abrir o app,
+  até o jogo mostrar o nível de novo.
+- Campanha: dados novos do Guia do Exilado (os itens de missão de cada bônus) e mais nomes em português.
+- Consulta de preço de item Normal: acha anúncios de novo. A base sai do nome (sem "Superior"/"Exceptional"),
+  defesa e dano começam em 0 (o preço é o da base) e o subtítulo não repete o nome.
+
 ## 0.6.1 (2026-12-06)
 
 - Itens: botões I / II no painel Equipamento trocam o conjunto de armas, com quantas armas cada um tem. As armas do
