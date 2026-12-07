@@ -1,6 +1,6 @@
 [package]
 name = "umbra-forge-2"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 description = "Umbra Forge 2: Path of Building (PoE2) planner"
 
