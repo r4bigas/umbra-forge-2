@@ -120,6 +120,7 @@ await import('./gde_anoints_check.mjs');
 await import('./gde_runes_check.mjs');
 await import('./gde_layouts_check.mjs');
 await import('./gde_tree_gems_check.mjs');
+await import('./gde_stash_check.mjs');
 
 // vendor search builder (Regex tab) and poe.ninja price logic (Economia tab)
 await import('./gde_regex_check.mjs');

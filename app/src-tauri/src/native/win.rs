@@ -62,11 +62,12 @@ const VK_RETURN: u16 = 0x0d;
 
 #[cfg(windows)]
 mod sys {
-    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
     use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, GetAsyncKeyState, GetLastInputInfo, MapVirtualKeyW, KEYEVENTF_KEYUP, LASTINPUTINFO, MAPVK_VK_TO_VSC};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetForegroundWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetForegroundWindow};
 
     fn wide(f: unsafe extern "system" fn(HWND, *mut u16, i32) -> i32, h: HWND) -> String {
         let mut buf = [0u16; 256];
@@ -96,6 +97,15 @@ mod sys {
         unsafe { keybd_event(vk as u8, scan, if up { KEYEVENTF_KEYUP } else { 0 }, 0) };
     }
     pub fn clip_seq() -> u32 { unsafe { GetClipboardSequenceNumber() } }
+    /// (x, y, width, height) of a window's inside area in screen pixels.
+    pub fn client_rect(h: isize) -> Option<(i32, i32, i32, i32)> {
+        if h == 0 { return None; }
+        let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        let mut p = POINT { x: 0, y: 0 };
+        if unsafe { GetClientRect(h as HWND, &mut r) } == 0 || unsafe { ClientToScreen(h as HWND, &mut p) } == 0 { return None; }
+        let (w, hh) = (r.right - r.left, r.bottom - r.top);
+        (w > 0 && hh > 0).then_some((p.x, p.y, w, hh))
+    }
     /// Seconds since the last keyboard/mouse input on the whole system (not the game's).
     pub fn idle_secs() -> u32 {
         let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
@@ -112,6 +122,7 @@ mod sys {
     pub fn key_down(_vk: u16) -> bool { false }
     pub fn kb(_vk: u16, _up: bool) {}
     pub fn clip_seq() -> u32 { 0 }
+    pub fn client_rect(_h: isize) -> Option<(i32, i32, i32, i32)> { None }
     pub fn idle_secs() -> u32 { 0 }
 }
 
@@ -162,6 +173,9 @@ pub fn foreground_is_ours() -> bool { sys::foreground_pid() == std::process::id(
 pub fn is_key_down(vk: u16) -> bool { sys::key_down(vk) }
 /// Windows bumps this on every copy (detects even the same text copied again).
 pub fn clipboard_sequence() -> u32 { sys::clip_seq() }
+
+/// Inside (client) area of a window in screen pixels: (x, y, width, height). Its size only, never its pixels.
+pub fn client_rect(h: isize) -> Option<(i32, i32, i32, i32)> { sys::client_rect(h) }
 /// System-wide inactivity in seconds (GdE: powerMonitor.getSystemIdleTime) for the campaign timer's AFK pause.
 pub fn idle_seconds() -> u32 { sys::idle_secs() }
 

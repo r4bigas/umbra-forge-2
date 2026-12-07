@@ -17,6 +17,8 @@ if (OBS) document.body.classList.add('obs');
 // the language follows the main window (same localStorage); a change there fires 'storage' here
 addEventListener('storage', (e) => { if (e.key === 'umbra-forge:lang' && LANGS.includes(e.newValue) && e.newValue !== getLang()) setLang(e.newValue); });
 
+// kinds whose window the app sizes itself (stash: the game window's inside area, native/stash.rs)
+const NATIVE_SIZE = ['stash'];
 let last = '';
 function reportRects() {
   if (OBS) return;
@@ -31,7 +33,7 @@ function reportRects() {
 }
 const ro = new ResizeObserver(() => {
   reportRects();
-  if (OBS) return;
+  if (OBS || NATIVE_SIZE.includes(kind)) return;
   // the window follows the card's height (the width is the kind's default, or the card's own fixed width)
   const card = root.firstElementChild;
   if (!card) return;

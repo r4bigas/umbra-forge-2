@@ -7,6 +7,8 @@ import { t, getLang, onLangChange } from './i18n.js';
 import { load, save, OBS_KEYS, obsPush } from './gde/store.js';
 import { copyText } from './gde/clip.js';
 import { PRICE_DEFAULTS, PRICE_SCALES } from './overlay/price.js';
+import { stashData, stashCfg, setStashCfg, tabLabel } from './overlay/stash.js';
+import { tabIds, validTab, OFFSET_MAX, MIN_MAX } from './gde/stash-core.js';
 import { quickCfg, setQuick } from './gde/macros-core.js';
 import { clientLang, clientLangChosen, setClientLang } from './gde/client-lang.js';
 import { autoCheck, setAutoCheck, openUpdate, updatesAvailable } from './update.js';
@@ -14,7 +16,7 @@ import { autoCheck, setAutoCheck, openUpdate, updatesAvailable } from './update.
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // hotkey actions in the order shown (app.rs ACTIONS)
-const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'compareItem', 'macroMenu', 'hideout', 'regexMenu', 'overGame', 'runeshape', 'zoneLayouts', 'passiveTree'];
+const ACTIONS = ['omnikey', 'priceCheck', 'priceLocked', 'compareItem', 'macroMenu', 'hideout', 'regexMenu', 'overGame', 'runeshape', 'zoneLayouts', 'passiveTree', 'stashPrices'];
 
 let ctx = null;
 let cfg = null;
@@ -88,6 +90,38 @@ export function startPrice() {
   native.useHotkeys('price', priceCfg().enabled ? ['priceCheck', 'priceLocked'] : []);
   // PoB2 comparison card (no network): always on, the key can be cleared in the hotkey list
   native.useHotkeys('compare', ['compareItem']);
+  // GdE 0.8.0: stash prices while F7 is held (native/stash.rs, overlay/stash.js)
+  native.useHotkeys('stash', stashCfg().enabled ? ['stashPrices'] : []);
+}
+
+let stashTabs = null;
+function stashSection() {
+  if (!stashTabs) { stashData().then((d) => { stashTabs = d || { tabs: {} }; paint(); }); return ''; }
+  const c = stashCfg();
+  const cur = validTab(stashTabs, c.tab);
+  const unit = load('price.cfg', {}).coreCurrency === 'chaos' ? 'c' : 'ex';
+  const num = (k, v, lo, hi, step) => `<input type="number" data-stash="${k}" value="${v}" min="${lo}" max="${hi}" step="${step}">`;
+  return `<section class="nat-sec"><h3>${t('stashov.title')}</h3>
+    <p class="nat-note">${t('stashov.about', { key: esc(cfg?.hotkeys?.stashPrices || '—') })}</p>
+    <div class="nat-row"><label><input type="checkbox" data-stash="enabled" ${c.enabled ? 'checked' : ''} ${native.full() ? '' : 'disabled'}> ${t('stashov.show')}</label></div>
+    <div class="nat-keys">
+      <span>${t('stashov.tab')}</span><select data-stash="tab">${tabIds(stashTabs).map((id) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(tabLabel(id))}</option>`).join('')}</select><small class="muted">${t('stashov.tab.d')}</small>
+      <span>${t('stashov.folder')}</span><input type="checkbox" data-stash="folder" ${c.folders[cur] ? 'checked' : ''}><small class="muted">${t('stashov.folder.d')}</small>
+      <span>${t('stashov.min')}</span>${num('min', c.min, 0, MIN_MAX, 'any')}<small class="muted">${t('stashov.min.d', { unit })}</small>
+      <span>${t('stashov.offX')}</span>${num('offsetX', c.offsetX, -OFFSET_MAX, OFFSET_MAX, 1)}<small class="muted">${t('stashov.off.d')}</small>
+      <span>${t('stashov.offY')}</span>${num('offsetY', c.offsetY, -OFFSET_MAX, OFFSET_MAX, 1)}<small class="muted"></small>
+      <span>${t('stashov.restore')}</span><button type="button" class="btn sm ghost" data-nat="stash-reset">${t('stashov.restore.btn')}</button><small class="muted">${t('stashov.restore.d')}</small>
+    </div>
+  </section>`;
+}
+function setStash(key, el) {
+  const c = stashCfg();
+  if (key === 'enabled') { setStashCfg({ enabled: el.checked }); startPrice(); }
+  else if (key === 'tab') setStashCfg({ tab: el.value });
+  else if (key === 'folder') setStashCfg({ folders: { ...c.folders, [validTab(stashTabs, c.tab)]: el.checked } });
+  else setStashCfg({ [key]: el.value });
+  paint();
+  ctx.toast(t('nat.saved'));
 }
 
 function priceSection() {
@@ -215,7 +249,7 @@ function paint() {
   }
   if (!cfg) { body.innerHTML = `<p class="muted">${t('nat.loading')}</p>`; return; }
   body.innerHTML = `${native.mode === 'dev' ? `<p class="nat-note">${t('nat.devMode')}</p>` : ''}
-    ${logSection()}${keysSection()}${priceSection()}${popupSection()}${obsSection()}${overlaySection()}${updateSection()}
+    ${logSection()}${keysSection()}${priceSection()}${stashSection()}${popupSection()}${obsSection()}${overlaySection()}${updateSection()}
     <section class="nat-sec"><h3>${t('nat.rules.title')}</h3><p class="nat-note">${t('nat.rules.text')}</p></section>`;
 }
 
@@ -253,6 +287,7 @@ function bind(d) {
     } else if (act === 'obs-copy') { if (await copyText(obsUrl(b.dataset.only), ctx.toast)) ctx.toast(t('settings.obsCopied')); }
     else if (act === 'obs-regen') { if (confirm(t('obs.x.regenConfirm'))) saveCfg({ ...cfg, obs: { ...cfg.obs, key: newKey() } }); }
     else if (act === 'upd-check') { d.close(); openUpdate(null); }
+    else if (act === 'stash-reset') { setStashCfg({ offsetX: 0, offsetY: 0 }); paint(); ctx.toast(t('nat.saved')); }
     else if (act === 'ov-reset') { await native.call('overlay_reset'); ctx.toast(t('nat.saved')); }
     else if (act === 'trade-login') {
       try { await native.call('trade_login', { title: t('set.price.login') }); authWaiting = true; paint(); } catch (err) { ctx.toast(String(err?.message || err), false, true); }
@@ -266,6 +301,7 @@ function bind(d) {
     if (ok === 'port') { const n = Math.round(Number(e.target.value)); if (n >= 1024 && n <= 65535) saveCfg({ ...cfg, obs: { ...cfg.obs, port: n } }); return; }
     if (e.target.dataset.item) { save('item.cfg', { ...itemCfg(), [e.target.dataset.item]: e.target.checked }); startPopups(); ctx.toast(t('nat.saved')); return; }
     if (e.target.dataset.quick) { setQuick({ [e.target.dataset.quick]: e.target.checked }); ctx.toast(t('nat.saved')); return; }
+    if (e.target.dataset.stash) { setStash(e.target.dataset.stash, e.target); return; }
     if (pk) { setPrice(pk, e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim()); return; }
     if (e.target.name === 'nat-mode' && e.target.value === 'auto') saveCfg({ ...cfg, log: { ...cfg.log, file: null } });
     if (e.target.dataset.nat === 'upd-auto') { setAutoCheck(e.target.checked); ctx.toast(t('nat.saved')); return; }
