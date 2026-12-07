@@ -11,6 +11,7 @@ import { renderBuilds, importContext } from './gde/builds.js';
 import { native } from './native.js';
 import { renderTools, startAlarms, TOOL_TABS, selectTool } from './gde/tools.js';
 import { resetRunes } from './gde/runes.js';
+import { startTreeOverlay, treeOverlayChanged } from './gde/tree-overlay-main.js';
 import { THEMES, getTheme, setTheme } from './theme.js';
 import { initPalette } from './palette.js';
 import { renderOptimize, optimizeUndoTab } from './optimize.js';
@@ -122,6 +123,7 @@ function syncTree() {
 // Pull PoB's tree after it loaded or changed a build (import, open, new). remote: another window made the change.
 async function pullTree(remote = false) {
   const t = await engine.call('tree_state');
+  treeOverlayChanged();
   ui.pulling = true;
   const ci = tree.classIndexOf(t.classId); // unknown classId (not in this tree): keep the current class
   if (ci >= 0) { state.classIndex = ci; state.ascIndex = t.ascendClassId; }
@@ -1175,6 +1177,7 @@ async function boot() {
   startPopups(); // item popup, macro and quick regex menus (native/popups.rs)
   startPrice(); // Ctrl+D / Ctrl+Alt+D price check (window: overlay/price.js)
   // Alt+R (GdE 0.8.0 runeshape): the app comes over the game (native show_over_game) on Ferramentas → Runas
+  startTreeOverlay(); // Alt+T: the build's tree over the game (overlay/tree.js)
   native.useHotkeys('runes', ['runeshape']);
   native.on('native:hotkey', (h) => { if (h?.action === 'runeshape') { resetRunes(); selectTool('runes'); setView('tools'); } });
   startUpdates({ toast, flush: saveNow }); // daily check of the GitHub releases (native/update.rs), app only

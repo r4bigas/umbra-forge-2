@@ -8,6 +8,9 @@ import { toEnglishAsync } from '../gde/client-lang.js';
 import * as M from '../gde/map-core.js';
 import { load, save } from '../gde/store.js';
 import { emotionStack, normalizeStock } from '../gde/anoints-core.js';
+import * as GM from '../gde/gems-core.js';
+import { quickCfg } from '../gde/macros-core.js';
+import { engine } from '../engine.js';
 import { gameName, term } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,6 +27,8 @@ export function mount(root, { t, native }) {
   let raw = '';
   let defs = null;
   let expanded = false;
+  // GdE 0.8.0 build gems: the open build's socket groups that use the copied gem (engine api.skills, read only)
+  let gems = null; // { name, groups } | { name, error }
   fetch('../assets/gde/map-mods.json').then((r) => r.json()).then((j) => { defs = M.defsFrom(j); M.useDefs(defs); if (raw) draw(); }).catch(() => { defs = []; });
 
   function tilesHTML(it) {
@@ -57,11 +62,30 @@ export function mount(root, { t, native }) {
     </div>`;
   }
 
+  function gemsHTML(it) {
+    if (!GM.isGem(it) || !gems || gems.name !== it.name) return '';
+    const head = `<div class="it-gems-h">${gi('gem', 15, 1.8)} ${esc(t('gems.title'))}</div>`;
+    if (gems.error) return `<div class="it-gems">${head}<p class="it-gems-m">${esc(t(gems.error))}</p></div>`;
+    if (!gems.groups.length) return `<div class="it-gems">${head}<p class="it-gems-m">${esc(t('gems.none'))}</p></div>`;
+    return `<div class="it-gems">${head}${gems.groups.slice(0, 6).map((x, gi2) => {
+      const g = x.group;
+      const label = g.displayLabel || g.label || (g.slot ? gameName(g.slot) : '') || t('gems.group');
+      return `<button type="button" class="it-gem-g${g.enabled === false ? ' off' : ''}" data-gems="${gi2}" title="${esc(t('gems.click'))}">
+        <span class="it-gem-l">${esc(label)}${g.slot ? ` <small>${esc(gameName(g.slot))}</small>` : ''}</span>
+        <span class="it-gem-n">${(g.gems ?? []).map((gem, i) => `<span class="${x.hits.includes(i) ? 'hit' : gem.support ? 'sup' : ''}">${esc(gameName(gem.name ?? ''))}</span>`).join('')}</span></button>`;
+    }).join('')}<p class="it-gems-m">${esc(t('gems.click'))}</p></div>`;
+  }
+  async function loadGems(it) {
+    if (!GM.isGem(it)) { gems = null; return; }
+    if (!engine) { gems = { name: it.name, error: 'gems.noEngine' }; return; }
+    try { gems = { name: it.name, groups: GM.groupsWithGem(await engine.call('skills'), it.name).groups }; } catch { gems = { name: it.name, error: 'gems.noBuild' }; }
+  }
+
   function draw() {
     const it = parseItem(raw);
     if (!it) { root.innerHTML = ''; return; }
     const way = defs && M.isMap(it) ? M.parseItemText(raw, defs) : null;
-    root.innerHTML = way ? verdictHTML(way) : tilesHTML(it);
+    root.innerHTML = way ? verdictHTML(way) : tilesHTML(it).replace(/<\/div>$/, gemsHTML(it) + '</div>');
   }
 
   root.addEventListener('click', (e) => {
@@ -72,6 +96,15 @@ export function mount(root, { t, native }) {
       const id = tile.dataset.tile;
       if (id === 'craft') native.call('open_craft', { text: raw }).catch(() => {});
       else native.call('open_url', { url: id === 'wiki' ? wiki(main) : id === 'db' ? db(main) : db(modifiersPage(it)) + '#ModifiersCalc' }).catch(() => {});
+      native.call('item_hide').catch(() => {});
+      return;
+    }
+    const gb = e.target.closest('[data-gems]');
+    if (gb) {
+      // one click = one search: the group's gems in the game's search box (Ctrl+F, Ctrl+V when the quick regex pastes)
+      const x = gems?.groups?.[Number(gb.dataset.gems)];
+      const s = x && GM.buildSearches(GM.groupGemNames(x.group).map((n) => gameName(n))).searches[0];
+      if (s) native.call('regex_pick', { text: s, paste: quickCfg().autoPaste }).catch(() => {});
       native.call('item_hide').catch(() => {});
       return;
     }
@@ -95,6 +128,7 @@ export function mount(root, { t, native }) {
       const r = await toEnglishAsync(p.text, native);
       if (my === seq && r.pt) { raw = r.text; draw(); }
       // an emotion stack under the omnikey sets that emotion's count in Ferramentas → Unções (GdE 0.8.0 takeEmotionStack)
+      if (my === seq) { const it = parseItem(raw); if (GM.isGem(it)) { await loadGems(it); if (my === seq) draw(); } else gems = null; }
       const st = my === seq && emotionStack(raw);
       if (st) { const a = load('anoints.v1', {}); save('anoints.v1', { ...a, stock: { ...normalizeStock(a.stock), [st.emotion]: st.count } }); }
     },

@@ -2513,6 +2513,22 @@ local setKinds = {
 		copy = function(set) return copyTable(set) end },
 }
 
+-- Tree over the game (GdE 0.8.0 Alt+T): every tree spec with its allocated nodes and class start, so the overlay can
+-- colour what each tree adds, keeps and drops from the one before. Read only.
+function api.tree_specs()
+	local b = build()
+	local out = { active = b.treeTab.activeSpec, list = {} }
+	for i, spec in ipairs(b.treeTab.specList) do
+		local nodes = {}
+		for id in pairs(spec.allocNodes or {}) do nodes[#nodes + 1] = tonumber(id) end
+		table.sort(nodes)
+		local start = spec.curClass and spec.curClass.startNodeId
+		out.list[i] = { title = spec.title or "Default", nodes = nodes, classId = spec.curClassId or 0, start = start and tonumber(start) or nil,
+			ascendancy = spec.curAscendClassName ~= "None" and spec.curAscendClassName or nil }
+	end
+	return out
+end
+
 function api.sets()
 	local b = build()
 	local out = { tree = { active = b.treeTab.activeSpec, list = {} } }
