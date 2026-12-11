@@ -2,9 +2,9 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
-## Próxima versão
+## 0.9.0 (2026-12-11)
 
-Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e correções do Guia do Exilado 0.8.4.
+Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais as novidades do Guia do Exilado até a 0.8.5.
 
 - Planejador: árvore passiva da 1.0 com as 10 classes (Duelista e Sombra de volta) e as ascendências novas, como
   Abyssal Lich, Smith of Kitava e Disciple of Varashta. Cálculos do Path of Building 2 0.25.
