@@ -45,6 +45,7 @@ Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e co
   por cima do jogo com um som curto; F8 abre a lista das buscas. Cada busca fica 30 minutos ao vivo e um clique renova.
   Precisa estar logado no site de trade. Nada é comprado sem o seu clique.
 - Consulta de preço e Busca ao vivo: botão "Ir ao hideout" do vendedor (o mesmo botão do site), um clique por anúncio.
+- Builds prontas: nova build Shadow Assassin para a 1.0 (Zahduk), com guia de leveling e endgame, e o criador ChibaTTV.
 
 ## 0.8.0 (2026-12-07)
 

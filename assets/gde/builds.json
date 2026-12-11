@@ -1,11 +1,19 @@
 {
- "source": "Guia do Exilado 0.6.6 content/",
+ "source": "Guia do Exilado 0.8.5 content/",
  "creators": [
   {
    "id": "animeprincess",
    "name": "animeprincess",
    "youtube": "https://www.youtube.com/@anime.princess",
    "twitch": "https://www.twitch.tv/animeprincess",
+   "mobalytics": "",
+   "maxroll": ""
+  },
+  {
+   "id": "chibattv",
+   "name": "ChibaTTV",
+   "youtube": "https://www.youtube.com/@ChibaTTV",
+   "twitch": "https://www.twitch.tv/chibattv",
    "mobalytics": "",
    "maxroll": ""
   },
@@ -67,6 +75,34 @@
   }
  ],
  "builds": [
+  {
+   "id": "shadow-assassin",
+   "name": "Shadow Assassin",
+   "class": "Shadow",
+   "ascendancy": "Assassin",
+   "skill": "Shadow Assault",
+   "summary": "Duas adagas com Stealth e Shades: Blade of Night no clear e Shadow Assault nos chefes. Da campanha ao Endgame, com leveling em etapas.",
+   "purposes": [
+    "league-start",
+    "endgame"
+   ],
+   "languages": [
+    "pt-BR"
+   ],
+   "creator": "zahduk",
+   "image": "builds/assassin.webp",
+   "links": [
+    {
+     "type": "mobalytics",
+     "label": "Guia de leveling e endgame",
+     "url": "https://mobalytics.gg/poe-2/profile/zahduk-yrhbbw/builds/39bf2a83-9878-49cc-8038-c3293e1952be",
+     "labelEn": "Leveling and endgame guide"
+    }
+   ],
+   "league": "Conquerors of Wraeclast 1.0",
+   "playstyle": "Speed leveling",
+   "summaryEn": "Dual daggers with Stealth and Shades: Blade of Night to clear and Shadow Assault for bosses. From the campaign to the Endgame, with step-by-step leveling."
+  },
   {
    "id": "ice-shot",
    "name": "Ice Shot",

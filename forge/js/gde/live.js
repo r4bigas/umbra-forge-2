@@ -196,6 +196,7 @@ export function startLive(c) {
 
 // ---------------------------------------------------------------- Ferramentas → Busca ao vivo
 export function mountLive(host) {
+  lastError = ''; // an old refusal does not greet the next visit
   let draft = { url: '', name: '' };
   let busy = false;
   let note = '';

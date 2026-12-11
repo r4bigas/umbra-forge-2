@@ -14,7 +14,7 @@
       "name": "Guia do Exilado",
       "repo": "zahduk/guia-do-exilado",
       "kind": "port",
-      "ported": "0.7.0",
+      "ported": "0.8.5",
       "what": "Source of the Exilado tab (campaign, HUD, maps, regex, economy, guides, builds, craft, price check, alarms, macros, OBS). Port features and data changes."
     },
     {
@@ -22,7 +22,7 @@
       "name": "Exile-UI",
       "repo": "Lailloken/Exile-UI",
       "kind": "ideas",
-      "ported": "1.66.4",
+      "ported": "1.67.0",
       "what": "Ideas and data (act tracker, area and map data) that usually reach the app through Guia do Exilado. Port only game-data fixes that the app also has; skip AHK-specific features."
     },
     {
@@ -56,7 +56,7 @@
           "name": "Early Access Announcements"
         }
       ],
-      "ported": "2026-12-05",
+      "ported": "2026-12-07",
       "what": "The game itself. 'ported' is the date (yyyy-mm-dd) of the newest official patch note or announcement already reviewed. New game data (areas, campaign, items, mods, passive tree) usually reaches the app through PoB2 and Guia do Exilado; read the posts to know what to expect, and port directly only small data fixes the app owns (e.g. renamed areas or currency)."
     }
   ]
