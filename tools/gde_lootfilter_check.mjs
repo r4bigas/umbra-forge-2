@@ -350,8 +350,13 @@ test('view groups tiers by category with their look', () => {
 });
 
 test('online filter header', () => {
-  assert.deepEqual(readHeader(SAMPLE), { name: 'Sample Filter', realm: 'poe2', version: '0.1' });
-  assert.deepEqual(readHeader('Show\n\tSetFontSize 30\n'), { name: '', realm: '', version: '' });
+  assert.deepEqual(readHeader(SAMPLE), { name: 'Sample Filter', realm: 'poe2', version: '0.1', strictness: '', style: '' });
+  assert.deepEqual(readHeader('Show\n\tSetFontSize 30\n'), { name: '', realm: '', version: '', strictness: '', style: '' });
+  // GdE 0.8.2: NeverSink's strictness and style from FilterBlade; other authors' TYPE lines are ignored
+  const ns = readHeader('#name:X\n# TYPE:  2-SEMI-STRICT\n# STYLE:  default\n');
+  assert.equal(ns.strictness, '2-SEMI-STRICT');
+  assert.equal(ns.style, 'DEFAULT');
+  assert.equal(readHeader('# TYPE: CUSTOM\n# STYLE: X\n').strictness, '');
 });
 
 test('a tier with an indented header can be switched off and on again', () => {
@@ -433,6 +438,48 @@ test('screen groups, change text, move targets and reset', () => {
   assert.equal(L.sizeClass({ fontSize: 45 }), 'fs-xl');
   assert.equal(L.sizeClass({}), 'fs-sm');
   assert.ok(L.lookOf({ text: [255, 0, 0, 255] }).startsWith('color:rgba(255, 0, 0, 1.00)'));
+});
+
+// GdE 0.8.1/0.8.2: sound per tier, look changes, copy/paste of a tier's look, earlier rules that take items first
+test('sound, look and overrides', () => {
+  const text = [
+    'Show # $type->campaign $tier->early', '\tAreaLevel <= 64', '\tBaseType == "Iron Ring"', '\tPlayAlertSoundPositional 2 200', '\tSetFontSize 30', '',
+    'Show # $type->rings $tier->t1', '\tBaseType == "Iron Ring" "Gold Ring"', '\tPlayAlertSound 1 300', '\tCustomAlertSound "x.mp3" 100', '\tMinimapIcon 0 Red Star', '\tPlayEffect Red Temp', '',
+  ].join('\n');
+  const f = parseFilter(text);
+  const view = L.buildView(f);
+  const tiers = view.categories.flatMap((c) => c.tiers);
+  const t1 = tiers.find((t) => t.tier === 't1');
+  assert.deepEqual(t1.style.customSound, { file: 'x.mp3', volume: 100 });
+  assert.equal(t1.overrides.length, 1, 'the campaign rule takes Iron Ring first');
+  assert.deepEqual(t1.overrides[0].bases, ['Iron Ring']);
+  assert.deepEqual(L.situationOf(t1.overrides[0].when[0]), { key: 'lf.ov.campaign', n: 64 });
+  const target = { type: 'rings', tier: 't1' };
+  const one = L.applyIntents(f, [L.validateIntent({ type: 'set-sound', target, sound: { kind: 'game', id: 6, volume: 200 } })]);
+  const out = serializeFilter(one.filter);
+  assert.ok(/\tPlayAlertSound 6 200\n\tMinimapIcon/.test(out) && !/CustomAlertSound/.test(out), 'one alert, in place of the first');
+  const pos = serializeFilter(L.applyIntents(f, [{ type: 'set-sound', target: { type: 'campaign', tier: 'early' }, sound: { kind: 'game', id: 3, volume: 300 } }]).filter);
+  assert.ok(/PlayAlertSoundPositional 3 300/.test(pos), 'positional stays positional');
+  const off = serializeFilter(L.applyIntents(f, [{ type: 'set-sound', target, sound: null }]).filter);
+  assert.ok(!/AlertSound/.test(off.split('$tier->t1')[1]));
+  assert.equal(L.validateIntent({ type: 'set-sound', target, sound: { kind: 'custom', file: '../x.mp3', volume: 100 } }), null, 'no paths');
+  assert.equal(L.validateIntent({ type: 'set-sound', target, sound: { kind: 'game', id: 17, volume: 100 } }), null);
+  assert.ok(L.validateIntent({ type: 'set-action', target, action: 'MinimapIcon', values: ['-1'] }));
+  const noIcon = L.buildView(L.applyIntents(f, [{ type: 'set-action', target, action: 'MinimapIcon', values: ['-1'] }, { type: 'set-action', target, action: 'PlayEffect', values: ['None'] }]).filter);
+  const st = noIcon.categories.flatMap((c) => c.tiers).find((t) => t.tier === 't1').style;
+  assert.ok(!st.minimap && !st.effect, 'switched off');
+  assert.deepEqual(L.colorValues('#ff8000', 128), ['255', '128', '0', '128']);
+  assert.equal(L.toHex([255, 128, 0]), '#ff8000');
+  assert.equal(L.toPercent([0, 0, 0, 255]), 100);
+  const early = tiers.find((t) => t.tier === 'early');
+  const paste = L.pasteIntents(t1.style, early);
+  assert.ok(paste.some((i) => i.type === 'set-action' && i.action === 'MinimapIcon' && i.values.join(' ') === '0 Red Star'));
+  assert.ok(paste.some((i) => i.type === 'set-action' && i.action === 'SetFontSize' && i.values.length === 0), 'font size removed: source has none');
+  assert.ok(paste.some((i) => i.type === 'set-sound' && i.sound.id === 1));
+  assert.equal(L.withoutLook([...paste, { type: 'set-visibility', target: { type: 'campaign', tier: 'early' }, visibility: 'Hide' }], { type: 'campaign', tier: 'early' }).length, 1);
+  assert.equal(L.describeIntent({ type: 'set-sound', sound: { kind: 'game', id: 2, volume: 300 } }).key, 'lf.chg.soundGame');
+  assert.equal(L.describeIntent({ type: 'set-action', action: 'PlayEffect', values: ['None'] }).key, 'lf.chg.beamOff');
+  assert.equal(L.intentKey({ type: 'set-sound', target }), 'sound|rings|t1');
 });
 
 console.log(errors ? `\n${errors} de ${checked} testes falharam.` : `gde lootfilter check: ok (${checked} testes)`);

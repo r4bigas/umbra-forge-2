@@ -302,8 +302,25 @@ const ACTION_RULES = {
   SetFontSize: (v) => v.length === 1 && intIn(1, 100)(v[0]),
   PlayAlertSound: (v) => (v.length === 1 || v.length === 2) && intIn(1, 16)(v[0]) && (v.length === 1 || intIn(0, 300)(v[1])),
   PlayEffect: (v) => (v.length === 1 || (v.length === 2 && v[1] === 'Temp')) && WORD_RE.test(v[0]),
-  MinimapIcon: (v) => v.length === 3 && intIn(0, 2)(v[0]) && WORD_RE.test(v[1]) && WORD_RE.test(v[2]),
+  // `-1` switches off an icon an earlier block with Continue gave the item (GdE 0.8.2).
+  MinimapIcon: (v) => (v.length === 1 && v[0] === '-1') || (v.length === 3 && intIn(0, 2)(v[0]) && WORD_RE.test(v[1]) && WORD_RE.test(v[2])),
 };
+
+// ---- alert sounds (GdE 0.8.1 set-sound): one per tier, a game sound 1–16 or a file next to the filter
+const SOUND_KEYS = ['PlayAlertSound', 'PlayAlertSoundPositional', 'CustomAlertSound', 'CustomAlertSoundOptional'];
+const SOUND_IDS = 16;
+const VOLUME_MAX = 300;
+// the game looks for custom sounds next to the filter: a plain file name, never a path
+const SOUND_FILE_RE = /^[^\\/:*?"<>|\u0000-\u001f]{1,100}\.(mp3|wav|ogg)$/i;
+export const isSoundFile = (f) => typeof f === 'string' && SOUND_FILE_RE.test(f) && !f.startsWith('.') && f.trim() === f;
+const volumeOk = (v) => Number.isInteger(v) && v >= 0 && v <= VOLUME_MAX;
+function cleanSound(raw) {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== 'object' || !volumeOk(raw.volume)) return undefined;
+  if (raw.kind === 'game' && Number.isInteger(raw.id) && raw.id >= 1 && raw.id <= SOUND_IDS) return { kind: 'game', id: raw.id, volume: raw.volume };
+  if (raw.kind === 'custom' && isSoundFile(raw.file)) return { kind: 'custom', file: raw.file, volume: raw.volume, ...(raw.optional === true ? { optional: true } : {}) };
+  return undefined;
+}
 
 const isName = (v) => typeof v === 'string' && NAME_RE.test(v);
 const cleanTarget = (t) => (t && typeof t === 'object' && isName(t.type) && isName(t.tier) ? { type: t.type, tier: t.tier } : null);
@@ -343,6 +360,10 @@ function validateIntent(raw) {
       const values = Array.isArray(raw.values) ? raw.values.map(String) : null;
       if (!rule || !values || (values.length && !rule(values))) return null;
       return { type: raw.type, target, action: raw.action, values };
+    }
+    case 'set-sound': {
+      const sound = cleanSound(raw.sound);
+      return sound === undefined ? null : { type: raw.type, target, sound };
     }
     default:
       return null;
@@ -489,9 +510,26 @@ function applyOne(filter, intent) {
       const at = continueAt > 0 ? continueAt : block.lines.length;
       return put(insertLine(block, at, formatLine(newLinePrefix(block), intent.action, '', intent.values, false)));
     }
+    case 'set-sound':
+      return put(withSound(block, intent.sound));
     default:
       return { reason: 'unknown' };
   }
+}
+
+/** One alert per tier: every sound line goes and the chosen one takes the place of the first (positional stays positional). */
+function withSound(block, sound) {
+  const found = block.actions.filter((a) => SOUND_KEYS.includes(a.key));
+  let next = block;
+  for (const a of [...found].sort((x, y) => y.line - x.line)) next = removeLine(next, a.line);
+  if (!sound) return next;
+  const positional = found.length > 0 && found[0].key === 'PlayAlertSoundPositional';
+  const line = sound.kind === 'game'
+    ? formatLine(newLinePrefix(next), positional ? 'PlayAlertSoundPositional' : 'PlayAlertSound', '', [String(sound.id), String(sound.volume)], false)
+    : formatLine(newLinePrefix(next), sound.optional ? 'CustomAlertSoundOptional' : 'CustomAlertSound', '', [sound.file], true) + ' ' + sound.volume;
+  const continueAt = next.lines.findIndex((l, i) => i > 0 && (parseBodyLine(l.text, next.enabled) || {}).key === 'Continue');
+  const at = found.length ? Math.min(found[0].line, next.lines.length) : continueAt > 0 ? continueAt : next.lines.length;
+  return insertLine(next, at, line);
 }
 
 function applyIntents(filter, intents) {
@@ -503,6 +541,80 @@ function applyIntents(filter, intents) {
     else unresolved.push({ index, intent, reason: result.reason });
   });
   return { filter: current, unresolved };
+}
+
+// ---------------------------------------------------------------- GdE 0.8.2 filter-overrides.cjs
+// The game uses the first rule that fits; only area and stack rules are reported, other conditions pick special items.
+const SITUATIONS = new Set(['AreaLevel', 'StackSize']);
+const ALLOWED_OV = new Set(['BaseType', 'Class', ...SITUATIONS]);
+// lists that exclude (`!=`) name items the rule does not take
+const valuesOf = (block, key) => block.conditions.filter((c) => c.key === key && c.op !== '!=').flatMap((c) => c.values);
+const numberConditions = (block, key) =>
+  block.conditions.filter((c) => c.key === key && /^\d+$/.test(c.values[0] || '')).map((c) => ({ key, op: c.op || '=', value: Number(c.values[0]) }));
+function rangeOf(conditions) {
+  let min = 0;
+  let max = Infinity;
+  for (const { op, value } of conditions) {
+    if (op === '>=') min = Math.max(min, value);
+    else if (op === '>') min = Math.max(min, value + 1);
+    else if (op === '<=') max = Math.min(max, value);
+    else if (op === '<') max = Math.min(max, value - 1);
+    else if (op === '=' || op === '==') [min, max] = [Math.max(min, value), Math.min(max, value)];
+  }
+  return [min, max];
+}
+const canMeet = (a, b) => [...SITUATIONS].every((key) => { const [min, max] = rangeOf([...numberConditions(a, key), ...numberConditions(b, key)]); return min <= max; });
+function sameClass(a, b) {
+  const x = valuesOf(a, 'Class');
+  const y = valuesOf(b, 'Class');
+  return !x.length || !y.length || x.some((v) => y.some((w) => v.includes(w) || w.includes(v)));
+}
+// a rule with only these conditions takes every drop of its items in its situations
+const isPlainRule = (block) => block.enabled && !block.hasContinue && block.conditions.every((c) => ALLOWED_OV.has(c.key));
+const isSituational = (block) => !!block.tag && block.conditions.some((c) => SITUATIONS.has(c.key));
+function ruleOf(block, position) {
+  const lists = block.conditions.filter((c) => c.key === 'BaseType' && c.op !== '!=');
+  const exact = new Set(lists.filter((c) => c.op === '==').flatMap((c) => c.values));
+  const partial = lists.filter((c) => c.op !== '==').flatMap((c) => c.values);
+  return { block, position, takes: (base) => exact.has(base) || partial.some((v) => base.includes(v)), when: [...SITUATIONS].flatMap((key) => numberConditions(block, key)) };
+}
+// true when an even earlier rule takes this item in every situation where `rule` could have taken it from the tier
+function neverReached(plain, rule, tier, base) {
+  const classes = [...valuesOf(rule.block, 'Class'), ...valuesOf(tier, 'Class')];
+  return plain.slice(0, rule.position).some((first) => {
+    if (!first.takes(base)) return false;
+    const own = valuesOf(first.block, 'Class');
+    if (own.length && !own.some((v) => classes.some((w) => v.includes(w) || w.includes(v)))) return false;
+    return [...SITUATIONS].every((key) => {
+      const [low, high] = rangeOf(numberConditions(first.block, key));
+      const [min, max] = rangeOf([...numberConditions(rule.block, key), ...numberConditions(tier, key)]);
+      return low <= min && high >= max;
+    });
+  });
+}
+/** For each block (by its position), the earlier rules that get some of its items first ({ type, tier, visibility, bases, when }). */
+export function overridesFor(blocks) {
+  const plain = [];
+  const earlier = [];
+  return blocks.map((block) => {
+    const bases = [...new Set(valuesOf(block, 'BaseType'))];
+    const found = [];
+    for (const rule of bases.length ? earlier : []) {
+      const { type, tier } = rule.block.tag;
+      // same `$type`: a ladder the player sees side by side (gold piles), not a surprise
+      if (type === block.tag?.type) continue;
+      const matching = bases.filter(rule.takes);
+      if (!matching.length || !sameClass(rule.block, block) || !canMeet(rule.block, block)) continue;
+      const taken = matching.filter((base) => !neverReached(plain, rule, block, base));
+      if (taken.length) found.push({ type, tier, visibility: rule.block.visibility, bases: taken, when: rule.when });
+    }
+    if (isPlainRule(block)) {
+      const rule = ruleOf(block, plain.length);
+      plain.push(rule);
+      if (isSituational(block)) earlier.push(rule);
+    }
+    return found;
+  });
 }
 
 // ---------------------------------------------------------------- GdE filter-view.cjs
@@ -518,15 +630,17 @@ function styleOf(block) {
     else if (a.key === 'SetFontSize') style.fontSize = Number(v[0]);
     else if (a.key === 'PlayAlertSound' || a.key === 'PlayAlertSoundPositional')
       style.sound = { id: Number(v[0]), volume: v[1] === undefined ? null : Number(v[1]) };
-    else if (a.key === 'CustomAlertSound' || a.key === 'CustomAlertSoundOptional') style.customSound = true;
-    else if (a.key === 'PlayEffect') style.effect = { color: v[0], temp: v[1] === 'Temp' };
-    else if (a.key === 'MinimapIcon') style.minimap = { size: Number(v[0]), color: v[1], shape: v[2] };
+    else if (a.key === 'CustomAlertSound' || a.key === 'CustomAlertSoundOptional')
+      style.customSound = { file: String(v[0] || ''), volume: v[1] === undefined ? null : Number(v[1]), ...(a.key === 'CustomAlertSoundOptional' ? { optional: true } : {}) };
+    else if (a.key === 'PlayEffect' && v[0] !== 'None') style.effect = { color: v[0], temp: v[1] === 'Temp' };
+    else if (a.key === 'MinimapIcon' && v[0] !== '-1') style.minimap = { size: Number(v[0]), color: v[1], shape: v[2] };
   }
   return style;
 }
 
-function tierOf(block, order) {
+function tierOf(block, order, overrides = []) {
   return {
+    ...(overrides.length ? { overrides } : {}),
     order,
     type: block.tag.type,
     tier: block.tag.tier,
@@ -547,6 +661,7 @@ function tierOf(block, order) {
 function buildView(filter) {
   const byId = new Map();
   let untagged = 0;
+  const overrides = overridesFor(filter.blocks);
   filter.blocks.forEach((block, order) => {
     if (!block.tag) {
       untagged++;
@@ -554,20 +669,28 @@ function buildView(filter) {
     }
     const id = block.tag.type.split('->')[0];
     if (!byId.has(id)) byId.set(id, { id, tiers: [] });
-    byId.get(id).tiers.push(tierOf(block, order));
+    byId.get(id).tiers.push(tierOf(block, order, overrides[order]));
   });
   return { categories: [...byId.values()], untagged };
 }
 
 // ---------------------------------------------------------------- GdE filter-paths.cjs (header only)
-const HEADER_LINES = 20;
+const HEADER_LINES = 30;
+// NeverSink writes the strictness and style chosen on FilterBlade as `# TYPE:  2-SEMI-STRICT` and `# STYLE:  DEFAULT` (GdE 0.8.2).
+const PICKS = { TYPE: 'strictness', STYLE: 'style' };
+const PICK_RE = /^#\s*(TYPE|STYLE):\s*([A-Za-z0-9-]{1,30})\s*$/;
 function readHeader(text) {
-  const header = { name: '', realm: '', version: '' };
+  const header = { name: '', realm: '', version: '', strictness: '', style: '' };
   const lines = String(text || '').split('\n', HEADER_LINES);
   for (const raw of lines) {
-    const m = /^#(name|realm|version):(.*)$/.exec(raw.replace(/\r$/, ''));
+    const line = raw.replace(/\r$/, '');
+    const m = /^#(name|realm|version):(.*)$/.exec(line);
     if (m && !header[m[1]]) header[m[1]] = m[2].trim();
+    const p = PICK_RE.exec(line);
+    if (p && !header[PICKS[p[1]]]) header[PICKS[p[1]]] = p[2].toUpperCase();
   }
+  // other authors may write their own `# TYPE:`; only NeverSink's numbered strictness (and its style) is shown
+  if (!/^\d-/.test(header.strictness)) { header.strictness = ''; header.style = ''; }
   return header;
 }
 
@@ -585,6 +708,8 @@ function intentKey(i) {
       return `threshold|${at}|${i.condition}`;
     case 'set-action':
       return `action|${at}|${i.action}`;
+    case 'set-sound':
+      return `sound|${at}`;
     default:
       return `${i.type}|${at}`;
   }
@@ -757,9 +882,91 @@ export function describeIntent(i) {
     case 'remove-base': return { key: 'lf.chg.remove', params: { base: i.base } };
     case 'add-base': return { key: 'lf.chg.add', params: { base: i.base } };
     case 'set-threshold': return { key: 'lf.chg.threshold', params: { cond: i.condition, op: i.operator, value: String(i.value) } };
+    case 'set-action': return { key: lookChangeKey(i.action, i.values), params: { value: i.values[0] ?? '' } };
+    case 'set-sound':
+      if (!i.sound) return { key: 'lf.chg.soundOff', params: {} };
+      return i.sound.kind === 'game'
+        ? { key: 'lf.chg.soundGame', params: { n: String(i.sound.id), vol: String(i.sound.volume) } }
+        : { key: 'lf.chg.soundCustom', params: { file: i.sound.file, vol: String(i.sound.volume) } };
     default: return { key: 'lf.chg.look', params: {} };
   }
 }
+
+function lookChangeKey(action, values) {
+  switch (action) {
+    case 'SetTextColor': return 'lf.chg.textColor';
+    case 'SetBorderColor': return 'lf.chg.borderColor';
+    case 'SetBackgroundColor': return 'lf.chg.backgroundColor';
+    case 'SetFontSize': return values.length ? 'lf.chg.fontSize' : 'lf.chg.look';
+    case 'PlayEffect': return !values.length || values[0] === 'None' ? 'lf.chg.beamOff' : 'lf.chg.beam';
+    case 'MinimapIcon': return !values.length || values[0] === '-1' ? 'lf.chg.iconOff' : 'lf.chg.icon';
+    default: return 'lf.chg.look';
+  }
+}
+
+/** A condition of an earlier rule, as a sentence key ({ key, n }). The campaign ends at area level 64 (GdE 0.8.2). */
+export function situationOf(w) {
+  const upTo = w.op === '<=' || w.op === '<';
+  const from = w.op === '>=' || w.op === '>';
+  const not = w.op === '!=' || w.op === '!';
+  const n = w.op === '<' ? w.value - 1 : w.op === '>' ? w.value + 1 : w.value;
+  const side = upTo ? 'UpTo' : from ? 'From' : not ? 'Not' : 'Exact';
+  if (w.key === 'StackSize') return { key: 'lf.ov.stack' + side, n };
+  return { key: upTo && n === 64 ? 'lf.ov.campaign' : 'lf.ov.area' + side, n };
+}
+
+// ---------------------------------------------------------------- GdE 0.8.2 lootfilter-look.ts (appearance panel)
+export const GAME_SOUNDS = Array.from({ length: 16 }, (_, i) => i + 1);
+/** Same three steps as the Exile-UI volume buttons; the game goes up to 300. */
+export const VOLUMES = [100, 200, 300];
+export const DEFAULT_VOLUME = 300;
+export const FONT_MIN = 18;
+export const FONT_MAX = 45;
+/** What the game uses when a tier sets no size. */
+export const FONT_DEFAULT = 32;
+export const COLOR_PARTS = [
+  { part: 'text', action: 'SetTextColor', labelKey: 'lf.look.text', fallback: [200, 200, 200, 255] },
+  { part: 'border', action: 'SetBorderColor', labelKey: 'lf.look.border', fallback: [200, 200, 200, 255] },
+  { part: 'background', action: 'SetBackgroundColor', labelKey: 'lf.look.background', fallback: [0, 0, 0, 180] },
+];
+export const MINIMAP_SIZES = [0, 1, 2];
+const clampByte = (n) => Math.max(0, Math.min(255, Math.round(n)));
+export const toHex = (color) => '#' + color.slice(0, 3).map((n) => clampByte(n).toString(16).padStart(2, '0')).join('');
+export const toPercent = (color) => Math.round(((color[3] ?? 255) / 255) * 100);
+export const alphaOf = (percent) => clampByte((percent / 100) * 255);
+export function colorValues(hex, alpha) {
+  const rgb = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  return [...rgb, clampByte(alpha)].map(String);
+}
+export const effectValues = (effect) => (effect ? (effect.temp ? [effect.color, 'Temp'] : [effect.color]) : ['None']);
+export const minimapValues = (icon) => (icon ? [String(icon.size), icon.color, icon.shape] : ['-1']);
+/** The tier's alert as a set-sound value, or null. */
+export function soundOf(style, defaultVolume = DEFAULT_VOLUME) {
+  if (style.sound) return { kind: 'game', id: style.sound.id, volume: style.sound.volume ?? defaultVolume };
+  const custom = style.customSound;
+  if (!custom) return null;
+  return { kind: 'custom', file: custom.file, volume: custom.volume ?? defaultVolume, ...(custom.optional ? { optional: true } : {}) };
+}
+// the online filter may use sounds the app cannot write back (other ids, files in folders)
+const writableSound = (s) => !s || (s.kind === 'game' ? Number.isInteger(s.id) && s.id >= 1 && s.id <= 16 : isSoundFile(s.file));
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** Pasting one tier's look on another: only what differs; a setting neither tier has is never written. */
+export function pasteIntents(source, tier) {
+  const target = { type: tier.type, tier: tier.tier };
+  const current = tier.style || {};
+  const action = (name, values) => ({ type: 'set-action', target, action: name, values });
+  const out = [];
+  for (const { part, action: name } of COLOR_PARTS) if (!sameJson(source[part], current[part])) out.push(action(name, (source[part] ?? []).map(String)));
+  if (source.fontSize !== current.fontSize) out.push(action('SetFontSize', source.fontSize ? [String(source.fontSize)] : []));
+  if (!sameJson(source.effect, current.effect)) out.push(action('PlayEffect', effectValues(source.effect)));
+  if (!sameJson(source.minimap, current.minimap)) out.push(action('MinimapIcon', minimapValues(source.minimap)));
+  const sound = soundOf(source);
+  if (writableSound(sound) && !sameJson(sound, soundOf(current))) out.push({ type: 'set-sound', target, sound });
+  return out;
+}
+const LOOK_TYPES = new Set(['set-action', 'set-sound']);
+/** The changes without this tier's look (GdE withoutLook: "back to the filter's look"). */
+export const withoutLook = (list, target) => (list || []).filter((i) => !(LOOK_TYPES.has(i.type) && i.target.type === target.type && i.target.tier === target.tier));
 
 const rgba = (c, fallback) => (Array.isArray(c) && c.length >= 3 ? `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${c.length > 3 ? (c[3] / 255).toFixed(2) : 1})` : fallback);
 

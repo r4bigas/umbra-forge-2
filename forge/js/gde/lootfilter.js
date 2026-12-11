@@ -25,7 +25,11 @@ let st = L.cleanStore(load(STORE, null));
 const S = {
   list: null, base: null, baseKey: '', open: '', query: '', busy: false, error: '', toast: '', loaded: false,
   opened: new Set(), adding: {}, folderDraft: '', folderBad: false, menu: null, drag: null, sending: false,
+  header: null, // NeverSink strictness/style of the followed filter (GdE 0.8.2)
+  lookClip: null, // a tier's look copied to paste on another (GdE 0.8.2)
 };
+// names the community already knows; the others are just "Som N" (GdE 0.8.1)
+const NAMED_SOUNDS = new Set([1, 2, 3, 5, 6]);
 let toastTimer = null;
 let sentOff = null;
 
@@ -73,6 +77,7 @@ export function mountLootfilter(host, { t, native, locale }) {
     if (S.baseKey === key && S.base) return;
     const text = await native.call('filter_read', { dir: S.list.gameDir, file: a.file });
     S.base = L.parseFilter(String(text));
+    S.header = L.readHeader(String(text));
     S.baseKey = key;
     if (!S.open) S.open = view().groups[0]?.id ?? CHANGES;
   }
@@ -249,7 +254,7 @@ export function mountLootfilter(host, { t, native, locale }) {
             <datalist id="${listId}">${namesFor(x.type).map((n) => `<option value="${esc(n)}">`).join('')}</datalist></div>`
         : '';
       const rules = x.thresholds.length ? `<p class="lf-rules">${esc(t('lf.rules'))}: ${x.thresholds.map((r) => `<code>${esc(r.key)} ${esc(r.op)} ${esc(r.value)}</code>`).join(' ')}</p>` : '';
-      body = `<div class="lf-body">${cards}${add}${rules}</div>`;
+      body = `<div class="lf-body">${overridesHTML(x)}${cards}${add}${rules}${x.editable && x.enabled ? lookHTML(x) : ''}</div>`;
     }
     return `<section class="lf-tier${open ? ' open' : ''}${x.enabled ? '' : ' off'}${x.visibility === 'Hide' ? ' hidden' : ''}" data-tier="${esc(id)}">
       <header class="lf-head">${head}
@@ -257,6 +262,106 @@ export function mountLootfilter(host, { t, native, locale }) {
           <span class="lf-name">${esc(L.tierName(x.type, x.tier))}</span><span class="lf-peek">${peek}${more}</span><span class="lf-marks">${marks}</span>
           <span class="lf-preview ${L.sizeClass(s)}" style="${look(x)}">${esc(x.bases[0] ? name(x.bases[0]) : L.tierName(x.type, x.tier))}</span>${gi(open ? 'chevronDown' : 'chevronRight', 16)}
         </button></header>${body}</section>`;
+  }
+
+  // ---- appearance panel (GdE 0.8.1/0.8.2 lootfilter-look / lootfilter-sound)
+  function lookHTML(x) {
+    const id = esc(L.tierId(x));
+    const s = x.style || {};
+    const sel = (look, options, value, label) => `<select data-look="${look}" data-id="${id}" aria-label="${esc(label)}">${options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const colors = L.COLOR_PARTS.map((p) => {
+      const c = s[p.part] ?? p.fallback;
+      return `<label class="lf-lk"><span>${esc(t(p.labelKey))}</span><input type="color" data-look="color" data-part="${p.part}" data-id="${id}" value="${L.toHex(c)}" aria-label="${esc(t(p.labelKey))}">
+        <input type="range" min="0" max="100" data-look="alpha" data-part="${p.part}" data-id="${id}" value="${L.toPercent(c)}" title="${esc(t('lf.look.opacity'))} ${L.toPercent(c)}%" aria-label="${esc(t('lf.look.opacity'))}">
+        ${s[p.part] ? '' : `<small class="muted">${esc(t('lf.look.noColor'))}</small>`}</label>`;
+    }).join('');
+    const font = s.fontSize ?? L.FONT_DEFAULT;
+    const gameColors = Object.keys(L.GAME_COLORS);
+    const beam = sel('beam', [['', t('lf.look.noBeam')], ...gameColors.map((c) => [c, c])], s.effect?.color ?? '', t('lf.beam'));
+    const icon = [
+      sel('iconSize', [['', t('lf.look.noIcon')], ...L.MINIMAP_SIZES.map((n) => [n, t('lf.look.icon' + n)])], s.minimap ? s.minimap.size : '', t('lf.look.iconSize')),
+      s.minimap ? sel('iconColor', gameColors.map((c) => [c, c]), s.minimap.color, t('lf.look.iconColor')) : '',
+      s.minimap ? sel('iconShape', Object.keys(L.MINIMAP_SHAPES).map((k) => [k, `${L.MINIMAP_SHAPES[k]} ${k}`]), s.minimap.shape, t('lf.minimap')) : '',
+    ].join('');
+    const snd = L.soundOf(s);
+    const soundOpts = [['', t('lf.snd.none')], ...L.GAME_SOUNDS.map((n) => [n, NAMED_SOUNDS.has(n) ? t('lf.snd.named', { n, name: t('lf.snd.name' + n) }) : t('lf.snd.game', { n })]),
+      ...(snd?.kind === 'custom' ? [['custom', t('lf.snd.custom', { file: snd.file })]] : [])];
+    const sound = sel('sound', soundOpts, snd ? (snd.kind === 'game' ? snd.id : 'custom') : '', t('lf.snd.title'))
+      + (snd ? sel('volume', L.VOLUMES.map((v) => [v, t('lf.snd.vol' + v)]), L.VOLUMES.includes(snd.volume) ? snd.volume : '', t('lf.snd.volume')) : '');
+    const changed = intents().some((i) => (i.type === 'set-action' || i.type === 'set-sound') && i.target.type === x.type && i.target.tier === x.tier);
+    return `<details class="lf-look"${S.lookOpen === L.tierId(x) ? ' open' : ''} data-look-panel="${id}"><summary>${gi('sliders', 15)} ${esc(t('lf.look.title', { tier: tierLabel(x.type, x.tier) }))}</summary>
+      ${x.hasContinue ? `<p class="muted small">${esc(t('lf.look.continue'))}</p>` : ''}
+      <div class="lf-look-grid">${colors}
+        <label class="lf-lk"><span>${esc(t('lf.look.size'))}</span><input type="range" min="${L.FONT_MIN}" max="${L.FONT_MAX}" data-look="font" data-id="${id}" value="${font}" aria-label="${esc(t('lf.look.size'))}"><small>${font}</small></label>
+        <label class="lf-lk"><span>${esc(t('lf.beam'))}</span>${beam}${s.effect ? `<label class="lf-ck"><input type="checkbox" data-look="beamTemp" data-id="${id}" ${s.effect.temp ? 'checked' : ''}> ${esc(t('lf.look.temp'))}</label>` : ''}</label>
+        <label class="lf-lk"><span>${esc(t('lf.minimap'))}</span>${icon}</label>
+        <label class="lf-lk"><span>${esc(t('lf.snd.title'))}</span>${sound}</label>
+      </div>
+      <div class="lf-row">
+        <button type="button" class="btn sm ghost" data-act="lookCopy" data-id="${id}">${gi('copy', 14)} ${esc(t('lf.look.copy'))}</button>
+        <button type="button" class="btn sm ghost" data-act="lookPaste" data-id="${id}" ${S.lookClip ? '' : 'disabled'}>${gi('edit', 14)} ${esc(t('lf.look.paste'))}</button>
+        <button type="button" class="btn sm ghost" data-act="lookReset" data-id="${id}" title="${esc(t('lf.look.resetTip'))}" ${changed ? '' : 'disabled'}>${gi('reset', 14)} ${esc(t('lf.look.reset'))}</button>
+      </div></details>`;
+  }
+
+  /** Earlier rules that take some of this tier's items first, e.g. in the campaign (GdE 0.8.2 lootfilter-overrides). */
+  function overridesHTML(x) {
+    if (!x.overrides?.length) return '';
+    const snd = L.soundOf(x.style || {});
+    const lines = x.overrides.map((o) => {
+      const when = o.when.length ? o.when.map((w) => { const s = L.situationOf(w); return t(s.key, { n: s.n }); }).join(t('lf.ov.and')) : t('lf.ov.always');
+      const shown = o.bases.slice(0, 3).map(name).join(', ') + (o.bases.length > 3 ? ' ' + t('lf.ov.more', { n: o.bases.length - 3 }) : '');
+      const rule = tierLabel(o.type, o.tier);
+      const other = findTier(L.tierId(o));
+      const same = snd && other?.editable && other.visibility !== 'Hide' && JSON.stringify(L.soundOf(other.style || {})) !== JSON.stringify(snd);
+      return `<li>${esc(t(o.visibility === 'Hide' ? 'lf.ov.lineHides' : 'lf.ov.line', { when: when.replace(/^./, (c) => c.toUpperCase()), rule, items: shown }))}
+        ${same ? `<button type="button" class="linkish" data-act="ovSound" data-id="${esc(L.tierId(x))}" data-to="${esc(L.tierId(o))}" title="${esc(t('lf.ov.allItems'))}">${esc(t('lf.ov.sound'))}</button>` : ''}</li>`;
+    }).join('');
+    return `<div class="lf-ov">${gi('info', 15)}<div><p>${esc(t('lf.ov.title'))}</p><ul>${lines}</ul></div></div>`;
+  }
+
+  /** A look control changed: one set-action or set-sound change for the tier. */
+  function lookChange(el) {
+    const x = findTier(el.dataset.id);
+    if (!x) return;
+    const s = x.style || {};
+    const target = { type: x.type, tier: x.tier };
+    const action = (name, values) => edit({ type: 'set-action', target, action: name, values });
+    S.lookOpen = L.tierId(x);
+    const box = el.closest('[data-look-panel]');
+    switch (el.dataset.look) {
+      case 'color': case 'alpha': {
+        const p = L.COLOR_PARTS.find((c) => c.part === el.dataset.part);
+        const hex = box.querySelector(`[data-look="color"][data-part="${p.part}"]`).value;
+        const pct = Number(box.querySelector(`[data-look="alpha"][data-part="${p.part}"]`).value);
+        return action(p.action, L.colorValues(hex, L.alphaOf(pct)));
+      }
+      case 'font': return action('SetFontSize', [String(Math.max(L.FONT_MIN, Math.min(L.FONT_MAX, Number(el.value) || L.FONT_DEFAULT)))]);
+      case 'beam': return action('PlayEffect', L.effectValues(el.value ? { color: el.value, temp: !!s.effect?.temp } : null));
+      case 'beamTemp': return action('PlayEffect', L.effectValues(s.effect ? { ...s.effect, temp: el.checked } : null));
+      case 'iconSize': return action('MinimapIcon', L.minimapValues(el.value === '' ? null : { size: Number(el.value), color: s.minimap?.color ?? 'White', shape: s.minimap?.shape ?? 'Circle' }));
+      case 'iconColor': return s.minimap && action('MinimapIcon', L.minimapValues({ ...s.minimap, color: el.value }));
+      case 'iconShape': return s.minimap && action('MinimapIcon', L.minimapValues({ ...s.minimap, shape: el.value }));
+      case 'sound': {
+        const cur = L.soundOf(s);
+        if (el.value === 'custom') return;
+        const sound = el.value === '' ? null : { kind: 'game', id: Number(el.value), volume: cur?.volume && L.VOLUMES.includes(cur.volume) ? cur.volume : L.DEFAULT_VOLUME };
+        return edit({ type: 'set-sound', target, sound });
+      }
+      case 'volume': {
+        const cur = L.soundOf(s);
+        return cur && edit({ type: 'set-sound', target, sound: { ...cur, volume: Number(el.value) } });
+      }
+      default:
+    }
+  }
+
+  /** Several changes at once (paste, same sound), each through the same rules as one edit. */
+  function editAll(list) {
+    if (S.busy || !S.base) return;
+    let next = intents();
+    for (const i of list) { const n = L.editIntents(S.base, next, i); if (n) next = n; }
+    setIntents(next); paint();
   }
 
   function groupHTML(g, v) {
@@ -349,7 +454,7 @@ export function mountLootfilter(host, { t, native, locale }) {
         <button type="button" class="btn ghost sm" data-act="fetch" title="${esc(t('lf.fetchTip'))}" ${S.busy || S.sending ? 'disabled' : ''}>${gi('download', 15)} ${esc(t('lf.fetch'))}</button>
         <button type="button" class="btn primary sm" data-act="apply" title="${esc(t('lf.applyTip'))}" ${S.busy || S.sending ? 'disabled' : ''}>${gi('check', 15)} ${esc(t('lf.apply'))}</button>
       </div>
-      <p class="lf-status muted small"><span>${esc(t('lf.changesCount', { n: stt.changes }))}</span> · <span>${esc(appliedText)}</span> · <span>${esc(t('lf.localName', { name: S.list.localName }))}</span>${S.sending ? ` · <span>${esc(t('lf.sending'))}</span>` : ''}</p>
+      <p class="lf-status muted small">${S.header?.strictness ? `<span>${esc(t('lf.strictness', { name: S.header.strictness }))}</span> · <span>${esc(t('lf.style', { name: S.header.style || t('lf.styleDefault') }))}</span> · ` : ''}<span>${esc(t('lf.changesCount', { n: stt.changes }))}</span> · <span>${esc(appliedText)}</span> · <span>${esc(t('lf.localName', { name: S.list.localName }))}</span>${S.sending ? ` · <span>${esc(t('lf.sending'))}</span>` : ''}</p>
       ${err}${banner}${body}${v ? menuHTML(v) : ''}`;
   }
 
@@ -398,6 +503,14 @@ export function mountLootfilter(host, { t, native, locale }) {
       const g = view()?.groups.find((x) => x.id === b.dataset.g);
       if (g && confirm(t('lf.resetGroupConfirm'))) { setIntents(L.resetIntents(intents(), g.types)); paint(); }
     }
+    else if (act === 'lookCopy' && tier) { S.lookClip = { ...(tier.style || {}) }; S.lookOpen = L.tierId(tier); say(t('lf.look.copied')); paint(); }
+    else if (act === 'lookPaste' && tier && S.lookClip) { S.lookOpen = L.tierId(tier); editAll(L.pasteIntents(S.lookClip, tier)); }
+    else if (act === 'lookReset' && tier) { S.lookOpen = L.tierId(tier); setIntents(L.withoutLook(intents(), { type: tier.type, tier: tier.tier })); paint(); }
+    else if (act === 'ovSound' && tier) {
+      const to = findTier(b.dataset.to);
+      const snd = L.soundOf(tier.style || {});
+      if (to && snd) edit({ type: 'set-sound', target: { type: to.type, tier: to.tier }, sound: snd });
+    }
     else if (act === 'select') select(b.dataset.file);
     else if (act === 'refresh') refresh();
     else if (act === 'folder') useFolder();
@@ -407,8 +520,16 @@ export function mountLootfilter(host, { t, native, locale }) {
     else if (act === 'menuMove' && S.menu) { const m = S.menu; S.menu = null; const from = findTier(m.id); if (from) moveBase(from, m.base, b.dataset.to); paint(); }
     else if (act === 'menuRemove' && S.menu) { const m = S.menu; S.menu = null; const from = findTier(m.id); if (from) removeBase(from, m.base); paint(); }
   });
+  // the look panel stays open across repaints (each edit repaints the tab)
+  host.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('.lf-look')) return;
+    if (d.open) S.lookOpen = d.dataset.lookPanel;
+    else if (S.lookOpen === d.dataset.lookPanel) S.lookOpen = '';
+  }, true);
   host.addEventListener('change', (e) => {
     const el = e.target;
+    if (el.dataset.look) { lookChange(el); return; }
     if (el.dataset.act === 'selectSel') select(el.value);
     else if (el.dataset.act === 'moveSel' && el.value) { const from = findTier(el.dataset.id); if (from) moveBase(from, el.dataset.base, el.value); }
   });

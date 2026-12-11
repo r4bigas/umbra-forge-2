@@ -31,6 +31,11 @@ Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e co
   personagem com o mesmo nome. Desempenho: mortes da run e "Copiar resumo", um texto pronto para colar no Discord.
 - Regex: escudos da 1.0 (Tower, Crest e Targes) no vendedor; Bestas e Talismãs não pegam mais os escudos novos. Em
   Bases de itens, "Todos os equipamentos" deixa marcar mods de qualquer equipamento.
+- Filtro de itens: cada tier tem um painel "Aparência" para mudar as cores do texto, da borda e do fundo (com
+  opacidade), o tamanho da letra, o feixe de luz, o ícone do minimapa e o som (sons 1 a 16 do jogo, volume baixo,
+  médio ou alto). Copiar e colar a aparência entre tiers e "Restaurar" para voltar ao visual do filtro. Um aviso mostra
+  quando outra regra vale antes do tier (por exemplo na campanha), com "Usar o mesmo som". O rigor e o estilo do
+  NeverSink aparecem ao lado do filtro escolhido.
 
 ## 0.8.0 (2026-12-07)
 

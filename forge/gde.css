@@ -1461,6 +1461,19 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .lf-preview { display: inline-block; justify-self: end; max-width: 100%; padding: 2px 8px; border: 2px solid transparent; font-family: var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lf-preview.fs-xs { font-size: 11px; } .lf-preview.fs-sm { font-size: 12.5px; } .lf-preview.fs-md { font-size: 14px; } .lf-preview.fs-lg { font-size: 15.5px; } .lf-preview.fs-xl { font-size: 17px; }
 .lf-body { padding: 4px 10px 10px 34px; display: flex; flex-direction: column; gap: 8px; }
+.lf-look { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.lf-look > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.lf-look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 16px; margin: 10px 0; }
+.lf-lk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.lf-lk > span:first-child { min-width: 72px; color: var(--muted); }
+.lf-lk input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+.lf-lk input[type="range"] { width: 110px; }
+.lf-lk select { max-width: 170px; }
+.lf-ck { display: inline-flex; align-items: center; gap: 4px; }
+.lf-ov { display: flex; gap: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #e0a040) 12%, transparent); font-size: 13px; }
+.lf-ov p { margin: 0 0 4px; }
+.lf-ov ul { margin: 0; padding-left: 16px; }
+.lf-ov li .linkish { margin-left: 6px; }
 .lf-cards { display: flex; flex-wrap: wrap; gap: 5px; }
 .lf-card { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 9px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); font-size: 12.5px; }
 .lf-card.drag { cursor: grab; }
