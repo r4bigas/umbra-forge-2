@@ -5,6 +5,40 @@ local main = pob.launch.main
 
 local function build() return main.modes.BUILD end
 local function recalc() build().buildFlag = true; pob.frame() end
+-- A PoB object. PoB2 0.25 constructs with new("Item"):Item(raw) and refuses arguments to new(); older PoB2 took
+-- them as new("Item", raw). Classes without a constructor method keep the old call.
+local function make(className, ...)
+	if not common.classes[className] then LoadModule("Classes/" .. className) end -- as PoB's getClass does
+	local class = common.classes[className]
+	if class and class[className] then
+		local obj = new(className)
+		return obj[className](obj, ...)
+	end
+	return new(className, ...)
+end
+
+-- Weapon sets. PoB2 0.25 keeps the active one as activeItemSet.weaponSet (1-3; the third comes with "Gain an additional
+-- Weapon Set") and lets each skill group pick its sets (group.set1..set3); older PoB2 had useSecondWeaponSet and
+-- tied a group to a weapon set through the slot its gems were socketed in.
+local function newWeaponSets() return common.classes.SkillsTab and common.classes.SkillsTab.GetSocketGroupWeaponSet ~= nil end
+local function activeWeaponSet(itemsTab)
+	local set = itemsTab.activeItemSet
+	return set.weaponSet or (set.useSecondWeaponSet and 2 or 1)
+end
+local function weaponSetCount(itemsTab)
+	return itemsTab.GetWeaponSetCount and itemsTab:GetWeaponSetCount() or 2
+end
+-- PoB2 0.25 calculates in the selected set if the main group can be used there, else in the main group's first set
+-- (SkillsTab:GetSocketGroupWeaponSet, CalcSetup env.weaponSet)
+local function calcWeaponSet(b)
+	local env = b.calcsTab.mainEnv
+	return env and env.weaponSet or activeWeaponSet(b.itemsTab)
+end
+-- can the skill group run in the weapon set being calculated?
+local function slotActive(b, g)
+	if newWeaponSets() then return g["set" .. calcWeaponSet(b)] ~= false end
+	return g.slotEnabled ~= false -- PoB2 CalcSetup: false while the group's slot belongs to the inactive weapon set
+end
 
 -- PoB colour codes (^7, ^xRRGGBB) -> plain text + colour for the UI
 local codeColor = { ["0"] = "#000000", ["1"] = "#ff4040", ["2"] = "#40ff40", ["3"] = "#6060ff", ["4"] = "#ffff40",
@@ -491,7 +525,7 @@ local function compareBuildInfo()
 	local group = list[b.mainSocketGroup]
 	local full = {}
 	for _, g in ipairs(list) do
-		if g.includeInFullDPS and g.enabled ~= false and g.slotEnabled ~= false then full[#full + 1] = g.displayLabel or g.label or "" end
+		if g.includeInFullDPS and g.enabled ~= false and slotActive(b, g) then full[#full + 1] = g.displayLabel or g.label or "" end
 	end
 	local skill = b.calcsTab.mainEnv and b.calcsTab.mainEnv.player and b.calcsTab.mainEnv.player.mainSkill
 	local name = skill and skill.activeEffect and skill.activeEffect.grantedEffect and skill.activeEffect.grantedEffect.name or nil
@@ -515,7 +549,7 @@ end
 function api.compare_item(a)
 	local b = build()
 	if not b or not b.itemsTab then error("COMPARE:NO_BUILD", 0) end
-	local item = new("Item", (tostring(a.raw or ""):gsub("\r", "")))
+	local item = make("Item", (tostring(a.raw or ""):gsub("\r", "")))
 	if not item.base then error("COMPARE:ITEM_PARSE_FAILED", 0) end
 	item:NormaliseQuality()
 	local tab = b.itemsTab
@@ -541,7 +575,7 @@ function api.compare_item(a)
 			local shown = true
 			if slot.shown then local okShown, v = pcall(slot.shown); shown = not okShown or not not v end
 			if tab:IsItemValidForSlot(item, name) and not slot.inactive and shown
-				and (not slot.weaponSet or slot.weaponSet == (tab.activeItemSet.useSecondWeaponSet and 2 or 1))
+				and (not slot.weaponSet or slot.weaponSet == activeWeaponSet(tab))
 				and (not slot.nodeId or b.spec.allocNodes[slot.nodeId]) then
 				local cur = tab.items[slot.selItemId]
 				local okCalc, out = pcall(calcFunc, { repSlotName = name, repItem = item })
@@ -765,7 +799,7 @@ function api.node_tooltip(a)
 	local b = build()
 	local node = b.spec.nodes[tonumber(a.node)]
 	if not node then return nil end
-	local tt = new("Tooltip")
+	local tt = make("Tooltip")
 	-- PoB2's tree view passes the allocated "increased Effect of Small Passive Skills" total it sums while drawing
 	local incSmall = 0
 	for _, n in pairs(b.spec.allocNodes) do incSmall = incSmall + n.modList:Sum("INC", nil, "SmallPassiveSkillEffect") end
@@ -871,16 +905,27 @@ function api.skills()
 			index = i, label = g.label or "", slot = g.slot, enabled = g.enabled, source = g.source,
 			includeInFullDPS = g.includeInFullDPS or false, displayLabel = g.displayLabel and StripEscapes(g.displayLabel),
 			main = i == b.mainSocketGroup, gems = gems,
-			-- PoB2 CalcSetup: false while the group's slot belongs to the inactive weapon set
-			slotEnabled = g.slotEnabled ~= false, spiritReserved = spirit[g],
+			-- false while the group cannot run in the active weapon set (PoB2 0.25: its set flags; before: its slot)
+			slotEnabled = slotActive(b, g), spiritReserved = spirit[g],
 		}
+		if newWeaponSets() then
+			local st = b.skillsTab
+			local gr = groups[#groups]
+			gr.sets = { g.set1 ~= false, g.set2 ~= false, g.set3 ~= false }
+			gr.setLocked = st:IsSocketGroupWeaponSetLocked(g) or false
+			gr.setForced = g.forcedBoth or false
+			gr.setValid = {}
+			for set = 1, 3 do gr.setValid[set] = st:IsSocketGroupWeaponSetValid(g, set) ~= false end
+		end
 	end
-	-- PoB2's own "Socketed in" list (weapon set II swaps included)
+	-- PoB2's own "Socketed in" list (weapon set II swaps included); PoB2 0.25 dropped it for the per-group set flags
 	local slots = {}
-	for _, s in ipairs(b.skillsTab.controls.groupSlot.list) do
+	local groupSlot = b.skillsTab.controls.groupSlot
+	for _, s in ipairs(groupSlot and groupSlot.list or {}) do
 		if s.slotName then slots[#slots + 1] = s.slotName end
 	end
-	return { groups = groups, slots = slots }
+	return { groups = groups, slots = slots, weaponSet = activeWeaponSet(b.itemsTab), calcWeaponSet = calcWeaponSet(b),
+		weaponSetCount = weaponSetCount(b.itemsTab) }
 end
 
 -- PoB2's gem data, filtered like GemSelectControl (legacy gems only when the Skills tab shows them)
@@ -916,6 +961,15 @@ function api.group_set(a)
 	local g = assert(build().skillsTab.socketGroupList[a.index], "grupo inexistente")
 	for _, k in ipairs({ "label", "enabled", "includeInFullDPS" }) do if a[k] ~= nil then g[k] = a[k] end end
 	if a.slot ~= nil then g.slot = a.slot ~= "" and a.slot or nil end
+	-- PoB2 0.25 set checkboxes: { sets = { true, false, true } }; at least one set stays on, as SkillsTab's updateWeaponSet
+	if type(a.sets) == "table" then
+		local tab = build().skillsTab
+		assert(not tab:IsSocketGroupWeaponSetLocked(g) and not g.forcedBoth, "conjunto de armas fixo para este grupo")
+		local any = false
+		for set = 1, 3 do if a.sets[set] ~= false then any = true end end
+		assert(any, "o grupo precisa de pelo menos um conjunto de armas")
+		for set = 1, 3 do g["set" .. set] = a.sets[set] ~= false end
+	end
 	return skillsChanged()
 end
 
@@ -969,7 +1023,7 @@ function api.gem_tooltip(a)
 	local g = build().skillsTab.socketGroupList[a.group]
 	local gem = g and g.gemList[a.gem]
 	if not gem or not gem.gemData then return nil end
-	local tt = new("Tooltip")
+	local tt = make("Tooltip")
 	-- PoB2 moved the gem tooltip into Classes/GemTooltip (GemSelectControl:AddGemTooltip now takes only the gem)
 	gemTooltipModule = gemTooltipModule or LoadModule("Classes/GemTooltip")
 	gemTooltipModule.AddGemTooltip(tt, build(), gem)
@@ -996,7 +1050,9 @@ function api.items()
 	end
 	local items = {}
 	for _, id in ipairs(tab.itemOrderList) do if tab.items[id] then items[#items + 1] = itemInfo(tab.items[id]) end end
-	return { slots = slots, items = items, useSecondWeaponSet = tab.activeItemSet.useSecondWeaponSet or false }
+	local ws = activeWeaponSet(tab)
+	return { slots = slots, items = items, weaponSet = ws, calcWeaponSet = calcWeaponSet(build()), weaponSetCount = weaponSetCount(tab),
+		useSecondWeaponSet = ws == 2 }
 end
 
 -- PoB's item databases: uniques (default) and rare templates (PoB2 has no Viscera DB)
@@ -1006,16 +1062,16 @@ end
 
 function api.item_tooltip(a)
 	local tab = build().itemsTab
-	local item = a.id and tab.items[a.id] or (a.raw and new("Item", a.raw)) or (a.unique and pickDB(a).list[a.unique])
+	local item = a.id and tab.items[a.id] or (a.raw and make("Item", a.raw)) or (a.unique and pickDB(a).list[a.unique])
 	if not item then return nil end
-	local tt = new("Tooltip")
+	local tt = make("Tooltip")
 	tab:AddItemTooltip(tt, item, a.slot and tab.slots[a.slot] or nil, a.unique ~= nil)
 	return tooltipLines(tt)
 end
 
 function api.item_add(a)
 	local tab = build().itemsTab
-	local item = new("Item", a.raw)
+	local item = make("Item", a.raw)
 	if not item.base then error("Não reconheci o item. Cole o texto completo (Ctrl+C no jogo ou no trade).") end
 	item:NormaliseQuality()
 	tab:AddItem(item, a.slot ~= nil)
@@ -1045,14 +1101,24 @@ function api.item_delete(a)
 	return api.items()
 end
 
--- As PoB's "I" / "II" buttons (ItemsTab weaponSwap1/2): when the main skill comes from a weapon of the set being left,
--- the first skill group of the new set becomes the main one.
+-- As PoB's "I" / "II" / "III" buttons (ItemsTab weaponSwap1-3). { set = 1..3 }, or the older { second = bool }.
+-- Before PoB2 0.25, when the main skill came from a weapon of the set being left, the first skill group of the new set
+-- became the main one; 0.25 keeps the main group and runs it in the first set it can be used in.
 function api.weapon_swap(a)
 	local b, tab = build(), build().itemsTab
-	local second = a.second and true or false
+	local want = tonumber(a.set) or (a.second and 2 or 1)
+	if tab.activeItemSet.weaponSet ~= nil or newWeaponSets() then
+		assert(want >= 1 and want <= 3, "conjunto de armas inválido")
+		if tab.activeItemSet.weaponSet == want then return api.items() end
+		tab.activeItemSet.weaponSet = want
+		tab:AddUndoState()
+		recalc()
+		return api.items()
+	end
+	local second = want == 2
 	if (tab.activeItemSet.useSecondWeaponSet or false) == second then return api.items() end
 	tab.activeItemSet.useSecondWeaponSet = second
-	local want, left = second and 2 or 1, second and 1 or 2
+	local left = second and 1 or 2
 	local groups = b.skillsTab.socketGroupList
 	local main = groups[b.mainSocketGroup]
 	local setOf = function(g) return g and g.slot and tab.slots[g.slot] and tab.slots[g.slot].weaponSet end
@@ -1153,7 +1219,7 @@ local function serializeControl(name, c, ox, oy, force)
 	elseif isa(c, "SliderControl") then
 		o.kind, o.val, o.div = "slider", c.val, c.divCount
 		if c.tooltipFunc then
-			local tt = new("Tooltip")
+			local tt = make("Tooltip")
 			if pcall(c.tooltipFunc, tt, c.val) then o.lines = tooltipLines(tt) end
 		end
 	elseif isa(c, "EditControl") then
@@ -1295,7 +1361,7 @@ end
 function api.editor_open(a)
 	local tab = build().itemsTab
 	local item = assert(tab.items[a.id], "item inexistente")
-	local copy = new("Item", item:BuildRaw())
+	local copy = make("Item", item:BuildRaw())
 	copy.id = item.id
 	tab:SetDisplayItem(copy)
 	return api.editor_state()
@@ -1407,7 +1473,7 @@ end
 -- Hover tooltip of a control or of one option in a dropdown/list (affix tiers, "Adding this mod will give").
 function api.editor_tip(a)
 	local c = editorControl(a)
-	local tt = new("Tooltip")
+	local tt = make("Tooltip")
 	if isa(c, "ListControl") then
 		if c.AddValueTooltip and c.list[a.index] then c:AddValueTooltip(tt, a.index, c.list[a.index]) end
 	elseif c.tooltipFunc then
@@ -2105,7 +2171,7 @@ end
 -- a blank rare on a base, built like PoB's own crafting window (ItemsTab:CraftItem's makeItem)
 local function rareItem(entry, title, variant)
 	local bb = entry.base
-	local item = new("Item")
+	local item = make("Item")
 	item.name, item.base, item.baseName = entry.name, bb, entry.name
 	item.charmLimit, item.spiritValue = entry.charmLimit, entry.spiritValue
 	item.buffModLines, item.enchantModLines, item.runeModLines, item.classRequirementModLines = {}, {}, {}, {}
@@ -2580,12 +2646,12 @@ function api.set_new(a)
 		local cur, spec = b.spec
 		if a.copy then
 			local src = assert(b.treeTab.specList[a.id], "árvore inexistente")
-			spec = new("PassiveSpec", b, src.treeVersion)
+			spec = make("PassiveSpec", b, src.treeVersion)
 			spec.jewels = copyTable(src.jewels)
 			spec:RestoreUndoState(src:CreateUndoState())
 			spec:BuildClusterJewelGraphs()
 		else
-			spec = new("PassiveSpec", b, latestTreeVersion)
+			spec = make("PassiveSpec", b, latestTreeVersion)
 			spec:SelectClass(cur.curClassId)
 			spec:SelectAscendClass(cur.curAscendClassId)
 			spec:SelectSecondaryAscendClass(cur.curSecondaryAscendClassId)

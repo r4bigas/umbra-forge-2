@@ -195,6 +195,12 @@ export class PassiveTree {
     return !node.unlock || node.unlock.every((id) => alloc.has(String(id)));
   }
 
+  // PoB2 asset name of an ascendancy's picture: its background image from the 1.0 tree on, "Classes<id>" before
+  ascArt(id) {
+    for (const c of this.classes) for (const a of c.ascendancies || []) if (a.id === id && a.background?.image) return a.background.image;
+    return 'Classes' + id;
+  }
+
   // PoB2's asset by name ({ sheet, c }); dim = the unallocated (LessLuminance) icon variant
   asset(name, dim = false) {
     return (dim && this.dimAssets.get(name)) || this.assets.get(name) || null;

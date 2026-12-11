@@ -622,7 +622,7 @@ function renderCharacter() {
 }
 
 function ascArtStyle(id, size) {
-  const { sheet: sh, c } = tree.poe2 ? tree.asset('Classes' + id) || {} : { sheet: tree.sprites.ascendancy, c: tree.sprites.ascendancy.coords['Classes' + id] };
+  const { sheet: sh, c } = tree.poe2 ? tree.asset(tree.ascArt(id)) || tree.asset('Classes' + id) || {} : { sheet: tree.sprites.ascendancy, c: tree.sprites.ascendancy.coords['Classes' + id] };
   if (!c) return '';
   const k = size / c[2];
   return `background-image:url(../assets/tree/${sh.file});background-size:${sh.w * k}px ${sh.h * k}px;background-position:${-c[0] * k}px ${-c[1] * k}px`;

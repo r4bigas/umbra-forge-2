@@ -4,8 +4,13 @@ Cada versão tem um título `## <versão> (<data>)`; o script de release usa ess
 
 ## Próxima versão
 
-Começa a preparação para o Path of Exile 2 1.0, com dados e correções do Guia do Exilado 0.8.4.
+Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e correções do Guia do Exilado 0.8.4.
 
+- Planejador: árvore passiva da 1.0 com as 10 classes (Duelista e Sombra de volta) e as ascendências novas, como
+  Abyssal Lich, Smith of Kitava e Disciple of Varashta. Cálculos do Path of Building 2 0.25.
+- Itens: terceiro conjunto de armas (III), que aparece quando a build ganha um conjunto adicional.
+- Skills: cada grupo escolhe em quais conjuntos de armas funciona (Conjunto I, II e III), como no Path of Building 2
+  0.25. Skills dadas por uma arma ficam presas ao conjunto dessa arma.
 - Ferramentas → Craft: todas as bases do jogo (armas de uma e duas mãos, botas, luvas, elmos, aljavas, focos, broquéis
   e joias), escolhidas por categoria. Regras da 1.0: o Fracturing Orb não conta nem fratura modificadores profanados, o
   Flux troca uma resistência só, joias aceitam 2 prefixos e 2 sufixos, e bases como Dusk Ring ou Twisted Amulet mudam

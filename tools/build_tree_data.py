@@ -2,7 +2,7 @@
 """Convert Path of Building 2's TreeData (tree.lua + *.dds.zst sprite arrays) into the JSON + WebP bundle
 the Umbra Forge 2 web planner reads (assets/tree/).
 
-Usage: python -I tools/build_tree_data.py --poe2 0_5
+Usage: python -I tools/build_tree_data.py --poe2 1_0
 
 Source: %APPDATA%/Path of Building Community (PoE2)/TreeData/<ver>/ (POB_DIR overrides the PoB2 folder).
 A file under app/engine/overrides/TreeData/<ver>/ wins over the install's (patch day: drop PoB2's dev-branch
@@ -44,6 +44,10 @@ SCALE = {
     'mastery-active-effect': 0.5,
 }
 MAX_SHEET = 4096  # larger grids are written one file per layer
+# Trees from 1_0 on ship WebP sheets with pixel coordinates (tree.lua "spriteCoords") instead of DDS arrays.
+# Output scale per sheet stem ("background-witch" matches "background-"); sheets not listed are skipped.
+SCALE_WEBP = {'skills': 1, 'frame': 1, 'background': 1, 'group-background': 0.5, 'background-': 0.5,
+              'mastery-effect-active': 1}
 
 
 def src(name):
@@ -218,6 +222,35 @@ def build_sheets(dds_coords):
     return sprites
 
 
+def build_webp_sheets(sprite_coords):
+    """1_0+ trees: each WebP sheet is copied (downscaled per SCALE_WEBP) with its coords; "skills" also gets the
+    dimmed "skills-disabled" copy the planner draws unallocated icons with (PoB2 dims them at draw time)."""
+    sprites = {}
+    for fname, names in sorted(sprite_coords.items()):
+        stem = fname.rsplit('.', 1)[0]
+        scale = SCALE_WEBP.get(stem)
+        if scale is None:
+            scale = next((v for k, v in SCALE_WEBP.items() if k.endswith('-') and stem.startswith(k)), None)
+        if scale is None:
+            continue
+        path = src(fname)
+        if not path:
+            print('missing sheet', fname)
+            continue
+        img = Image.open(path).convert('RGBA')
+        if scale != 1:
+            img = img.resize((max(1, round(img.width * scale)), max(1, round(img.height * scale))), Image.LANCZOS)
+        coords = {n: [round(c['x'] * scale), round(c['y'] * scale), max(1, round(c['w'] * scale)), max(1, round(c['h'] * scale))]
+                  for n, c in names.items()}
+        zoom = scale / 2  # output px per tree unit (PoB2: 2 tree units per source px)
+        outputs = [(stem, img)] + ([('skills-disabled', dim(img))] if stem == 'skills' else [])
+        for key, sheet in outputs:
+            save_webp(sheet, os.path.join(OUT, key + '.webp'))
+            sprites[key] = {'file': key + '.webp', 'w': sheet.width, 'h': sheet.height, 'zoom': zoom, 'coords': coords}
+        print('sheet', stem, len(names), 'assets', '%dx%d' % img.size)
+    return sprites
+
+
 def write_rings(dds_coords):
     """Jewel radius ring art: PoB2's Assets/Shaded*Ring PNGs plus the timeless jewel circles (legion_564 array)."""
     rings = os.path.join(OUT, 'rings')
@@ -253,9 +286,19 @@ def main():
         sys.exit('no tree.lua for %s in %s' % (VERSION, SRC_DIRS))
     with open(path, encoding='utf-8') as f:
         tree = parse_lua(f.read())
-    if os.path.isdir(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(OUT)
+    # Everything is rebuilt except rings/: 1_0+ trees ship no timeless jewel circle art, so the last one is kept.
+    os.makedirs(OUT, exist_ok=True)
+    for entry in os.listdir(OUT):
+        p = os.path.join(OUT, entry)
+        if entry == 'rings':
+            continue
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        else:
+            os.remove(p)
+    dds = tree.get('ddsCoords') or {}
+    if not isinstance(dds, dict):
+        dds = {}  # an empty Lua table parses as a list
 
     # PoB2 keys classes by integerId (the build's classId); the bundle keeps them dense, in that order
     classes = sorted(as_list(tree['classes']), key=lambda c: c['integerId'])
@@ -310,9 +353,9 @@ def main():
         'points': {'totalPoints': 99 + quest_points(), 'ascendancyPoints': 8},
         'jewelSlots': as_list(tree.get('jewelSlots')),
         'nodeOverlay': tree['nodeOverlay'],
-        'sprites': build_sheets(tree['ddsCoords']),
+        'sprites': {**build_sheets(dds), **build_webp_sheets(tree.get('spriteCoords') or {})},
     }
-    write_rings(tree['ddsCoords'])
+    write_rings(dds)
     with open(os.path.join(OUT, 'tree.json'), 'w', encoding='utf-8') as f:
         json.dump(bundle, f, ensure_ascii=False, separators=(',', ':'))
     print('nodes', len(nodes), 'groups', len(groups), 'sheets', len(bundle['sprites']), 'points', bundle['points'])

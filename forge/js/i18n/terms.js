@@ -36,6 +36,8 @@ export const GAME_TERMS = {
   'class.Mercenary': { en: 'Mercenary', pt: 'Mercenário' },
   'class.Monk': { en: 'Monk', pt: 'Monge' },
   'class.Druid': { en: 'Druid', pt: 'Druida' },
+  'class.Duelist': { en: 'Duelist', pt: 'Duelista' },
+  'class.Shadow': { en: 'Shadow', pt: 'Sombra' },
   // passive node types
   'node.normal': { en: 'Passive', pt: 'Passiva' },
   'node.notable': { en: 'Notable', pt: 'Notável' },

@@ -13,7 +13,7 @@ const GEM_COLOR = { 1: 'r', 2: 'g', 3: 'b' };
 const gemArt = (x, extra = '') => iconImg(gemIcon(x.name), `gem-art ${extra}`, x.name) || `<i class="gem g-${GEM_COLOR[x.color] || 'w'} ${extra}"></i>`;
 const itemArt = (it, cls = 'item-art') => (it && iconImg(itemIcon(it), cls, it.name?.split(',')[0] || '')) || `<span class="${cls} none" aria-hidden="true"></span>`;
 // PoB2 0.23.1 ItemsTab slot names (baseSlots + weapon set II swaps; Arm/Leg are the Incursion limb slots)
-const SLOT_PT = { 'Weapon 1': 'Arma 1', 'Weapon 2': 'Arma 2', 'Weapon 1 Swap': 'Arma 1 (conjunto II)', 'Weapon 2 Swap': 'Arma 2 (conjunto II)', Helmet: 'Elmo', 'Body Armour': 'Armadura', Gloves: 'Luvas', Boots: 'Botas', Amulet: 'Amuleto', 'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', Belt: 'Cinto',
+const SLOT_PT = { 'Weapon 1': 'Arma 1', 'Weapon 2': 'Arma 2', 'Weapon 1 Swap': 'Arma 1 (conjunto II)', 'Weapon 2 Swap': 'Arma 2 (conjunto II)', 'Weapon 1 Set 3': 'Arma 1 (conjunto III)', 'Weapon 2 Set 3': 'Arma 2 (conjunto III)', Helmet: 'Elmo', 'Body Armour': 'Armadura', Gloves: 'Luvas', Boots: 'Botas', Amulet: 'Amuleto', 'Ring 1': 'Anel 1', 'Ring 2': 'Anel 2', 'Ring 3': 'Anel 3', Belt: 'Cinto',
   'Charm 1': 'Talismã 1', 'Charm 2': 'Talismã 2', 'Charm 3': 'Talismã 3', 'Flask 1': 'Frasco 1', 'Flask 2': 'Frasco 2', 'Arm 1': 'Braço 1', 'Arm 2': 'Braço 2', 'Leg 1': 'Perna 1', 'Leg 2': 'Perna 2' };
 // slot names are game terms: Portuguese only in mode 'pt'
 export const slotPt = (s) => (getLang() !== 'pt' ? s || '' : SLOT_PT[s] || s?.replace(/^Jewel/, 'Joia').replace(/^Socket/, 'Encaixe') || '');
@@ -183,25 +183,34 @@ export async function renderSkills(root) {
       <button type="button" class="btn primary" data-sk="add">${ctx.icon('plus')}${t('v.sk.newGroup')}</button></div>
     <div class="sk-layout">
       <nav class="sk-list" aria-label="${t('v.sk.groups')}">${[...bySlot].filter(([, gs]) => gs.length).map(([slot, gs]) => `
-        <section><h3 class="label">${esc(slot ? slotPt(slot) : t('v.sk.noItem'))}</h3>${gs.map((g) => `
+        <section>${slots.length ? `<h3 class="label">${esc(slot ? slotPt(slot) : t('v.sk.noItem'))}</h3>` : ''}${gs.map((g) => `
           <button type="button" class="sk-item ${g.index === st.selGroup ? 'on' : ''} ${g.enabled && g.slotEnabled ? '' : 'off'}" data-group="${g.index}">
             <span class="gems">${g.gems.map((x) => gemArt(x, x.enabled ? '' : 'dim')).join('')}</span>
             <span class="name">${esc(g.label || g.displayLabel || g.gems.find((x) => !x.support)?.name || t('v.sk.emptyGroup'))}</span>
             ${g.main ? `<em>${t('build.main')}</em>` : ''}${g.source ? `<em class="dim">${t('v.sk.fromItem')}</em>` : ''}${g.spiritReserved ? `<em class="dim">${t('v.sk.spirit', { n: g.spiritReserved })}</em>` : ''}${g.slotEnabled ? '' : `<em class="dim">${t('v.sk.otherSet')}</em>`}
           </button>`).join('')}</section>`).join('') || `<p class="muted">${t('v.sk.none')}</p>`}
       </nav>
-      <div class="sk-edit">${sel ? groupEditor(sel, slots) : `<div class="empty-state"><h2>${t('v.sk.emptyTitle')}</h2><p>${t('v.sk.emptyText')}</p></div>`}</div>
+      <div class="sk-edit">${sel ? groupEditor(sel, slots, st.skills.weaponSetCount) : `<div class="empty-state"><h2>${t('v.sk.emptyTitle')}</h2><p>${t('v.sk.emptyText')}</p></div>`}</div>
     </div>
     <datalist id="gem-names">${[...st.gemByLabel].map(([label, g]) => `<option value="${esc(label)}">${g.support ? t('v.sk.support') : 'Skill'} · ${esc(g.tags || '')}</option>`).join('')}</datalist>`;
   bindSkills(root, sel);
 }
 
-function groupEditor(g, slots) {
+// PoB2 0.25: "Set 1/2/3" checkboxes (set 3 only with an additional weapon set); locked for skills granted by a weapon
+// or reserving Spirit in every set, struck out where PoB2 says the group's skill cannot run with that set's weapons
+function setChecks(g, count) {
+  const fixed = g.setLocked || g.setForced;
+  const title = g.setForced ? t('v.sk.setForced') : g.setLocked ? t('v.sk.setLocked') : '';
+  return `<span class="sk-sets" role="group" aria-label="${esc(t('v.it.sets'))}"${title ? ` title="${esc(title)}"` : ''}>${[1, 2, 3].slice(0, count || 2).map((n) => `
+    <label class="chk${g.setValid?.[n - 1] === false ? ' invalid' : ''}"${g.setValid?.[n - 1] === false ? ` title="${esc(t('v.sk.setInvalid', { n: 'I'.repeat(n) }))}"` : ''}><input type="checkbox" data-gset="${n}" ${g.sets[n - 1] ? 'checked' : ''} ${fixed || g.setValid?.[n - 1] === false ? 'disabled' : ''}> ${t('v.sk.set', { n: 'I'.repeat(n) })}</label>`).join('')}</span>`;
+}
+
+function groupEditor(g, slots, setCount) {
   return `
     <header class="sk-edit-head">
       <input class="ttl" id="g-label" value="${esc(g.label)}" placeholder="${esc(g.displayLabel || t('v.sk.groupName'))}" aria-label="${t('v.sk.groupName')}">
       <div class="row">
-        <label>Slot <select id="g-slot"><option value="">${t('v.none')}</option>${slots.map((s) => `<option value="${esc(s)}" ${s === g.slot ? 'selected' : ''}>${esc(slotPt(s))}</option>`).join('')}</select></label>
+        ${g.sets ? setChecks(g, setCount) : `<label>Slot <select id="g-slot"><option value="">${t('v.none')}</option>${slots.map((s) => `<option value="${esc(s)}" ${s === g.slot ? 'selected' : ''}>${esc(slotPt(s))}</option>`).join('')}</select></label>`}
         <label class="chk"><input type="checkbox" id="g-enabled" ${g.enabled ? 'checked' : ''}> ${t('v.sk.enabled')}</label>
         <label class="chk"><input type="checkbox" id="g-fulldps" ${g.includeInFullDPS ? 'checked' : ''}> ${t('v.sk.fullDps')}</label>
         <button type="button" class="btn sm ${g.main ? 'primary' : ''}" data-sk="main" ${g.main ? 'disabled' : ''}>${g.main ? t('v.mainSkill') : t('v.sk.makeMain')}</button>
@@ -247,7 +256,15 @@ function bindSkills(root, sel) {
   };
   if (!sel) return;
   $('#g-label', root).onchange = (e) => update('group_set', { index: sel.index, label: e.target.value });
-  $('#g-slot', root).onchange = (e) => update('group_set', { index: sel.index, slot: e.target.value });
+  const slotSel = $('#g-slot', root);
+  if (slotSel) slotSel.onchange = (e) => update('group_set', { index: sel.index, slot: e.target.value });
+  root.querySelectorAll('[data-gset]').forEach((box) => {
+    box.onchange = () => {
+      const sets = [1, 2, 3].map((n) => root.querySelector(`[data-gset="${n}"]`)?.checked ?? sel.sets[n - 1]);
+      if (!sets.some(Boolean)) { box.checked = true; return; } // PoB2 keeps at least one set on
+      update('group_set', { index: sel.index, sets });
+    };
+  });
   $('#g-enabled', root).onchange = (e) => update('group_set', { index: sel.index, enabled: e.target.checked });
   $('#g-fulldps', root).onchange = (e) => update('group_set', { index: sel.index, includeInFullDPS: e.target.checked });
   root.querySelectorAll('[data-gem]').forEach((tr) => {
@@ -279,8 +296,8 @@ const DOLL = [
 const DOLL_BELT = ['Flask 1', 'Charm 1', 'Charm 2', 'Charm 3', 'Flask 2'];
 function dollHTML(slots, byId) {
   const at = new Map(slots.map((s) => [s.name, s]));
-  // the weapon cells follow the active set: "Weapon 1 Swap" while the second set is in use
-  const pick = (name) => (/^Weapon [12]$/.test(name) && at.get(name + ' Swap')?.shown ? at.get(name + ' Swap') : at.get(name));
+  // the weapon cells follow the active set: "Weapon 1 Swap" while the second set is in use, "Weapon 1 Set 3" for the third
+  const pick = (name) => (/^Weapon [12]$/.test(name) && [' Swap', ' Set 3'].map((x) => at.get(name + x)).find((s) => s?.shown)) || at.get(name);
   const cell = (name, style) => {
     const s = pick(name);
     if (!s) return '';
@@ -299,12 +316,16 @@ export async function renderItems(root) {
   itemsRoot = root;
   const { slots, items } = st.items;
   const byId = new Map(items.map((i) => [i.id, i]));
-  // both weapon sets stay listed (the inactive one dimmed) so set II's weapons are seen and can be equipped
-  const WEAPON = /^Weapon [12]( Swap)?$/;
-  const gear = slots.filter((s) => !s.jewelNode && (s.shown || WEAPON.test(s.name)));
-  const second = !!st.items.useSecondWeaponSet;
-  const inSet = (swap) => slots.filter((s) => WEAPON.test(s.name) && /Swap$/.test(s.name) === swap && s.itemId).length;
-  const setBtn = (n, swap) => `<button type="button" role="radio" aria-checked="${second === swap}" data-wset="${n}" title="${esc(t('v.it.setTitle', { n: swap ? 'II' : 'I', k: inSet(swap) }))}">${swap ? 'II' : 'I'}<span>${inSet(swap)}</span></button>`;
+  // every weapon set stays listed (the inactive ones dimmed) so their weapons are seen and can be equipped.
+  // PoB2 0.25 adds set III ("Weapon 1 Set 3") with "Gain an additional Weapon Set"; weaponSet is the active one (1-3)
+  const WEAPON = /^Weapon [12]( Swap| Set 3)?$/;
+  const setOf = (name) => (/ Swap$/.test(name) ? 2 : / Set 3$/.test(name) ? 3 : 1);
+  const gear = slots.filter((s) => !s.jewelNode && (s.shown || (WEAPON.test(s.name) && setOf(s.name) <= (st.items.weaponSetCount || 2))));
+  const active = st.items.weaponSet || (st.items.useSecondWeaponSet ? 2 : 1);
+  const inSet = (n) => slots.filter((s) => WEAPON.test(s.name) && setOf(s.name) === n && s.itemId).length;
+  const roman = (n) => 'I'.repeat(n);
+  const setBtn = (n) => `<button type="button" role="radio" aria-checked="${active === n}" data-wset="${n}" title="${esc(t('v.it.setTitle', { n: roman(n), k: inSet(n) }))}">${roman(n)}<span>${inSet(n)}</span></button>`;
+  const setBtns = Array.from({ length: Math.max(2, st.items.weaponSetCount || 2) }, (_, i) => setBtn(i + 1)).join('');
   const jewels = slots.filter((s) => s.jewelNode && s.allocated);
   const slotRow = (s) => {
     const it = byId.get(s.itemId);
@@ -319,7 +340,7 @@ export async function renderItems(root) {
         <button type="button" class="btn sm" data-it="craft-text">${t('v.it.fromText')}</button>
         <button type="button" class="btn primary sm" data-it="craft">${ctx.icon('plus')}${t('v.it.craft')}</button></div></div>
     <div class="it-layout">
-      <section class="panel it-slots"><div class="it-doll-head"><h3>${t('v.it.equipment')}</h3><div class="seg" role="radiogroup" aria-label="${esc(t('v.it.sets'))}">${setBtn(1, false)}${setBtn(2, true)}</div></div>${dollHTML(slots, byId)}<h3>Slots</h3>${gear.map(slotRow).join('')}
+      <section class="panel it-slots"><div class="it-doll-head"><h3>${t('v.it.equipment')}</h3><div class="seg" role="radiogroup" aria-label="${esc(t('v.it.sets'))}">${setBtns}</div></div>${dollHTML(slots, byId)}<h3>Slots</h3>${gear.map(slotRow).join('')}
         ${jewels.length ? `<h3>${t('v.it.treeJewels')}</h3>${jewels.map(slotRow).join('')}` : ''}</section>
       ${edState.open || edState.popup ? '<section class="panel it-editor" id="it-editor"></section>' : `<section class="panel it-view"><h3>Item</h3><div id="item-tip">${st.selItem ? '' : `<p class="muted">${t('v.it.pick')}</p>`}</div>
         <div id="item-actions"></div></section>
@@ -378,7 +399,7 @@ function bindItems(root) {
   root.onclick = async (e) => {
     const wset = e.target.closest('[data-wset]');
     if (wset) {
-      if (wset.getAttribute('aria-checked') !== 'true') { try { await engine.call('weapon_swap', { second: wset.dataset.wset === '2' }); } catch (er) { fail(er); } after(); }
+      if (wset.getAttribute('aria-checked') !== 'true') { try { await engine.call('weapon_swap', { set: Number(wset.dataset.wset) }); } catch (er) { fail(er); } after(); }
       return;
     }
     const empty = e.target.closest('[data-doll]');
@@ -1313,7 +1334,7 @@ export async function renderNotes(root) {
 // ---------------------------------------------------------------- builds (shared with desktop PoB's Builds folder)
 // PoB's build screen: sub-folders, sort, filter, rename / copy / move / delete. Same Builds folder as PoB.
 // PoE2 classes coloured by attribute (str red, dex green, int blue, hybrids mixed), like PoB
-const CLASS_COLOR = { Warrior: '#e05030', Ranger: '#70ff70', Huntress: '#e0e070', Mercenary: '#e0e070', Witch: '#7070ff', Sorceress: '#7070ff', Monk: '#30c0d0', Druid: '#c040ff' };
+const CLASS_COLOR = { Warrior: '#e05030', Ranger: '#70ff70', Huntress: '#e0e070', Mercenary: '#e0e070', Witch: '#7070ff', Sorceress: '#7070ff', Monk: '#30c0d0', Druid: '#c040ff', Duelist: '#e0e070', Shadow: '#30c0d0' };
 const BL = { folder: null, sort: 'date', q: '' };
 export async function openBuildsDialog(onOpen) {
   const d = $('#builds-dialog');

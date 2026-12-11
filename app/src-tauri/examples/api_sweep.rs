@@ -10,6 +10,11 @@ struct Sweep {
     fails: Vec<String>,
 }
 
+/// PoE2 tree versions: "0_1".."0_5" in Early Access, "1_0" and up since the full release; PoE1 trees are "3_x".
+fn poe2_tree(v: &str) -> bool {
+    v.split_once('_').and_then(|(major, _)| major.parse::<u32>().ok()).is_some_and(|m| m < 3)
+}
+
 fn has_error_key(v: &Value) -> bool {
     match v {
         Value::Object(m) => m.contains_key("error") || m.values().any(has_error_key),
@@ -60,7 +65,7 @@ fn first_breakdown(calcs: &Value) -> Option<Value> {
 fn sweep_build(s: &mut Sweep, tag: &str, xml: &str) {
     s.call(tag, "load_xml", json!({ "xml": xml, "name": tag }));
     let info = s.call(tag, "info", Value::Null);
-    s.check(tag, info["treeVersion"].as_str().unwrap_or("").starts_with("0_"), "info.treeVersion not PoE2");
+    s.check(tag, poe2_tree(info["treeVersion"].as_str().unwrap_or("")), "info.treeVersion not PoE2");
     let side = s.call(tag, "sidebar", Value::Null);
     let labels: Vec<String> = side["rows"].as_array().map(|r| r.iter().filter_map(|x| x["label"]["text"].as_str().map(String::from)).collect()).unwrap_or_default();
     s.check(tag, labels.iter().any(|l| l.contains("Spirit")), "sidebar has no Spirit row (PoB2 BuildDisplayStats)");
@@ -108,7 +113,7 @@ fn sweep_build(s: &mut Sweep, tag: &str, xml: &str) {
         s.call(tag, "set_activate", json!({ "kind": kind, "id": active }));
         s.call(tag, "set_delete", json!({ "kind": kind, "id": new_id }));
         // a new (not copied) set is listed once (PoB's New*Set already adds it to the order list)
-        let before = after[kind]["list"].as_array().map_or(0, |l| l.len()) - 1;
+        let before = after[kind]["list"].as_array().map_or(0, |l| l.len()).saturating_sub(1); // a failed set_new is reported, not a panic
         let fresh = s.call(tag, "set_new", json!({ "kind": kind, "title": "Nova", "activate": false }));
         let list = fresh[kind]["list"].as_array().cloned().unwrap_or_default();
         let ids: Vec<String> = list.iter().map(|x| x["id"].to_string()).collect();
@@ -412,8 +417,16 @@ fn skills_sweep(s: &mut Sweep, xml: &str) {
     let herald = gem_id(&gems, "Herald of Ice", false);
 
     let sk = s.call(t, "skills", Value::Null);
-    let slots: Vec<&str> = sk["slots"].as_array().map(|l| l.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
-    s.check(t, slots.contains(&"Weapon 1 Swap") && !slots.iter().any(|x| x.starts_with("Charm")), &format!("skills.slots not PoB2's group slot list: {slots:?}"));
+    // PoB2 0.25 dropped the group's "Socketed in" slot for per-group weapon set flags (Set 1/2/3)
+    let set_flags = sk["weaponSetCount"].is_number();
+    if set_flags {
+        let first = &sk["groups"][0];
+        s.check(t, sk["weaponSetCount"].as_u64().is_some_and(|n| n == 2 || n == 3) && sk["weaponSet"] == 1, &format!("skills: weapon sets {} of {}", sk["weaponSet"], sk["weaponSetCount"]));
+        s.check(t, first["sets"].as_array().is_some_and(|l| l.len() == 3) && first["setValid"].as_array().is_some_and(|l| l.len() == 3), &format!("skills: group without set flags {first}"));
+    } else {
+        let slots: Vec<&str> = sk["slots"].as_array().map(|l| l.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+        s.check(t, slots.contains(&"Weapon 1 Swap") && !slots.iter().any(|x| x.starts_with("Charm")), &format!("skills.slots not PoB2's group slot list: {slots:?}"));
+    }
     let ngroups = sk["groups"].as_array().map_or(0, |l| l.len());
 
     // spirit: a Herald reserves spirit; unreserved drops by exactly what PoB2 reserved
@@ -477,13 +490,33 @@ fn skills_sweep(s: &mut Sweep, xml: &str) {
         .map_or(Value::Null, |x| x.clone());
     let u0 = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
     let gi = herald_group(&s.call(t, "skills", Value::Null))["index"].clone();
-    let sk = s.call(t, "group_set", json!({ "index": gi, "slot": "Weapon 1 Swap" }));
+    // set II only: PoB2 0.25 through the group's set flags, older PoB2 through the swap weapon slot
+    let only_set2 = if set_flags { json!({ "index": gi, "sets": [false, true, false] }) } else { json!({ "index": gi, "slot": "Weapon 1 Swap" }) };
+    let sk = s.call(t, "group_set", only_set2);
     let hg = herald_group(&sk);
+    if set_flags {
+        s.check(t, hg["sets"] == json!([false, true, false]), &format!("set flags after group_set: {}", hg["sets"]));
+        let none = s.call(t, "group_set", json!({ "index": gi, "sets": [false, false, false] }));
+        s.check(t, has_error_key(&none) || none.is_null(), "group_set accepted a group with no weapon set");
+        s.fails.retain(|f| !f.contains("pelo menos um conjunto de armas")); // the refusal above is the expected outcome
+    }
     s.check(t, hg["slotEnabled"] == false, &format!("set I: swap group slotEnabled {}", hg["slotEnabled"]));
     let u1 = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
     s.check(t, u1 - u0 == reserved, &format!("set I: moving Herald to swap gave unreserved {u0} -> {u1} (want +{reserved})"));
+    // PoB2 0.25 calculates in the set the main group can use: the main group becomes one that can run in set II
+    let main_before = s.call(t, "info", Value::Null)["mainSocketGroup"].clone();
+    if set_flags {
+        let skv = s.call(t, "skills", Value::Null);
+        let g2 = skv["groups"].as_array().and_then(|l| l.iter().find(|x| x["index"] != gi && x["enabled"] == true && x["setLocked"] == false
+            && x["sets"][1] == true && x["setValid"][1] == true && x["gems"].as_array().is_some_and(|g| g.iter().any(|m| m["support"] == false))))
+            .map_or(Value::Null, |x| x["index"].clone());
+        s.check(t, g2.is_number(), "no skill group usable in set II to be the main group");
+        if g2.is_number() { s.call(t, "set_main", json!({ "index": g2 })); }
+    }
     s.call(t, "weapon_swap", json!({ "second": true }));
-    let hg = herald_group(&s.call(t, "skills", Value::Null));
+    let skv = s.call(t, "skills", Value::Null);
+    let hg = herald_group(&skv);
+    if set_flags { s.check(t, skv["calcWeaponSet"] == 2, &format!("set II: calcWeaponSet {}", skv["calcWeaponSet"])); }
     s.check(t, hg["slotEnabled"] == true && num(&hg, "spiritReserved") > 0.0, &format!("set II: swap group {hg}"));
     let on = num(&s.call(t, "output", Value::Null), "SpiritUnreserved");
     s.call(t, "group_set", json!({ "index": gi, "enabled": false }));
@@ -491,11 +524,47 @@ fn skills_sweep(s: &mut Sweep, xml: &str) {
     println!("[{t}] set II: unreserved {on} with swap Herald, {off} without");
     s.check(t, off - on == num(&hg, "spiritReserved"), &format!("set II: swap Herald unreserved {on} vs {off}"));
     s.call(t, "weapon_swap", json!({ "second": false }));
+    if set_flags {
+        // set III (PoB2 0.25): selectable from the bridge; the calc set follows the main group (PoB2's own rule)
+        let it = s.call(t, "weapon_swap", json!({ "set": 3 }));
+        s.check(t, it["weaponSet"] == 3 && it["weaponSetCount"] == 3, &format!("weapon_swap set 3: {} of {}", it["weaponSet"], it["weaponSetCount"]));
+        println!("[{t}] set III selected: calc runs in set {}", it["calcWeaponSet"]);
+        let bad = s.call(t, "weapon_swap", json!({ "set": 4 }));
+        s.check(t, bad.is_null() || has_error_key(&bad), "weapon_swap accepted set 4");
+        s.fails.retain(|f| !f.contains("conjunto de armas inválido")); // the refusal above is the expected outcome
+        let it = s.call(t, "weapon_swap", json!({ "set": 1 }));
+        s.check(t, it["weaponSet"] == 1 && it["useSecondWeaponSet"] == false, &format!("weapon_swap back to set 1: {}", it["weaponSet"]));
+        if main_before.is_number() { s.call(t, "set_main", json!({ "index": main_before })); }
+    }
     s.call(t, "group_delete", json!({ "index": gi }));
 }
 
 fn ctrl_text(controls: &Value, name: &str) -> String {
     find_ctrl(controls, name).map_or(String::new(), |c| if c["kind"] == "edit" { c["text"].as_str().unwrap_or("").to_string() } else { opt_text(&c["label"]) })
+}
+
+// PoB2 0.25 trade URL path: base64url of a zlib stream (TradeHelpers.B64GzipEncode)
+fn b64_zlib(s: &str) -> String {
+    use std::io::Read;
+    let mut bits = 0u32;
+    let mut n = 0;
+    let mut raw = Vec::new();
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => continue, // padding
+        } as u32;
+        bits = (bits << 6) | v;
+        n += 6;
+        if n >= 8 { n -= 8; raw.push((bits >> n) as u8); bits &= (1 << n) - 1; }
+    }
+    let mut out = String::new();
+    let _ = flate2::read::ZlibDecoder::new(&raw[..]).read_to_string(&mut out);
+    out
 }
 
 // percent-decoding for the trade URL's q= parameter
@@ -599,7 +668,8 @@ fn share_sweep(s: &mut Sweep, root: &std::path::Path) {
     s.call(t, "load_xml", json!({ "xml": attack, "name": "attack" }));
     let tr = s.call(t, "trade_open", Value::Null);
     let best = |st: &Value| st["popup"]["controls"].as_array().and_then(|c| c.iter().find(|x| x["name"] == "bestButton1")).map_or(Value::Null, |x| x["enabled"].clone());
-    s.check(t, best(&tr) == false, "Find best enabled before the league list arrived");
+    // PoB2 0.25 enables it as soon as the popup has a league (Standard offline), before the list request returns
+    println!("[{t}] Find best enabled on open: {}", best(&tr));
     // the UI ticks open popups: the (offline) league list falls back to PoB2's Standard/Hardcore
     let tr = s.call(t, "popup_tick", json!({ "scope": "build" }));
     s.check(t, best(&tr) == true, "Find best still disabled after the league list");
@@ -614,12 +684,17 @@ fn share_sweep(s: &mut Sweep, root: &std::path::Path) {
         if !url.is_empty() { break; }
     }
     println!("[{t}] Find best URL: {}", &url[..url.len().min(160)]);
-    let prefix = "https://www.pathofexile.com/trade2/search/poe2/Standard?q=";
+    let prefix = "https://www.pathofexile.com/trade2/search/poe2/Standard";
     s.check(t, url.starts_with(prefix), &format!("Find best URL: {}", &url[..url.len().min(200)]));
-    let q: Value = serde_json::from_str(&url_decode(url.strip_prefix(prefix).unwrap_or(""))).unwrap_or(Value::Null);
-    let filters = q["query"]["stats"][0]["filters"].as_array().map_or(0, |f| f.len());
-    println!("[{t}] query stats type {} with {filters} weighted filters", q["query"]["stats"][0]["type"]);
-    s.check(t, q["query"]["stats"][0]["type"] == "weight2" || q["query"]["stats"][0]["type"] == "weight", &format!("query is not a weighted search: {}", q["query"]["stats"][0]["type"]));
+    let rest = url.strip_prefix(prefix).unwrap_or("");
+    let json_text = if let Some(q) = rest.strip_prefix("?q=") { url_decode(q) } else { b64_zlib(rest.trim_start_matches('/')) };
+    let q: Value = serde_json::from_str(&json_text).unwrap_or(Value::Null);
+    println!("[{t}] Find best URL {} chars, query {} chars: {}", url.len(), json_text.len(), &json_text[..json_text.len().min(120)]);
+    // ?q= carried { query = ... }; the 0.25 path form carries the query object itself
+    let q = if q["query"].is_object() { q["query"].clone() } else { q };
+    let filters = q["stats"][0]["filters"].as_array().map_or(0, |f| f.len());
+    println!("[{t}] query stats type {} with {filters} weighted filters", q["stats"][0]["type"]);
+    s.check(t, q["stats"][0]["type"] == "weight2" || q["stats"][0]["type"] == "weight", &format!("query is not a weighted search: {}", q["stats"][0]["type"]));
     s.check(t, filters > 0, "weighted query has no stat filters");
     s.call(t, "editor_close", Value::Null);
 }
