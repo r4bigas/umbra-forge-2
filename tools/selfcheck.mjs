@@ -129,6 +129,7 @@ await import('./gde_economy_check.mjs');
 
 // Campanha: guide engine session replay, timer, level band, rewards, bonuses
 await import('./gde_campaign_check.mjs');
+await import('./gde_follow_check.mjs');
 
 // price check: item text parser, search plan and request bodies
 await import('./gde_price_check.mjs');

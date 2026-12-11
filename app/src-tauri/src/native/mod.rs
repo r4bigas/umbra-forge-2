@@ -32,7 +32,7 @@ pub fn default_config() -> Value {
         "log": { "file": null, "character": "" },
         "hotkeys": {
             "omnikey": "CapsLock", "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D", "compareItem": "Ctrl+Shift+C",
-            "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "overGame": "Shift+Space", "runeshape": "Alt+R", "zoneLayouts": "Alt+L", "passiveTree": "Alt+T", "stashPrices": "F7", "escMenu": true
+            "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "overGame": "Shift+Space", "runeshape": "Alt+R", "zoneLayouts": "Alt+L", "passiveTree": "Alt+T", "stashPrices": "F7", "myBuild": "Alt+B", "escMenu": true
         },
         "omnikey": true,
         // extra text of the game window title that counts as PoE2 (detection cascade, win.rs match_game)

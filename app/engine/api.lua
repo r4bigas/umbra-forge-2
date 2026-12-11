@@ -2595,6 +2595,62 @@ function api.tree_specs()
 	return out
 end
 
+-- My build (GdE 0.8.4 "follow"): every skill set, tree spec and item set of the open build, read only. The main window
+-- pairs them into stages by title (forge/js/gde/follow-core.js pairStages) and keeps a copy.
+function api.follow_build()
+	local b = build()
+	local out = { name = b.buildName or "", className = b.spec.curClassName or "",
+		ascendancy = b.spec.curAscendClassName ~= "None" and b.spec.curAscendClassName or "", skills = {}, trees = {}, items = {} }
+	local st = b.skillsTab
+	for _, id in ipairs(st.skillSetOrderList or {}) do
+		local set = st.skillSets[id]
+		if set then
+			local groups = {}
+			for _, g in ipairs(set.socketGroupList or {}) do
+				if not g.source then
+					local gems = {}
+					for _, gem in ipairs(g.gemList or {}) do
+						local ge = gem.gemData and gem.gemData.grantedEffect or gem.grantedEffect
+						local name = gem.gemData and gem.gemData.name or gem.nameSpec
+						if name and name ~= "" then
+							gems[#gems + 1] = { name = name, support = ge and ge.support or false, level = gem.level, color = ge and ge.color or 0 }
+						end
+					end
+					if #gems > 0 then groups[#groups + 1] = { label = g.label or "", enabled = g.enabled ~= false, gems = gems } end
+				end
+			end
+			out.skills[#out.skills + 1] = { title = set.title or "Default", groups = groups }
+		end
+	end
+	for _, spec in ipairs(b.treeTab.specList) do
+		local nodes, asc = {}, 0
+		for id, node in pairs(spec.allocNodes or {}) do
+			if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+				if node.ascendancyName then asc = asc + 1 else nodes[#nodes + 1] = tonumber(id) end
+			end
+		end
+		table.sort(nodes)
+		out.trees[#out.trees + 1] = { title = spec.title or "Default", nodes = nodes, asc = asc }
+	end
+	local tab = b.itemsTab
+	for _, id in ipairs(tab.itemSetOrderList or {}) do
+		local set = tab.itemSets[id]
+		if set then
+			local list = {}
+			for slotName, slot in pairs(set) do
+				local item = type(slot) == "table" and slot.selItemId and tab.items[slot.selItemId]
+				if item and not slotName:match("Swap") and not slotName:match("Jewel") then
+					local mods = {}
+					for _, l in ipairs(item.explicitModLines or {}) do if #mods < 8 then mods[#mods + 1] = StripEscapes(l.line) end end
+					list[#list + 1] = { slot = slotName, name = item.title or item.name or "", base = item.baseName or "", rarity = item.rarity or "", mods = mods }
+				end
+			end
+			out.items[#out.items + 1] = { title = set.title or "Default", list = list }
+		end
+	end
+	return out
+end
+
 function api.sets()
 	local b = build()
 	local out = { tree = { active = b.treeTab.activeSpec, list = {} } }

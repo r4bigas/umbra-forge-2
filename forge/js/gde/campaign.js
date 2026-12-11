@@ -102,6 +102,13 @@ let firstAreaAt = 0; // when a character last entered the first area (Riverbank)
 let lastArea = '';
 // character switch after the selection screen (GdE 0.8.4): level-ups in a row of one name since the last login
 const pick = { afterLogin: false, name: '', times: 0 };
+// Minha build (gde/follow.js) follows the same character: level and area after each log line that changes them
+const progressFns = new Set();
+/** The followed character now: { level, areaId, character }. */
+export const characterProgress = () => ({ level: log.level, areaId: log.areaId, character: log.character });
+/** fn(progress, initial) after a level-up or area change of the followed character. Returns the unsubscribe. */
+export function onCharacterProgress(fn) { progressFns.add(fn); return () => progressFns.delete(fn); }
+function progressed(initial) { const p = characterProgress(); for (const fn of progressFns) { try { fn(p, !!initial); } catch (e) { console.warn('progress', e); } } }
 function onLog(ev) {
   switch (ev.type) {
     case 'status': log.status = ev; break;
@@ -111,6 +118,7 @@ function onLog(ev) {
       // a new character's first minutes count; coming back from Act 1 (town, death) or a hideout is the same one (GdE 0.8.4)
       if (!ev.initial && ev.areaId === 'g1_1' && (!data || C.actOf(data.areas, lastArea) !== 1) && !/hideout/i.test(lastArea)) firstAreaAt = Date.now();
       lastArea = ev.areaId;
+      progressed(ev.initial);
       engine?.onArea(ev.areaId, !!ev.initial);
       if (!ev.initial && data) {
         const next = C.timerOnArea({ run: st.timer.run, currentAct: st.timer.currentAct, history: st.history }, cfg.timer, ev.areaId, data.areas, lastAct());
@@ -132,6 +140,7 @@ function onLog(ev) {
       seeded = false;
       log.character = ev.character; log.className = ev.className; log.level = ev.level;
       save('lastLevel', { character: ev.character, className: ev.className, level: ev.level }); // a failed write only forgets it
+      progressed(ev.initial);
       if (!ev.initial && data) {
         const r = C.timerOnLevel({ run: st.timer.run, currentAct: st.timer.currentAct, manualPause: st.timer.manualPause, history: st.history },
           ev.character, ev.level, C.actOf(data.areas, log.areaId), Date.now(), firstAreaAt, lastAct());
@@ -290,6 +299,7 @@ export async function startCampaign(c) {
     escMenu = n.hotkeys?.escMenu !== false;
     characterSet = !!n.log?.character;
     seedLevel(n.log?.character);
+    progressed(true);
     const e = await native.call('env').catch(() => null);
     if (e) env = { available: e.available, poeFocused: e.poeFocused, idleSec: 0 };
     const s = await native.call('log_state');

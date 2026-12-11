@@ -17,6 +17,7 @@ import { initPalette } from './palette.js';
 import { renderOptimize, optimizeUndoTab } from './optimize.js';
 import { popView, TAB_VIEWS, broadcast, onBroadcast, openTabWindow, gotoMain } from './windows.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
+import { renderMyBuild, startFollow } from './gde/follow.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { openSettings, startPrice, startPopups, startObs } from './settings.js';
@@ -977,7 +978,7 @@ function setGroup(g) {
   const v = usable(nav[g]) ? nav[g] : $$('.tabs [data-goto]').map((b) => b.dataset.goto).find((x) => groupOf(x) === g && usable(x));
   if (v) setView(v);
 }
-const GDE_VIEWS = { campaign: renderCampaign, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, builds: renderBuilds, tools: renderTools };
+const GDE_VIEWS = { campaign: renderCampaign, mybuild: renderMyBuild, regex: renderRegex, maps: renderMaps, economy: renderEconomy, guides: renderGuides, builds: renderBuilds, tools: renderTools };
 
 /** A guide's "go to" button ({ view, cat?, tool? } from guides-core parseRoute): opens that tab, on that tool. */
 function gdeGoto(r) {
@@ -1178,6 +1179,7 @@ async function boot() {
   startPrice(); // Ctrl+D / Ctrl+Alt+D price check (window: overlay/price.js)
   // Alt+R (GdE 0.8.0 runeshape): the app comes over the game (native show_over_game) on Ferramentas → Runas
   startTreeOverlay(); // Alt+T: the build's tree over the game (overlay/tree.js)
+  startFollow({ engine, toast }); // Minha build: stage by level, Alt+B card and notice (overlay/follow.js)
   native.useHotkeys('runes', ['runeshape']);
   native.on('native:hotkey', (h) => { if (h?.action === 'runeshape') { resetRunes(); selectTool('runes'); setView('tools'); } });
   startUpdates({ toast, flush: saveNow }); // daily check of the GitHub releases (native/update.rs), app only

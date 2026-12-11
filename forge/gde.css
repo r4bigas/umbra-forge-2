@@ -1512,3 +1512,45 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .lf-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .lf-toast { position: sticky; bottom: 10px; grid-column: 1 / -1; justify-self: center; padding: 8px 14px; border: 1px solid var(--brass-lo); border-radius: var(--r-sm); background: var(--bg-2); color: var(--text); font-size: 13px; box-shadow: var(--shadow-2); }
 @media (max-width: 900px) { .lf.with-side { grid-template-columns: minmax(0, 1fr); } .lf-side { position: static; flex-direction: row; flex-wrap: wrap; } .lf-sec { display: none; } .lf-title { grid-template-columns: minmax(0, 1fr) auto auto; } .lf-peek { display: none; } }
+
+/* Exilado → Minha build (gde/follow.js; GdE 0.8.4) */
+.fl { display: flex; flex-direction: column; gap: 14px; }
+.fl-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.fl-how { display: grid; gap: 10px; padding-left: 20px; max-width: 760px; }
+.fl-how li { display: flex; flex-direction: column; gap: 2px; }
+.fl-how span { color: var(--muted); }
+.fl-sum { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: end; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.fl-sum > div { display: flex; flex-direction: column; }
+.fl-sum small { color: var(--muted); font-size: 12px; }
+.fl-ck { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; font-size: 13px; }
+.fl-body { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .fl-body { grid-template-columns: 1fr; } }
+.fl-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fl-stages > li { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 8px; }
+.fl-stages > li.on { border-color: var(--accent, #e8b04a); }
+.fl-stages > li.skipped { opacity: 0.55; }
+.fl-stage { display: flex; gap: 8px; align-items: center; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.fl-stage > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
+.fl-stage strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-stage small { color: var(--muted); font-size: 12px; }
+.fl-n { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2, rgba(255,255,255,0.06)); font-size: 12px; }
+.fl-lv { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+.fl-lv input { width: 56px; }
+.fl-detail { display: flex; flex-direction: column; gap: 14px; }
+.fl-detail h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 15px; }
+.fl-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fl-groups li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.fl-groups li.off { opacity: 0.45; }
+.fl-groups em { color: var(--muted); font-size: 12px; }
+.fl-sups { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.fl-gem { font-weight: 600; }
+.fl-gem small { font-weight: 400; color: var(--muted); }
+.fl-gem.sup { font-weight: 400; padding: 0 6px; border-radius: 5px; background: var(--surface-2, rgba(255,255,255,0.06)); font-size: 13px; }
+.fl-gem.c-red { color: #e0705f; } .fl-gem.c-green { color: #5cb85c; } .fl-gem.c-blue { color: #5b8fe0; }
+.fl-gem.new::after, .fl-items li.new > strong::after { content: ' •'; color: #3fbf63; }
+.fl-new { color: #3fbf63; }
+.fl-items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.fl-items > li { display: flex; flex-direction: column; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.fl-items > li small { color: var(--muted); font-size: 11px; }
+.fl-items ul { margin: 4px 0 0; padding-left: 14px; font-size: 12px; color: var(--muted); }
+.fl-items li.r-unique > strong { color: #c8763a; } .fl-items li.r-rare > strong { color: #c9a227; } .fl-items li.r-magic > strong { color: #6a6aff; }

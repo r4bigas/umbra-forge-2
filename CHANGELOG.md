@@ -36,6 +36,10 @@ Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e co
   médio ou alto). Copiar e colar a aparência entre tiers e "Restaurar" para voltar ao visual do filtro. Um aviso mostra
   quando outra regra vale antes do tier (por exemplo na campanha), com "Usar o mesmo som". O rigor e o estilo do
   NeverSink aparecem ao lado do filtro escolhido.
+- Nova aba Minha build: siga a build aberta no planejador por etapas. Cada conjunto de skills, árvore e itens com o
+  mesmo nome vira uma etapa, e o nível no nome ("lvl 63", "Act 2", "59+") diz quando ela começa (dá para digitar ou
+  pular etapas). A etapa atual vem do nível do personagem no Client.txt. Alt+B mostra a etapa por cima do jogo (gemas,
+  o que entra e sai, itens e pontos da árvore), e ao subir de nível para uma etapa nova aparece um aviso curto no jogo.
 
 ## 0.8.0 (2026-12-07)
 
