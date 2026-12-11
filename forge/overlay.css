@@ -272,6 +272,7 @@ body.obs, body.obs * { pointer-events: none !important; cursor: default !importa
 .pc-near:hover { color: var(--text-1, #fff); border-style: solid; }
 .pc-drow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .pc-ddb { border: 1px solid var(--line-2, #3a332b); background: var(--surface-2, #1c1916); color: var(--text, #eee); border-radius: 6px; padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.pc-tbl .c-acts { display: inline-flex; gap: 2px; justify-content: flex-end; }
 .pc-eyeb { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; background: none; color: var(--text-3, #aaa); cursor: pointer; border-radius: 4px; }
 .pc-eyeb:hover:not(:disabled) { color: var(--brass-hi, #f0d08a); background: var(--surface-3, #2a251f); }
 .pc-eyeb:disabled { opacity: 0.3; cursor: default; }
@@ -388,3 +389,26 @@ body.stash-mode #ov { padding: 0; }
 .fw-items small { color: #8d8274; font-size: 11px; }
 .fw-items span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fw-items li.r-unique span { color: #d9884a; } .fw-items li.r-rare span { color: #f2e07a; } .fw-items li.r-magic span { color: #8a8aff; }
+
+/* Busca ao vivo card (overlay/live.js; GdE 0.8.1) and Vigiar in the price check */
+.lc-card { width: 430px; padding: 0 8px 8px; font-size: 13px; color: #e6ddd0; }
+.lc-rows, .lc-status { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lc-rows li { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.lc-rows li > img, .lc-noimg { flex: none; width: 30px; height: 30px; object-fit: contain; }
+.lc-it { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lc-it strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-it small, .lc-note, .lc-status small { color: #b4a899; font-size: 11px; }
+.lc-note { margin: 4px 2px; }
+.lc-price { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; white-space: nowrap; }
+.lc-price img { width: 18px; height: 18px; }
+.lc-card .ow-ic:disabled { opacity: 0.3; cursor: default; }
+.lc-card .ow-ic.go:not(:disabled) { color: #45d86f; border-color: #2f6b40; }
+.lc-card .ow-ic.wide { width: auto; padding: 0 8px; font-size: 12px; }
+.lc-warn { color: #ffcf7a; } .lc-warn span { flex: 1; }
+.lc-status li { display: flex; align-items: center; gap: 6px; color: #b8ad9e; font-size: 12px; }
+.lc-status small { margin-left: auto; }
+.lc-dot { width: 8px; height: 8px; border-radius: 50%; background: #8d8274; }
+.lc-dot.live { background: #45d86f; } .lc-dot.retrying, .lc-dot.connecting { background: #e8b04a; } .lc-dot.paused { background: #ff6b5a; }
+.rar-rare { color: #f2e07a; } .rar-unique { color: #d9884a; } .rar-magic { color: #8a8aff; }
+.pc-watch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; }
+.pc-watch input { width: 70px; }

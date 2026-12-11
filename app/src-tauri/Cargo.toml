@@ -23,6 +23,8 @@ ureq = "2"
 sha2 = "0.10"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-clipboard-manager = "2"
+# Live search (GdE 0.8.1): the trade site's own live socket, wss://www.pathofexile.com only (native/live.rs)
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [profile.dev.package."*"]
 opt-level = 2

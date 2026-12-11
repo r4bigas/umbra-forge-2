@@ -34,6 +34,8 @@ export function applyPriceScale(cfgNow) {
 const cfg = () => ({ ...PRICE_DEFAULTS, ...load('price.cfg', {}) });
 const patchCfg = (p) => save('price.cfg', { ...cfg(), ...p });
 const SVG_EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+// "Ir ao hideout" (the site's Travel to Hideout, GdE 0.8.1)
+const SVG_HOME = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>';
 const SVG_CHAT = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
 const SVG_OUT = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 const SVG_PIN = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9.5 1.5l5 5-1.4 1.4-1-.3-2.6 2.6.3 2.2-1.2 1.2-2.7-2.7L2 14.2 1.8 14l3.3-3.4L2.4 7.9l1.2-1.2 2.2.3 2.6-2.6-.3-1z" fill="currentColor"/></svg>';
@@ -65,6 +67,11 @@ export function mount(root, { t, native }) {
   let checkNo = 0;
   // similar items estimate: null, or { busy, step, of, wait } while it runs, then { result, dropped, found, k, of, url } or { error }
   let near = null;
+  // Ir ao hideout: listings already asked for (one click each) and the last answer
+  const traveled = new Set();
+  let travelNote = '';
+  // Vigiar (live search, GdE 0.8.1): the query of the last search, the small form and its answer
+  let lastQuery = null, watchOpen = false, watchMax = '', watchCur = 'exalted', watchNote = '';
 
   const tradeErr = (e) => {
     let j = null;
@@ -73,6 +80,19 @@ export function mount(root, { t, native }) {
     const n = /^(\w+):(\d+)$/.exec(m);
     if (n) return t({ wait: 'price.x.wait', limit: 'price.x.limit', status: 'price.x.status' }[n[1]] ?? 'price.x.status', { n: n[2] });
     return { offline: t('price.x.offline'), forbidden: t('price.x.forbidden') }[m] ?? m;
+  };
+  function watchHTML() {
+    if (!watchOpen) return `<button type="button" class="pc-more" data-act="watchOpen" title="${esc(t('live.watchTip'))}">${esc(t('live.watch'))}</button>${watchNote ? `<p class="pc-note">${esc(watchNote)}</p>` : ''}`;
+    const curs = ['exalted', 'divine', 'chaos'];
+    return `<div class="pc-watch"><label>${esc(t('live.maxPrice'))} <input type="number" min="0" step="any" data-watch="max" value="${esc(watchMax)}" placeholder="—"></label>
+      <select data-watch="cur" aria-label="${esc(t('live.currency'))}">${curs.map((c) => `<option value="${c}" ${c === watchCur ? 'selected' : ''}>${esc(data?.currency(c)?.text || c)}</option>`).join('')}</select>
+      <button type="button" class="pc-more" data-act="watch">${esc(t('live.watchGo'))}</button></div>`;
+  }
+  const travelErr = (e) => {
+    let j = null;
+    try { j = JSON.parse(String(e?.message ?? e)); } catch { /* plain text */ }
+    const m = j?.tradeError ?? '';
+    return { login: t('price.travel.login'), loginExpired: t('price.travel.login'), league: t('price.travel.league'), noTravel: t('price.travel.fail') }[m] ?? tradeErr(e);
   };
 
   async function loadData() {
@@ -167,6 +187,7 @@ export function mount(root, { t, native }) {
   }
 
   function resetResults() {
+    travelNote = ''; traveled.clear(); lastQuery = null; watchOpen = false; watchNote = '';
     token++; busy = false; error = ''; listings = []; bulk = []; total = 0; reference = null; queryId = ''; searched = false; near = null;
   }
   async function run() {
@@ -182,14 +203,16 @@ export function mount(root, { t, native }) {
   async function runSearch(my) {
     const lg = league;
     let s;
-    try { s = await call('price_search', { league: lg, query: buildSearchQuery(plan, listing) }); } catch (e) {
+    let q = buildSearchQuery(plan, listing);
+    try { s = await call('price_search', { league: lg, query: q }); } catch (e) {
       // the site refuses searches with many filters ("special OR normal" groups count twice): retry without them
       const msg = tradeErr(e);
       if (!/too complex/i.test(msg) || !plan.stats.some((x) => (x.enabled && x.anyOrigin && x.alt) || (!x.enabled && x.kind === 'stat'))) { if (my === token) error = msg; return; }
-      try { s = await call('price_search', { league: lg, query: buildSearchQuery(plan, listing, undefined, true) }); } catch (e2) { if (my === token) error = tradeErr(e2); return; }
+      q = buildSearchQuery(plan, listing, undefined, true);
+      try { s = await call('price_search', { league: lg, query: q }); } catch (e2) { if (my === token) error = tradeErr(e2); return; }
     }
     if (my !== token) return;
-    total = s.total; queryId = s.id;
+    total = s.total; queryId = s.id; lastQuery = q;
     await currencyReady;
     // the first two pages (10 + 10) go out together; the list shows as soon as the first one arrives (EE2)
     const pages = [s.result.slice(0, 10), s.result.slice(10, 20)].filter((p) => p.length);
@@ -278,6 +301,7 @@ export function mount(root, { t, native }) {
         dps: typeof r.item.extended?.dps === 'number' ? r.item.extended.dps : null, tip: toTip(r.item),
         mine: !!mine && String(r.listing.account?.name ?? '').toLowerCase() === mine, gone: !!r.gone, demand: !!r.listing.in_demand,
         whisper: typeof r.listing.whisper === 'string' && r.listing.whisper ? r.listing.whisper : buildWhisper(r, price, cur?.text),
+        travel: typeof r.listing.hideout_token === 'string' ? r.listing.hideout_token : '',
       };
     });
   }
@@ -635,7 +659,7 @@ export function mount(root, { t, native }) {
     if (!rows.length) return searched && !busy && !error ? `<p class="pc-note">${t('price.noResults')}</p>` : '';
     const seller = cfg().showSeller;
     const gemCols = !!p.gem, dps = rows.some((r) => r.dps);
-    const cols = ['22px', 'minmax(0,1fr)', ...(gemCols ? ['34px', '34px'] : []), ...(dps ? ['46px'] : []), ...(p.isWaystone ? [] : ['36px']), ...(seller ? ['88px'] : []), '74px', '22px'].join(' ');
+    const cols = ['22px', 'minmax(0,1fr)', ...(gemCols ? ['34px', '34px'] : []), ...(dps ? ['46px'] : []), ...(p.isWaystone ? [] : ['36px']), ...(seller ? ['88px'] : []), '74px', rows.some((r) => r.travel) ? '46px' : '22px'].join(' ');
     const ex = extraction();
     return `<div class="pc-tbl" style="--cols:${cols}"><div class="th"><span></span><span>${t('price.th.price')}</span>${gemCols ? `<span>${t('price.lvl')}</span><span>Q</span>` : ''}${dps ? '<span>DPS</span>' : ''}${p.isWaystone ? '' : '<span>iLvl</span>'}${seller ? `<span>${t('price.th.seller')}</span>` : ''}<span>${t('price.th.listed')}</span><span></span></div>
       ${rows.map((r, i) => `<div class="tr${tipId === r.id ? ' tipped' : ''}">
@@ -647,12 +671,15 @@ export function mount(root, { t, native }) {
         ${p.isWaystone ? '' : `<span class="c-m${r.corrupted ? ' bad' : ''}">${r.ilvl ?? ''}${r.corrupted ? '*' : ''}</span>`}
         ${seller ? `<span class="c-m who" title="${esc(r.ign ? r.ign + ' (' + r.account + ')' : r.account)}">${esc(r.ign || r.account)}</span>` : ''}
         <span class="c-m" title="${esc(r.agoFull)}">${esc(r.ago)}</span>
+        <span class="c-acts">${r.travel ? `<button type="button" class="pc-eyeb" data-act="travel" data-v="${i}" ${r.gone || traveled.has(r.id) ? 'disabled' : ''} title="${esc(t('price.travel'))}" aria-label="${esc(t('price.travel'))}">${SVG_HOME}</button>` : ''}
         ${r.whisper ? `<button type="button" class="pc-eyeb" data-act="whisper" data-v="${i}" ${r.gone ? 'disabled' : ''} title="${esc(t('price.whisper'))}" aria-label="${esc(t('price.whisper'))}">${SVG_CHAT}</button>`
-          : `<button type="button" class="pc-eyeb" data-url="${esc(tradeUrl())}" ${r.gone || !tradeUrl() ? 'disabled' : ''} title="${esc(t('price.noWhisper'))}" aria-label="${esc(t('price.noWhisper'))}">${SVG_OUT}</button>`}
+          : `<button type="button" class="pc-eyeb" data-url="${esc(tradeUrl())}" ${r.gone || !tradeUrl() ? 'disabled' : ''} title="${esc(t('price.noWhisper'))}" aria-label="${esc(t('price.noWhisper'))}">${SVG_OUT}</button>`}</span>
       </div>`).join('')}</div>
+      ${travelNote ? `<p class="pc-note">${esc(travelNote)}</p>` : ''}
       ${likelyFixed() && p.filters.currency !== 'exalted_divine' ? `<p class="pc-note fixed">${t('price.fixedNote')} <button type="button" class="lnk" data-pick="currency" data-v="exalted_divine">${t('price.fixedBtn')}</button></p>` : ''}
       ${ex ? `<div class="pc-extract" title="${esc(ex.names)}"><b>Σ</b><span>${t('price.extract.runes')} ${format(ex.total)}</span><span>− ${t('price.extract.orb')} ${format(ex.orb)}</span><span>= <b>${format(ex.profit)}</b></span><small>${esc(ex.names)}</small></div>` : ''}
-      ${total > rows.length && tradeUrl() ? `<button type="button" class="pc-more" data-url="${esc(tradeUrl())}">${t('price.moreOnSite', { n: num(total) })} ↗</button>` : ''}`;
+      ${total > rows.length && tradeUrl() ? `<button type="button" class="pc-more" data-url="${esc(tradeUrl())}">${t('price.moreOnSite', { n: num(total) })} ↗</button>` : ''}
+      ${lastQuery ? watchHTML() : ''}`;
   }
 
   function paint() {
@@ -721,6 +748,25 @@ export function mount(root, { t, native }) {
       case 'search': search(); return;
       case 'near': near = null; runNear(); return;
       case 'whisper': { const r = listings[Number(b.dataset.v)]; if (r?.whisper) native.call('chat_send', { text: r.whisper }).catch(() => {}); return; }
+      case 'watchOpen': watchOpen = true; watchNote = ''; return paint();
+      case 'watch': {
+        const amount = Number(watchMax);
+        const maxPrice = amount > 0 ? { amount, currency: watchCur } : null;
+        native.call('overlay_reply', { kind: 'price', payload: { type: 'watch', league, query: lastQuery, name: String(item?.name || item?.baseType || '').slice(0, 60), maxPrice } }).catch(() => {});
+        watchOpen = false; watchNote = t('live.watching');
+        return paint();
+      }
+      case 'travel': {
+        // one click = one request (the site's own button); the result shows in the note line
+        const r = listings[Number(b.dataset.v)];
+        if (!r?.travel || traveled.has(r.id)) return;
+        native.call('trade_travel', { token: r.travel }).then((x) => {
+          if (x?.success) traveled.add(r.id);
+          travelNote = x?.success ? t('price.travel.ok') : t('price.travel.fail');
+          paint();
+        }).catch((e) => { travelNote = travelErr(e); paint(); });
+        return;
+      }
       case 'byBase': p.filters = { ...p.filters, byBase: !p.filters.byBase }; break;
       case 'corrupted': cycle('corrupted', ['any', 'yes', 'no']); break;
       case 'flag-foil': cycle('foil', ['any', 'yes']); break;
@@ -838,6 +884,9 @@ export function mount(root, { t, native }) {
     }
   });
   root.addEventListener('input', (e) => {
+    // the Vigiar form keeps its values without a repaint (the input keeps the focus)
+    if (e.target.dataset.watch === 'max') { watchMax = e.target.value; return; }
+    if (e.target.dataset.watch === 'cur') { watchCur = e.target.value; return; }
     if (e.target.dataset.text !== 'aug') return;
     augQuery = e.target.value;
     const l = root.querySelector('.pc-augl');

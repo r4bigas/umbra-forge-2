@@ -2,6 +2,7 @@
 //   log.rs     Client.txt finder and tail (read only)
 //   win.rs     PoE2 focus check (read only), keys with GdE's safeguards, clipboard sequence
 //   trade.rs   price check network (trade site, poe.ninja) with the server's rate limits
+//   live.rs    live search sockets (the trade site's own "Live"), ids only; the main window fetches
 //   price.rs   price check window session (copy, show, place, close by itself)
 //   popups.rs  in-game menus (macros, quick regex), chat commands, item popup
 //   update.rs  app updates from the project's GitHub releases (checked installer)
@@ -9,6 +10,7 @@
 // `Core` (config + log follower) has no Tauri dependency, so the browser dev server (examples/serve.rs) runs the same
 // watcher and hands its events to the UI through a poll endpoint.
 pub mod app;
+pub mod live;
 pub mod log;
 pub mod lootfilter;
 pub mod obs;
@@ -32,7 +34,7 @@ pub fn default_config() -> Value {
         "log": { "file": null, "character": "" },
         "hotkeys": {
             "omnikey": "CapsLock", "priceCheck": "Ctrl+D", "priceLocked": "Ctrl+Alt+D", "compareItem": "Ctrl+Shift+C",
-            "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "overGame": "Shift+Space", "runeshape": "Alt+R", "zoneLayouts": "Alt+L", "passiveTree": "Alt+T", "stashPrices": "F7", "myBuild": "Alt+B", "escMenu": true
+            "macroMenu": "F3", "hideout": "F5", "regexMenu": "F6", "overGame": "Shift+Space", "runeshape": "Alt+R", "zoneLayouts": "Alt+L", "passiveTree": "Alt+T", "stashPrices": "F7", "myBuild": "Alt+B", "liveSearches": "F8", "escMenu": true
         },
         "omnikey": true,
         // extra text of the game window title that counts as PoE2 (detection cascade, win.rs match_game)

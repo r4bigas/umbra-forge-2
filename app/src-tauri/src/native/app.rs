@@ -27,10 +27,10 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 /// Overlay kinds (forge/overlay.html#<kind>) and their default size in CSS px.
 pub const OVERLAYS: &[(&str, f64, f64)] = &[
     ("hud", 440.0, 300.0), ("item", 330.0, 260.0), ("macros", 300.0, 360.0), ("regex", 340.0, 420.0),
-    ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0), ("layouts", 480.0, 320.0), ("tree", 900.0, 760.0), ("stash", 800.0, 600.0), ("follow", 392.0, 420.0),
+    ("price", 420.0, 520.0), ("price-tip", 320.0, 200.0), ("alarm", 300.0, 120.0), ("note", 330.0, 220.0), ("probe", 320.0, 90.0), ("layouts", 480.0, 320.0), ("tree", 900.0, 760.0), ("stash", 800.0, 600.0), ("follow", 392.0, 420.0), ("live", 440.0, 300.0),
 ];
 /// Hotkey actions a feature may ask for, by config key.
-pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "overGame", "runeshape", "zoneLayouts", "passiveTree", "stashPrices", "myBuild", "esc"];
+pub const ACTIONS: &[&str] = &["omnikey", "priceCheck", "priceLocked", "compareItem", "macroMenu", "hideout", "regexMenu", "overGame", "runeshape", "zoneLayouts", "passiveTree", "stashPrices", "myBuild", "liveSearches", "esc"];
 const ESC_HOLD: Duration = Duration::from_millis(250);
 static ESC_WATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// an overlay that ESC should close is open: a tap goes to us (native:hotkey escTap), not to the game
@@ -78,6 +78,8 @@ pub struct Native {
     /// in-game menus and the item popup (popups.rs)
     pub pop: Arc<Mutex<popups::PopSt>>,
     pub(crate) trade: Trade,
+    /// live search sockets (live.rs)
+    live: super::live::Live,
     /// last payload sent to each overlay: a page that (re)loads asks for it (`overlay_last`)
     last: Mutex<HashMap<String, Value>>,
     /// OBS mirror server (obs.rs), off unless the player turns it on
@@ -119,7 +121,7 @@ impl Native {
         let trade = Trade::new(user_dir.join("price-data"));
         let obs = obs::Obs::new(app_assets(app));
         obs.sync(&core.config());
-        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), pop: Arc::default(), trade, last: Mutex::default(), obs };
+        let native = Native { core, st: Arc::new(Mutex::new(State::default())), reg: Arc::default(), moves: Arc::default(), price: Arc::default(), pop: Arc::default(), trade, live: Default::default(), last: Mutex::default(), obs };
         let (h, st, core, reg, moves, pr, pop, ob) = (app.clone(), native.st.clone(), native.core.clone(), native.reg.clone(), native.moves.clone(), native.price.clone(), native.pop.clone(), native.obs.clone());
         std::thread::Builder::new().name("umbra-focus".into()).spawn(move || loop {
             tick(&h, &st, &core, &reg, &moves, &pop);
@@ -220,6 +222,13 @@ impl Native {
             "trade_login" => { super::trade_auth::login(app, &s("title"))?; Value::Null }
             "trade_logout" => super::trade_auth::logout(app, &self.trade.auth),
             "price_exchange" => self.trade.exchange(&s("league"), &args["query"], args["anon"].as_bool().unwrap_or(false)).map_err(|e| e.to_json())?,
+            // one player click on "Ir ao hideout" (price check, live search): the site's Travel to Hideout
+            "trade_travel" => self.trade.travel(&s("token")).map_err(|e| e.to_json())?,
+            // live search (live.rs): one socket per search, ids only; the batch token is fetched once, never cached
+            "live_open" => self.live.open(app, &s("id"), &s("league"), &s("searchId"), self.trade.auth.session())?,
+            "live_close" => { self.live.close(&s("id")); Value::Null }
+            "live_close_all" => { self.live.close_all(); Value::Null }
+            "live_fetch_token" => self.trade.fetch_live(&s("token"), &s("queryId")).map_err(|e| e.to_json())?,
             "price_ninja" => self.trade.ninja(&s("league"), &s("kind")).map_err(|e| e.to_json())?,
             "overlay_debug" => {
                 let st = self.st.lock().unwrap();
@@ -622,7 +631,7 @@ mod tests {
     use super::*;
     #[test]
     fn default_hotkeys_parse() {
-        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+Space", "Alt+R", "Alt+L", "Alt+T", "F7", "Shift+F2", "Alt+Q", "Alt+B"] {
+        for k in ["CapsLock", "Ctrl+D", "Ctrl+Alt+D", "F3", "F5", "F6", "Shift+Space", "Alt+R", "Alt+L", "Alt+T", "F7", "Shift+F2", "Alt+Q", "Alt+B", "F8"] {
             assert!(k.parse::<Shortcut>().is_ok(), "{k} does not parse");
         }
         for (a, ..) in OVERLAYS { assert!(!a.is_empty()); }

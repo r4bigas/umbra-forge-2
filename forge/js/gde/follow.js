@@ -155,7 +155,7 @@ function paint() {
         ${i === cur ? `<span class="pill">${esc(t('follow.stage.you'))}</span>` : ''}</button>
       <label class="fl-lv" title="${esc(t('follow.stage.levelTip'))}"><span>${esc(t('follow.stage.from'))}</span>
         <input type="number" min="1" max="100" data-in="level" data-i="${i}" value="${s.userLevel ?? ''}" placeholder="${start ?? esc(t('follow.stage.levelPh'))}"></label>
-      <button type="button" class="btn sm ghost" data-act="skip" data-i="${i}" title="${esc(t(s.skipped ? 'follow.stage.unskipTip' : 'follow.stage.skipTip'))}">${esc(t(s.skipped ? 'follow.stage.unskip' : 'follow.stage.skip'))}</button></li>`;
+      <button type="button" class="btn sm ghost" data-act="skip" data-i="${i}" title="${esc(t(s.skipped ? 'follow.stage.unskipTip' : 'follow.stage.skipTip', { key: hotkey }))}">${esc(t(s.skipped ? 'follow.stage.unskip' : 'follow.stage.skip'))}</button></li>`;
   }).join('');
   const who = [b.ascendancy || b.className, b.name].filter(Boolean).map(esc).join(' · ');
   root.innerHTML = `${head}<div class="fl">

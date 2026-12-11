@@ -40,6 +40,11 @@ Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e co
   mesmo nome vira uma etapa, e o nível no nome ("lvl 63", "Act 2", "59+") diz quando ela começa (dá para digitar ou
   pular etapas). A etapa atual vem do nível do personagem no Client.txt. Alt+B mostra a etapa por cima do jogo (gemas,
   o que entra e sai, itens e pontos da árvore), e ao subir de nível para uma etapa nova aparece um aviso curto no jogo.
+- Nova ferramenta Busca ao vivo: acompanhe até 3 buscas do site de trade ao vivo (cole o link, inclusive os do Path of
+  Building, ou use "Acompanhar ao vivo" na consulta de preço com um preço máximo). Os anúncios novos aparecem num card
+  por cima do jogo com um som curto; F8 abre a lista das buscas. Cada busca fica 30 minutos ao vivo e um clique renova.
+  Precisa estar logado no site de trade. Nada é comprado sem o seu clique.
+- Consulta de preço e Busca ao vivo: botão "Ir ao hideout" do vendedor (o mesmo botão do site), um clique por anúncio.
 
 ## 0.8.0 (2026-12-07)
 

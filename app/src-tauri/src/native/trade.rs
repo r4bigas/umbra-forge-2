@@ -121,6 +121,8 @@ impl Trade {
             ("search", Gate::new(&[(5, 10), (15, 60)])),
             ("fetch", Gate::new(&[(12, 4), (16, 12)])),
             ("exchange", Gate::new(&[(5, 15), (10, 90)])),
+            // the site's "Travel to Hideout": one per click, never queued (GdE 0.8.1 trade.cjs)
+            ("travel", Gate::new(&[(1, 5), (6, 60)])),
         ]);
         let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(20)).build();
         let auth = super::trade_auth::TradeAuth::new(data_dir.clone());
@@ -151,8 +153,9 @@ impl Trade {
                 let gate = st.gates.get_mut(g).unwrap();
                 let now = Instant::now();
                 let w = gate.wait(now);
-                // as Exiled Exchange 2: a long wait is not queued, the player is told
-                if w > MAX_WAIT { return Err(TradeError { message: format!("wait:{}", w.as_secs_f64().ceil() as u64), retry: w.as_secs_f64().ceil() as u64 }); }
+                // as Exiled Exchange 2: a long wait is not queued, the player is told (a hideout trip never waits: its
+                // token dies in seconds and the click was meant for now)
+                if w > MAX_WAIT || (g == "travel" && !w.is_zero()) { return Err(TradeError { message: format!("wait:{}", w.as_secs_f64().ceil() as u64), retry: w.as_secs_f64().ceil() as u64 }); }
                 gate.record(now + w);
                 w
             };
@@ -162,6 +165,7 @@ impl Trade {
             .set("Accept", "application/json")
             .set("User-Agent", concat!("UmbraForge/", env!("CARGO_PKG_VERSION"), " (price check)"));
         let req = match session { Some(s) => req.set("Cookie", &format!("POESESSID={s}")), None => req };
+        let req = if gate == Some("travel") { req.set("X-Requested-With", "XMLHttpRequest") } else { req };
         let res = match body {
             Some(b) => req.set("Content-Type", "application/json").send_string(&b.to_string()),
             None => req.call(),
@@ -273,6 +277,28 @@ impl Trade {
         Ok(self.remember(key, Value::Array(list)))
     }
 
+    /// The live search's signed batch token (live.rs): it dies in seconds, so it is fetched once and never cached.
+    pub fn fetch_live(&self, token: &str, query_id: &str) -> Result<Value, TradeError> {
+        let ok_t = (16..=4096).contains(&token.len()) && token.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+        let ok_q = super::live::valid_search_id(query_id);
+        if !ok_t || !ok_q { return Err(TradeError::new("bad query")); }
+        let Some(session) = self.auth.session() else { return Err(TradeError::new("login")) };
+        let j = self.http_as(&format!("{GGG}/api/trade2/fetch/{token}?query={query_id}&realm=poe2"), None, Some("fetch"), Some(&session))?;
+        Ok(Value::Array(j["result"].as_array().cloned().unwrap_or_default().into_iter().filter(|x| !x.is_null()).collect()))
+    }
+
+    /// The site's "Travel to Hideout" button for one listing (GdE 0.8.1): one request per player click, signed in only,
+    /// never retried. The token comes from that listing (listing.hideout_token).
+    pub fn travel(&self, token: &str) -> Result<Value, TradeError> {
+        let ok = (16..=4096).contains(&token.len()) && token.chars().all(|c| c.is_ascii_alphanumeric() || "._~+/=-".contains(c));
+        if !ok { return Err(TradeError::new("noTravel")); }
+        let Some(session) = self.auth.session() else { return Err(TradeError::new("login")) };
+        let j = self.http_as(&format!("{GGG}/api/trade2/whisper"), Some(&json!({ "token": token })), Some("travel"), Some(&session))
+            // not in the seller's league: the token still works once the player joins it
+            .map_err(|e| if e.message.to_lowercase().contains("same league") { TradeError::new("league") } else { e })?;
+        Ok(json!({ "success": j["success"].as_bool().unwrap_or(false) }))
+    }
+
     pub fn exchange(&self, league: &str, query: &Value, anon: bool) -> Result<Value, TradeError> {
         let session = if anon { None } else { self.auth.session() };
         let key = format!("exchange:{}{league}{query}", if session.is_some() { "auth:" } else { "" });
@@ -360,6 +386,8 @@ mod tests {
         assert!(t.http("https://evil.example/x", None, None).is_err());
         assert!(t.fetch(&["zz".into()], "abc", true).is_err(), "ids must be hex");
         assert!(t.fetch(&["ab".into()], "a/b", true).is_err(), "query id is checked");
+        assert_eq!(t.travel("short").unwrap_err().message, "noTravel", "the token is checked");
+        assert_eq!(t.travel("bad token with spaces 1234567890").unwrap_err().message, "noTravel");
         assert_eq!(t.ninja("Standard", "Uniques").unwrap(), Value::Null, "types without exchange prices");
     }
 }

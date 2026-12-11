@@ -18,6 +18,7 @@ import { renderOptimize, optimizeUndoTab } from './optimize.js';
 import { popView, TAB_VIEWS, broadcast, onBroadcast, openTabWindow, gotoMain } from './windows.js';
 import { renderCampaign, startCampaign } from './gde/campaign.js';
 import { renderMyBuild, startFollow } from './gde/follow.js';
+import { startLive } from './gde/live.js';
 import { startMapTracker } from './gde/map-tracker.js';
 import { t, tp, term, locale, getLang, setLang, LANGS, LANG_NAMES, applyI18n, onLangChange } from './i18n.js';
 import { openSettings, startPrice, startPopups, startObs } from './settings.js';
@@ -1180,6 +1181,7 @@ async function boot() {
   // Alt+R (GdE 0.8.0 runeshape): the app comes over the game (native show_over_game) on Ferramentas → Runas
   startTreeOverlay(); // Alt+T: the build's tree over the game (overlay/tree.js)
   startFollow({ engine, toast }); // Minha build: stage by level, Alt+B card and notice (overlay/follow.js)
+  startLive({ toast }); // Busca ao vivo: the trade site's live sockets, F8 card (overlay/live.js)
   native.useHotkeys('runes', ['runeshape']);
   native.on('native:hotkey', (h) => { if (h?.action === 'runeshape') { resetRunes(); selectTool('runes'); setView('tools'); } });
   startUpdates({ toast, flush: saveNow }); // daily check of the GitHub releases (native/update.rs), app only
