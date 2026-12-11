@@ -1,9 +1,9 @@
 # Guia do Exilado: notices and credits
 
 The "Exilado" tab group of Umbra Forge 2 (`forge/js/gde/`, `forge/gde.css`) ports features of
-[Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (Angular + Electron, v0.5.3), and `assets/gde/` holds data and icons copied
+[Guia do Exilado](https://github.com/zahduk/guia-do-exilado) (Angular + Electron, v0.5.3 to v0.8.4), and `assets/gde/` holds data and icons copied
 from its `public/data/` and `public/icons/game/`. The guides of the Guias tab (`forge/js/gde/guides-content.js` and
-`assets/gde/guides/`, text, covers and pictures) come from its `content/guides/` (v0.8.0), each shown with the
+`assets/gde/guides/`, text, covers and pictures) come from its `content/guides/` (v0.8.4), each shown with the
 creator credited there. Its license and the third-party notices that apply to the copied data follow.
 
 ## Guia do Exilado

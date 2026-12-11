@@ -357,4 +357,12 @@ Exceptional Expert Leather Vest
 Item Level: 82`).base, 'Expert Leather Vest');
 }
 
+// 1.0 shields (GdE 0.8.4): three classes, PoE2DB page still Shields_<attr>, one rune socket; "50(40)" = single base value
+{
+  const shield = parseItem(['Item Class: Tower Shields', 'Rarity: Rare', 'Doom Guard', 'Ancestral Tower Shield', '--------', 'Armour: 300', '--------', 'Item Level: 82', '--------', '+50(40) to maximum Life', '+30(25-35)% to Fire Resistance'].join('\n'));
+  assert.equal(modifiersPage(shield), 'Shields_str');
+  const life = shield.mods[0].lines[0].find((p) => p.value !== undefined);
+  assert.deepEqual([life.value, life.min, life.max], [50, 40, 40]);
+  for (const cls of ['Tower Shields', 'Crest Shields', 'Targes']) assert.equal(B.augCategoryOf(cls), 'Shield', cls);
+}
 console.log('gde price check ok');

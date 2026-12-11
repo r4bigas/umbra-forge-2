@@ -40,8 +40,32 @@ fn digits(s: &str) -> (&str, &str) {
     (&s[..n], &s[n..])
 }
 
+/// Text after the first `]` of the line (the `[INFO Client 1]` tag). System lines start right there; a chat message
+/// that types a system line ("#Name: ] : X is now level 90") has its text further on, so it never matches.
+/// (Guia do Exilado 0.8.4, log-watcher.cjs: `^[^\]]*\]`.)
+fn body(line: &str) -> Option<&str> {
+    Some(&line[line.find(']')? + 1..])
+}
+
+/// Level-up line endings in every game language (the area line is always in English): text before and after the
+/// level number. Guia do Exilado 0.8.4 (log-watcher.cjs LEVEL_TAILS).
+const LEVEL_TAILS: &[(&str, &str)] = &[
+    (" is now level ", ""),
+    (" chegou ao nível ", ""),
+    (" es ahora nivel ", ""),
+    (" ist jetzt Stufe ", ""),
+    (" vient de passer au niveau ", ""),
+    (" достигает ", " уровня"),
+    ("は現在レベル", "です"),
+    ("의 레벨이 ", "이(가) 되었습니다"),
+    (" 現在等級 ", ""),
+];
+
+/// Death line endings: English and Portuguese (the game writes the others in English too).
+const DEATH_TAILS: &[&str] = &[" has been slain", " has committed suicide", " morreu"];
+
 fn parse_area(line: &str) -> Option<(String, u32, Option<String>)> {
-    let rest = &line[line.find("Generating level ")? + "Generating level ".len()..];
+    let rest = body(line)?.strip_prefix(" Generating level ")?;
     let (lvl, rest) = digits(rest);
     let rest = rest.strip_prefix(" area \"")?;
     let end = rest.find('"')?;
@@ -60,24 +84,29 @@ fn parse_area(line: &str) -> Option<(String, u32, Option<String>)> {
 }
 
 fn parse_level(line: &str) -> Option<(String, String, u32)> {
-    let rest = &line[line.find("] : ")? + 4..];
-    let at = rest.find(" is now level ")?;
-    let (who, lvl) = (&rest[..at], &rest[at + " is now level ".len()..]);
-    let (n, _) = digits(lvl);
+    let rest = body(line)?.strip_prefix(" : ")?;
+    // "Name (Class)" followed right away by one of the endings, the level number and the ending's tail.
+    let (who, n) = LEVEL_TAILS.iter().find_map(|(pre, post)| {
+        rest.match_indices(&format!("){pre}")).find_map(|(at, m)| {
+            let (n, after) = digits(&rest[at + m.len()..]);
+            (!n.is_empty() && after.starts_with(post)).then(|| (&rest[..at + 1], n))
+        })
+    })?;
+    let who = who.strip_suffix(')')?;
     let open = who.rfind(" (")?;
-    let class = who[open + 2..].strip_suffix(')')?;
+    let class = &who[open + 2..];
     let name = who[..open].trim();
     if name.is_empty() || class.is_empty() || class.contains(')') || n.is_empty() { return None; }
     Some((name.to_string(), class.trim().to_string(), n.parse().ok()?))
 }
 
 fn parse_death(line: &str) -> Option<String> {
-    let rest = &line[line.find("] : ")? + 4..];
+    let rest = body(line)?.strip_prefix(" : ")?;
     let rest = rest.trim_end();
     let rest = rest.strip_suffix('.').unwrap_or(rest);
-    let name = rest.strip_suffix(" has been slain").or_else(|| rest.strip_suffix(" has committed suicide"))?;
-    let name = name.trim();
-    if name.is_empty() { None } else { Some(name.to_string()) }
+    let name = DEATH_TAILS.iter().find_map(|t| rest.strip_suffix(t))?;
+    // Character names have no spaces or colons, so a chat line ("@From Name: you has been slain.") never matches.
+    if name.is_empty() || name.contains(|c: char| c.is_whitespace() || c == ':') { None } else { Some(name.to_string()) }
 }
 
 fn is_login(line: &str) -> bool {
@@ -332,12 +361,12 @@ mod tests {
         assert_eq!(ev["areaLevel"], 15);
         assert_eq!(ev["seed"], "2716591053");
         assert_eq!(ev["time"], "2026/11/29 10:04:21");
-        assert_eq!(parse_line(r#"x Generating level 2 area "C_G1_1""#).unwrap()["areaId"], "g1_1");
-        assert_eq!(parse_line(r#"x Generating level 2 area "C_P1_2""#).unwrap()["areaId"], "p1_2");
-        assert_eq!(parse_line(r#"x Generating level 40 area "C_G2_9_2_""#).unwrap()["areaId"], "g2_9_2", "bugged id fixed, then the c_ prefix dropped (as GdE)");
-        assert_eq!(parse_line(r#"x Generating level 65 area "MapHideoutFelled_Claimable""#).unwrap()["areaId"], "maphideoutfelled_claimable");
-        assert_eq!(parse_line(r#"x Generating level 65 area "C_HideoutX""#).unwrap()["areaId"], "c_hideoutx", "c_ prefix kept unless g/p + digit");
-        assert!(parse_line(r#"x Generating level 15 area "G1_4""#).unwrap()["seed"].is_null());
+        assert_eq!(parse_line(r#"x [DEBUG Client 1] Generating level 2 area "C_G1_1""#).unwrap()["areaId"], "g1_1");
+        assert_eq!(parse_line(r#"x [DEBUG Client 1] Generating level 2 area "C_P1_2""#).unwrap()["areaId"], "p1_2");
+        assert_eq!(parse_line(r#"x [DEBUG Client 1] Generating level 40 area "C_G2_9_2_""#).unwrap()["areaId"], "g2_9_2", "bugged id fixed, then the c_ prefix dropped (as GdE)");
+        assert_eq!(parse_line(r#"x [DEBUG Client 1] Generating level 65 area "MapHideoutFelled_Claimable""#).unwrap()["areaId"], "maphideoutfelled_claimable");
+        assert_eq!(parse_line(r#"x [DEBUG Client 1] Generating level 65 area "C_HideoutX""#).unwrap()["areaId"], "c_hideoutx", "c_ prefix kept unless g/p + digit");
+        assert!(parse_line(r#"x [DEBUG Client 1] Generating level 15 area "G1_4""#).unwrap()["seed"].is_null());
         assert_eq!(parse_line("2026/11/29 10:04:21 nothing here"), None);
     }
 
@@ -354,6 +383,35 @@ mod tests {
         assert_eq!(parse_line("2026/11/29 09:00:00 1 2 [INFO Client 9] Connected to 1.2.3.4:6112"), None);
         assert_eq!(parse_line("2026/11/29 10:05:00 1 2 [INFO Client 9] : @From X: Exilada (Witch) is now level 12 lol").map(|e| e["character"].clone()), Some(json!("@From X: Exilada")),
             "chat text can look like a level line; GdE has the same limit");
+    }
+
+    /// Guia do Exilado 0.8.4 scripts/test-log-paths.mjs: game languages and chat lines that type system text.
+    #[test]
+    fn game_languages_and_chat() {
+        let line = |text: &str| format!("2026/12/10 10:00:00 1 2 [INFO Client 3] : {text}");
+        for (text, class) in [
+            ("Zahduk (Witch) is now level 12", "Witch"),
+            ("Zahduk (Bruxa) chegou ao nível 12", "Bruxa"),
+            ("Zahduk (Bruja) es ahora nivel 12", "Bruja"),
+            ("Zahduk (Hexe) ist jetzt Stufe 12", "Hexe"),
+            ("Zahduk (Sorcière) vient de passer au niveau 12.", "Sorcière"),
+            ("Zahduk (Ведьма) достигает 12 уровня", "Ведьма"),
+        ] {
+            let ev = parse_line(&line(text)).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!((ev["type"].as_str(), ev["character"].as_str(), ev["className"].as_str(), ev["level"].as_u64()), (Some("level"), Some("Zahduk"), Some(class), Some(12)), "{text}");
+        }
+        for text in ["Zahduk has been slain.", "Zahduk morreu."] {
+            let ev = parse_line(&line(text)).unwrap();
+            assert_eq!((ev["type"].as_str(), ev["character"].as_str()), (Some("death"), Some("Zahduk")), "{text}");
+        }
+        assert_eq!(parse_line("2026/12/10 10:00:00 1 2 [INFO Client 3] #Fulano: Zahduk (Bruxa) chegou ao nível 99"), None);
+        assert_eq!(parse_line(&line("#Fulano: o chefe morreu.")), None);
+        assert_eq!(parse_line(&line("@From Fulano: you has been slain.")), None);
+        let chat = |text: &str| format!("2026/12/10 10:00:00 1 2 [INFO Client 3] #Fulano: {text}");
+        assert_eq!(parse_line(&chat(r#"] Generating level 40 area "G3_town" with seed 1"#)), None);
+        assert_eq!(parse_line(&chat(r#"[DEBUG Client 9] Generating level 40 area "G3_town""#)), None);
+        assert_eq!(parse_line(&chat("] : Zahduk (Monk) is now level 90")), None);
+        assert_eq!(parse_line(&chat("] : Zahduk has been slain.")), None);
     }
 
     fn temp(name: &str) -> PathBuf {

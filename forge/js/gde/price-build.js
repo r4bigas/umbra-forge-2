@@ -9,6 +9,10 @@ const CLASS_TO_CATEGORY = {
   Gloves: 'armour.gloves',
   Boots: 'armour.boots',
   Shields: 'armour.shield',
+  // 1.0 split Shields into three classes; the trade category is assumed unchanged (GdE 0.8.4, to check after launch).
+  'Tower Shields': 'armour.shield',
+  'Crest Shields': 'armour.shield',
+  Targes: 'armour.shield',
   Bucklers: 'armour.buckler',
   Foci: 'armour.focus',
   Quivers: 'armour.quiver',
@@ -50,8 +54,11 @@ const AUG_CATEGORY = {
   Quarterstaves: 'Warstaff',
   Foci: 'Focus',
   'Body Armours': 'Body Armour',
+  'Tower Shields': 'Shield',
+  'Crest Shields': 'Shield',
+  Targes: 'Shield',
 };
-const AUG_CLASSES = new Set(['Helmets', 'Body Armours', 'Gloves', 'Boots', 'Shields', 'Bucklers', 'Foci', 'Wands', 'Sceptres', 'Staves', 'Bows', 'Crossbows', 'One Hand Maces', 'Two Hand Maces', 'Quarterstaves', 'Spears', 'Flails', 'Daggers', 'Claws', 'One Hand Swords', 'Two Hand Swords', 'One Hand Axes', 'Two Hand Axes', 'Talismans']);
+const AUG_CLASSES = new Set(['Helmets', 'Body Armours', 'Gloves', 'Boots', 'Shields', 'Tower Shields', 'Crest Shields', 'Targes', 'Bucklers', 'Foci', 'Wands', 'Sceptres', 'Staves', 'Bows', 'Crossbows', 'One Hand Maces', 'Two Hand Maces', 'Quarterstaves', 'Spears', 'Flails', 'Daggers', 'Claws', 'One Hand Swords', 'Two Hand Swords', 'One Hand Axes', 'Two Hand Axes', 'Talismans']);
 export function augCategoryOf(itemClass) {
   if (!AUG_CLASSES.has(itemClass)) return null;
   return AUG_CATEGORY[itemClass] ?? itemClass.replace(/s$/, '');
@@ -430,7 +437,7 @@ export function applyRange(plan, percent) {
 /** Rune sockets an item of the class comes with (EE2 table); more than that is "exceptional". */
 function baseRuneSockets(itemClass) {
   if (/^(Body Armours|Two Hand Axes|Two Hand Maces|Two Hand Swords|Crossbows|Bows|Quarterstaves|Staves|Talismans)$/.test(itemClass)) return 2;
-  if (/^(Helmets|Shields|Gloves|Boots|One Hand Axes|One Hand Maces|One Hand Swords|Claws|Daggers|Foci|Spears|Flails|Wands|Bucklers|Sceptres)$/.test(itemClass)) return 1;
+  if (/^(Helmets|Shields|Tower Shields|Crest Shields|Targes|Gloves|Boots|One Hand Axes|One Hand Maces|One Hand Swords|Claws|Daggers|Foci|Spears|Flails|Wands|Bucklers|Sceptres)$/.test(itemClass)) return 1;
   return 0;
 }
 

@@ -135,26 +135,16 @@
           "area": "g1_4",
           "kind": "quest",
           "title": "Quebre os 3 selos rúnicos na árvore antiga",
-          "target": "g1_town",
-          "notes": [
-            "Volte por portal e fale com Una."
-          ]
-        },
-        {
-          "id": "a1-10",
-          "area": "g1_town",
-          "kind": "quest",
-          "title": "Fale com Una",
           "target": "g1_6",
           "notes": [
-            "Waypoint para The Grim Tangle."
+            "Não precisa voltar à cidade: use o waypoint para The Grim Tangle e chame a Una lá."
           ]
         },
         {
           "id": "a1-11",
           "area": "g1_6",
           "kind": "travel",
-          "title": "Atravesse The Grim Tangle",
+          "title": "Chame a Una e atravesse The Grim Tangle",
           "target": "g1_7",
           "optionals": [
             {
@@ -978,11 +968,6 @@
             {
               "quest": "Dark Mists",
               "items": "Mist-shrouded Tome, 7500 Gold, Uncut Skill Gem Level 13"
-            },
-            {
-              "quest": "Siege of Oriath",
-              "items": "Book of Specialisation",
-              "from": "Siege of Oriath"
             }
           ]
         }

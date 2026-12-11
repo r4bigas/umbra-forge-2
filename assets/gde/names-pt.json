@@ -41,7 +41,10 @@
   "Relics": "Relíquias",
   "Skill Gems": "Gemas de Habilidade",
   "Support Gems": "Gemas de Reforço",
-  "Spirit Gems": "Spirit_Gems"
+  "Spirit Gems": "Spirit_Gems",
+  "Uncut Skill Gems": "Gemas de Habilidade Brutas",
+  "Uncut Support Gems": "Gemas de Reforço Brutas",
+  "Uncut Spirit Gems": "Gemas Espirituais Brutas"
  },
  "bases": {
   "Crude Claw": "Garra Rudimentar",
@@ -3090,7 +3093,8 @@
   "Sacrificial Heart": "Coração Sacrificial",
   "Silver Coin": "Moeda de Prata",
   "Sacrificial Dagger": "Adaga Sacrificial",
-  "Rakiata's Lesson": "Lição de Rakiata"
+  "Rakiata's Lesson": "Lição de Rakiata",
+  "Ruby": "Rubi"
  },
  "monsters": {
   "The Bloated Miller": "O Moleiro Inchado",

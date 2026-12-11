@@ -53,6 +53,7 @@ function rewrite(o, id) {
   const out = {};
   for (const [k, v] of Object.entries(o)) out[k] = rewrite(v, id);
   if (out.t === 'image' && typeof out.src === 'string' && !out.src.includes('/')) out.src = `guides/${id}/${out.src}`;
+  if (out.t === 'video' && typeof out.thumb === 'string' && !out.thumb.includes('/')) out.thumb = `guides/${id}/${out.thumb}`;
   return out;
 }
 

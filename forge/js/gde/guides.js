@@ -141,6 +141,10 @@ function block(b) {
     case 'tree': return decisionTree();
     case 'image': return `<figure class="gd-img"><img src="${esc(ASSETS + b.src)}" alt="${esc(b.alt)}" loading="lazy">${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ''}</figure>`;
     case 'workshop': return workshop();
+    // a video card (GdE 0.8.4): opens the video in the browser, only on an allowed site
+    case 'video': return linkAllowed(b.url)
+      ? `<button type="button" class="gd-video" data-act="link" data-v="${esc(b.url)}" title="${esc(b.url)}"><span class="th"><img src="${esc(ASSETS + b.thumb)}" alt="" loading="lazy"><span class="play" aria-hidden="true">▶</span></span><span class="in"><b>${esc(b.title)}</b>${b.meta ? `<span class="meta">${esc(b.meta)}</span>` : ''}<span class="cta">${esc(b.label)} ↗</span></span></button>`
+      : `<span class="gd-pill off" title="${esc(t('guides.linkOff'))}">${esc(b.title)} · ${esc(hostOf(b.url))}</span>`;
     // sites outside the open_url allowlist are named, not opened (the native allowlist is never widened for a guide)
     case 'links': return `<div class="gd-links">${b.items.map((l) => (linkAllowed(l.url)
       ? `<button type="button" class="gd-pill" data-act="link" data-v="${esc(l.url)}" title="${esc(l.url)}">${esc(l.label)} ↗</button>`

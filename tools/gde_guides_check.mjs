@@ -117,7 +117,7 @@ assert.equal(GUIDES[0].chapters.at(-1).blocks[0].t, 'workshop');
 
 // GdE 0.8.0 guides (guides-content.js): both languages have the same chapters, every block is one the reader draws,
 // pictures exist, the text names this app and not GdE's own features
-const TYPES_GDE = new Set(['p', 'h', 'rarity', 'cur', 'flow', 'callout', 'table', 'image', 'code', 'goto', 'links']);
+const TYPES_GDE = new Set(['p', 'h', 'rarity', 'cur', 'flow', 'callout', 'table', 'image', 'code', 'goto', 'links', 'video']);
 const asset = (p) => new URL('../assets/gde/' + p, import.meta.url);
 assert.ok(GDE_GUIDES.length >= 9, 'GdE guides imported');
 assert.ok(!GDE_GUIDES.some((g) => g.id === 'craft-basico'), 'skipped guides stay out');
@@ -136,6 +136,7 @@ for (const x of GDE_GUIDES) {
       assert.ok(TYPES_GDE.has(b.t), `${x.id}: unknown block ${b.t}`);
       for (const k of ['text']) if (typeof b[k] === 'string') assert.equal(b[k].split('**').length % 2, 1, `unbalanced ** in ${x.id}/${c.id}`);
       if (b.t === 'image') assert.ok(existsSync(asset(b.src)), `${x.id}: image ${b.src} missing`);
+      if (b.t === 'video') assert.ok(existsSync(asset(b.thumb)) && /^https:\/\/www\.youtube\.com\//.test(b.url) && b.title && b.label, `${x.id}: video block`);
       if (b.t === 'code') assert.ok(typeof b.pattern === 'string' && b.pattern && b.label, `${x.id}: code block`);
       if (b.t === 'goto') assert.ok(G.parseRoute(b.route), `${x.id}: goto ${b.route} has no screen here`);
       if (b.t === 'table') for (const row of b.rows) assert.equal(row.length, b.head.length, `${x.id}: table row width`);

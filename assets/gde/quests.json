@@ -412,14 +412,6 @@
    "rewardPt": "Banquete Funesto, Gema Espiritual Bruta, Blindagem Reciclada, Braço Frágil, Perna Calma, Perna da Firmeza"
   },
   {
-   "name": "Siege of Oriath",
-   "namePt": "A Grande Expedição",
-   "act": "Act 4",
-   "optional": false,
-   "reward": "Book of Specialisation",
-   "rewardPt": "Perna Restaurativa, Perna da Firmeza, Marca do Sifão, Marca do Sifão II, Perna Resistente, Perna Corredora"
-  },
-  {
    "name": "Hostile Takeover",
    "namePt": "Espionagem de Jado",
    "act": "Act 4",
@@ -481,33 +473,6 @@
    "act": "Act 5",
    "optional": false,
    "reward": "[DNT-UNUSED] Blighted Core Bomb"
-  },
-  {
-   "name": "Recruit the Ezomytes",
-   "act": "Act 6",
-   "optional": false
-  },
-  {
-   "name": "Recruit the Maraketh",
-   "act": "Act 6",
-   "optional": false
-  },
-  {
-   "name": "Recruit the Vaal",
-   "act": "Act 6",
-   "optional": false
-  },
-  {
-   "name": "Clearing the Way",
-   "act": "Act 6",
-   "optional": true,
-   "reward": "Book of Specialisation"
-  },
-  {
-   "name": "Howling Winds",
-   "act": "Act 6",
-   "optional": true,
-   "reward": "Book of Specialisation"
   },
   {
    "name": "Shadow Over Ogham",

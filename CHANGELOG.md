@@ -2,6 +2,21 @@
 
 Cada versão tem um título `## <versão> (<data>)`; o script de release usa esse trecho como texto da release no GitHub.
 
+## Próxima versão
+
+Começa a preparação para o Path of Exile 2 1.0, com dados e correções do Guia do Exilado 0.8.4.
+
+- Ferramentas → Craft: todas as bases do jogo (armas de uma e duas mãos, botas, luvas, elmos, aljavas, focos, broquéis
+  e joias), escolhidas por categoria. Regras da 1.0: o Fracturing Orb não conta nem fratura modificadores profanados, o
+  Flux troca uma resistência só, joias aceitam 2 prefixos e 2 sufixos, e bases como Dusk Ring ou Twisted Amulet mudam
+  o limite de prefixos e sufixos. O botão "+" na lista de modificadores coloca um modificador direto no item.
+- Consulta de preço: os escudos da 1.0 (Tower Shields, Crest Shields, Targes) são reconhecidos.
+- Integração com o jogo: com o jogo em português (e outros idiomas), o app acompanha o nível e as mortes. Uma mensagem
+  de chat que copia o texto do jogo não conta mais como subida de nível, morte ou troca de área.
+- Guias: novo guia "Divines no começo da liga" (ChibaTTV) e guias de endgame e farm atualizados para a 1.0
+  (Forgemaster's Bench, pontos do Atlas, Expedition).
+- Campanha: dados de missões e bônus atualizados.
+
 ## 0.8.0 (2026-12-07)
 
 Traz os recursos novos do Guia do Exilado 0.8.0 (só o espelho para o OBS fica para depois).

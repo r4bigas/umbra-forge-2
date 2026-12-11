@@ -39,17 +39,11 @@
  "a1-09": {
   "title": "Break the 3 rune seals on the ancient tree",
   "notes": [
-   "Return by portal and talk to Una."
-  ]
- },
- "a1-10": {
-  "title": "Talk to Una",
-  "notes": [
-   "Waypoint to The Grim Tangle."
+   "No need to go back to town: take the waypoint to The Grim Tangle and summon Una there."
   ]
  },
  "a1-11": {
-  "title": "Cross The Grim Tangle"
+  "title": "Summon Una and go through The Grim Tangle"
  },
  "a1-12": {
   "title": "Activate the waypoint and enter the Tomb of the Consort"

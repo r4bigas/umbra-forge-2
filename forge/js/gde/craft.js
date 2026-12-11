@@ -99,7 +99,7 @@ function resetItem() {
   const d = S.data;
   if (!d) return;
   const base = d.bases.find((b) => b.name === S.baseName) ?? d.bases[0];
-  S.item = base ? { slug: d.slug, base, ilvl: S.ilvl, rarity: 'normal', mods: [], sockets: E.defaultSockets(d), socketed: [] } : null;
+  S.item = base ? { slug: d.slug, base, ilvl: S.ilvl, rarity: 'normal', mods: [], sockets: E.defaultSockets(d), socketed: [], cap: E.rareCap(d) } : null;
   S.history = [];
   S.used = {};
   S.sel = null;
@@ -139,7 +139,7 @@ function tabs() {
   const first = (names) => names.filter(Boolean);
   const out = [{ id: 'currencies', label: 'craft.currencies', icon: ['Chaos Orb'] }];
   out.push({ id: 'essences', label: 'craft.essences', icon: first([...C.essence.map((m) => m.name), 'Essence of Abrasion']) });
-  out.push({ id: 'desecrate', label: 'craft.desecrate', icon: first([C.bones[1]?.name, 'Preserved Rib']) });
+  out.push({ id: 'desecrate', label: 'craft.desecrate', icon: first([(C.bones[1] ?? C.bones[0])?.name, 'Preserved Rib']) });
   if (C.alloy.length) out.push({ id: 'alloys', label: 'craft.alloys', icon: [C.alloy[0].name] });
   out.push({ id: 'fluxes', label: 'craft.fluxes', icon: ['Blazing Flux'] });
   if (d && E.maxSockets(d) > 0 && C.socket.length) out.push({ id: 'sockets', label: 'craft.augments', icon: first([...C.socket.map((m) => m.name), 'Desert Rune']) });
@@ -377,6 +377,22 @@ function removeSocketed(i) {
   S.item = { ...it, socketed: it.socketed.filter((_, k) => k !== i) };
 }
 
+/** Rows drawn in the pool table, by id, for the "+" button. */
+const poolRows = new Map();
+
+/** Puts a modifier picked in the pool table on the item (Guia do Exilado 0.8.4 "addManual"). */
+function addFromPool(id) {
+  const it = S.item;
+  const row = poolRows.get(id);
+  if (!it || !row) return;
+  const res = E.addManual(it, row);
+  if (!res.ok) { say(t('craft.blocked', { why: t(res.key, res.params) }), 'err'); return; }
+  pushHistory(it, 'manual');
+  S.item = res.item;
+  flashUids(new Set(res.added.map((m) => m.uid)));
+  say(t('craft.manualAdded', { mod: E.modText(res.added[0], lang()) }), 'ok');
+}
+
 function openReveal() {
   if (!S.item || !S.data || !E.firstUnrevealed(S.item)) return;
   S.sel = null;
@@ -418,7 +434,7 @@ function undoTo(i) {
 function stepLabel(label) {
   const m = /^(.*?)( ×\d+)?$/.exec(label);
   const base = m?.[1] ?? label;
-  return (base === 'unsocket' || base === 'reveal' ? t('craft.step.' + base) : shown(base)) + (m?.[2] ?? '');
+  return (base === 'unsocket' || base === 'reveal' || base === 'manual' ? t('craft.step.' + base) : shown(base)) + (m?.[2] ?? '');
 }
 
 function optTag(o) {
@@ -478,10 +494,16 @@ function matsView(blocked) {
 
 function cfgView() {
   const d = S.data;
-  const classes = CD.getIndex()?.classes ?? [{ slug: S.slug }];
+  const all = CD.getIndex()?.classes ?? [];
+  const cur = all.find((c) => c.slug === S.slug);
+  const cat = cur ? E.categoryOf(cur) : 'weapon2';
+  const have = new Set(all.map(E.categoryOf));
+  const cats = E.CATEGORIES.filter((c) => have.has(c));
+  const classes = cur ? all.filter((c) => E.categoryOf(c) === cat) : [{ slug: S.slug }];
   const bases = [...d.bases].sort((a, b) => b.lvl - a.lvl);
   const sockMax = E.maxSockets(d);
   return `<section class="cr-panel cr-cfg"><h3>${esc(t('craft.config'))}</h3><div class="cr-pickers">
+    ${cats.length ? `<label class="cr-pk"><span>${esc(t('craft.cat'))}</span><select data-in="cat">${cats.map((c) => `<option value="${c}" ${c === cat ? 'selected' : ''}>${esc(t('craft.cat.' + c))}</option>`).join('')}</select></label>` : ''}
     <label class="cr-pk"><span>${esc(t('craft.class'))}</span><select data-in="class">${classes.map((c) => `<option value="${esc(c.slug)}" ${c.slug === S.slug ? 'selected' : ''}>${esc(t('craft.class.' + c.slug))}</option>`).join('')}</select></label>
     <label class="cr-pk"><span>${esc(t('craft.base'))}</span><select data-in="base">${bases.map((b) => `<option value="${esc(b.name)}" ${b.name === S.baseName ? 'selected' : ''}>${esc((lang() === 'pt' ? b.pt : b.name) + (b.lvl ? ` (${b.lvl})` : ''))}</option>`).join('')}</select></label>
     <div class="cr-pk2"><label class="cr-pk lvl"><span>${esc(t('craft.ilvl'))}</span><input type="number" min="1" max="100" data-in="ilvl" value="${S.ilvl}"></label>
@@ -568,18 +590,20 @@ function poolView() {
     body = `<div class="cr-plist">${others.map((s) => `<div class="cr-gh">${esc(s.title)}</div><p class="d sm oh">${esc(t('craft.src.' + s.id))}</p>${s.rows.map((r) => `<div class="cr-orow"><span class="gt">${esc(r.text)}</span><span class="lords"><em class="cr-org">${esc(r.gen === 1 ? t('craft.prefixes') : r.gen === 2 ? t('craft.suffixes') : t('craft.implicit'))}</em></span></div>`).join('')}`).join('')}</div>`;
   } else {
     const p = pool();
+    const it = S.item;
+    poolRows.clear();
     const q = S.query.trim().toLowerCase();
     const list = p.groups.filter((g) => sideOk(g.gen) && (!q || E.genericText(g.rows[0].row, lang()).toLowerCase().includes(q) || E.genericText(g.rows[0].row, 'en').toLowerCase().includes(q)));
     count = `<span class="cnt">${esc(t('craft.groups', { n: list.length }))}</span>`;
     body = `<div class="cr-phead"><span>${esc(t('craft.colMod'))}</span><span>${esc(t('craft.colChance'))}</span></div><div class="cr-plist">${list.map((g, i) => {
       const key = g.fam + '|' + g.gen;
       const open = S.open.has(key);
-      const rows = open ? `<table class="cr-tt"><thead><tr><th>${esc(t('craft.tier'))}</th><th>${esc(t('craft.minLvlCol'))}</th><th>${esc(t('craft.weight'))}</th><th>${esc(t('craft.chance'))}</th></tr></thead><tbody>${g.rows.map((r) => `<tr class="${r.chance ? '' : 'off'}"><td>T${E.tierOf(C.tm, r.row)}</td><td>${r.row.lvl}</td><td>${r.row.w}</td><td>${r.chance ? pct(r.chance) : '—'}</td></tr><tr class="rt"><td colspan="4">${esc(rowText(r.row))}</td></tr>`).join('')}</tbody></table>` : '';
-      return `${S.side === 'all' && (i === 0 || list[i - 1].gen !== g.gen) ? sideHead(g.gen) : ''}<div class="cr-grp${g.onItem ? ' has' : ''}${!g.chance && !g.onItem ? ' none' : ''}"><button type="button" class="gr" data-act="grp-open" data-v="${esc(key)}" aria-expanded="${open}"><span class="car">${open ? '⌄' : '›'}</span><span class="gt">${esc(E.genericText(g.rows[0].row, lang()))}</span><span class="gc">${g.onItem ? esc(t('craft.onItem')) : g.chance ? pct(g.chance) : '—'}</span></button>${rows}</div>`;
+      const rows = open ? `<table class="cr-tt"><thead><tr><th>${esc(t('craft.tier'))}</th><th>${esc(t('craft.minLvlCol'))}</th><th>${esc(t('craft.weight'))}</th><th>${esc(t('craft.chance'))}</th><th aria-label="${esc(t('craft.addToItem'))}"></th></tr></thead><tbody>${g.rows.map((r) => { poolRows.set(r.row.id, r.row); const off = g.onItem || !it || it.corrupted || r.row.lvl > it.ilvl; return `<tr class="${r.chance ? '' : 'off'}"><td>T${E.tierOf(C.tm, r.row)}</td><td>${r.row.lvl}</td><td${r.row.unk ? ` title="${esc(t('craft.unknownWeightTip'))}"` : ''}>${r.row.unk ? '?' : r.row.w}</td><td>${r.row.unk ? '?' : r.chance ? pct(r.chance) : '—'}</td><td class="add"><button type="button" data-act="add-mod" data-v="${esc(r.row.id)}" ${off ? 'disabled' : ''} title="${esc(t('craft.addToItem'))}" aria-label="${esc(t('craft.addToItem') + ': ' + rowText(r.row))}">+</button></td></tr><tr class="rt"><td colspan="5">${esc(rowText(r.row))}</td></tr>`; }).join('')}</tbody></table>` : '';
+      return `${S.side === 'all' && (i === 0 || list[i - 1].gen !== g.gen) ? sideHead(g.gen) : ''}<div class="cr-grp${g.onItem ? ' has' : ''}${!g.chance && !g.onItem ? ' none' : ''}"><button type="button" class="gr" data-act="grp-open" data-v="${esc(key)}" aria-expanded="${open}"><span class="car">${open ? '⌄' : '›'}</span><span class="gt">${esc(E.genericText(g.rows[0].row, lang()))}</span>${!g.onItem && g.rows.some((r) => r.row.unk) ? `<span class="gc unk" title="${esc(t('craft.unknownWeightTip'))}">${esc(t('craft.unknownWeight'))}</span>` : `<span class="gc">${g.onItem ? esc(t('craft.onItem')) : g.chance ? pct(g.chance) : '—'}</span>`}</button>${rows}</div>`;
     }).join('')}</div><p class="cr-tw">${esc(t('craft.totalWeight', { n: p.totalWeight }))}</p>`;
   }
   return `<section class="cr-panel cr-pool"><h3>${esc(t('craft.pool'))}</h3>
-    <div class="cr-origin">${tabBtn('base', t('craft.origin.base'))}${tabBtn('desecrated', gt('craft.desecratedPl'), CD.iconOf(C.bones[1]?.name ?? ''))}${tabBtn('essence', gt('craft.essences'), CD.iconAny(essence[0]?.icons ?? []))}${alloys.length ? tabBtn('alloy', gt('craft.alloys'), CD.iconAny(alloys[0].icons)) : ''}${others.length ? tabBtn('other', t('craft.origin.other')) : ''}</div>
+    <div class="cr-origin">${tabBtn('base', t('craft.origin.base'))}${tabBtn('desecrated', gt('craft.desecratedPl'), CD.iconOf((C.bones[1] ?? C.bones[0])?.name ?? ''))}${tabBtn('essence', gt('craft.essences'), CD.iconAny(essence[0]?.icons ?? []))}${alloys.length ? tabBtn('alloy', gt('craft.alloys'), CD.iconAny(alloys[0].icons)) : ''}${others.length ? tabBtn('other', t('craft.origin.other')) : ''}</div>
     <input class="cr-search" type="text" data-in="query" placeholder="${esc(t('craft.search'))}" value="${esc(S.query)}">
     <div class="cr-pf"><span class="cr-seg">${[['all', 'craft.all'], [1, 'craft.prefixes'], [2, 'craft.suffixes']].map(([v, k]) => `<button type="button" class="${S.side === v ? 'on' : ''}" data-act="side" data-v="${v}">${esc(t(k))}</button>`).join('')}</span>${count}</div>
     ${body}</section>`;
@@ -696,6 +720,7 @@ function onClick(e) {
     case 'apply': applyOnItem(e.shiftKey); break;
     case 'sock': if (S.sel) applyOnItem(e.shiftKey); else removeSocketed(Number(i)); break;
     case 'reveal': openReveal(); break;
+    case 'add-mod': addFromPool(v); break;
     case 'reveal-close': S.revealing = null; break;
     case 'reveal-reroll': rerollReveal(); break;
     case 'reveal-pick': pickReveal(Number(i)); break;
@@ -724,6 +749,11 @@ function onChange(e) {
   if (!k) return;
   if (k === 'keep') S.keepOmens = el.checked;
   else if (k === 'class') { void pickClass(el.value); return; }
+  else if (k === 'cat') {
+    const first = (CD.getIndex()?.classes ?? []).find((c) => E.categoryOf(c) === el.value);
+    if (first && first.slug !== S.slug) void pickClass(first.slug);
+    return;
+  }
   else if (k === 'base') { S.baseName = el.value; resetItem(); }
   else if (k === 'ilvl') {
     S.ilvl = Math.max(1, Math.min(100, Math.round(Number(el.value)) || 82));

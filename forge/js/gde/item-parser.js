@@ -26,7 +26,8 @@ function headerKind(words) {
  */
 const ENHANCEMENT = /^\{\s*(Corruption Enhancement|Enhancement)\s*(?:—\s*(.+?))?\s*\}$/i;
 
-const RANGE = /([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)[-–](-?\d+(?:\.\d+)?)\)/g;
+// "179(170-179)" or, when the roll has a single base value, "50(40)" (same as EE2: max = min). GdE 0.8.4.
+const RANGE = /([+-]?\d+(?:\.\d+)?)\((-?\d+(?:\.\d+)?)(?:[-–](-?\d+(?:\.\d+)?))?\)/g;
 
 /**
  * Quality that increases modifiers (e.g. "Caster Modifiers +40%"): Ctrl+Alt+C brings the value BEFORE the bonus and marks the
@@ -76,7 +77,7 @@ function parseLine(line) {
     if (m.index > last) parts.push({ text: line.slice(last, m.index) });
     const value = parseFloat(m[1]);
     const min = parseFloat(m[2]);
-    const max = parseFloat(m[3]);
+    const max = m[3] === undefined ? min : parseFloat(m[3]);
     parts.push({ value, min, max, shown: m[1] });
     if (max !== min) rolls.push(Math.max(0, Math.min(1, (Math.abs(value) - Math.abs(min)) / (Math.abs(max) - Math.abs(min)))));
     last = m.index + m[0].length;
@@ -211,7 +212,12 @@ export function parseItem(raw) {
         }
         scaleByQuality(parts, cur.tags);
         cur.lines.push(parts);
-        if (rolls.length) cur.roll = ((cur.roll ?? 0) * (cur.lines.length - 1) + rolls.reduce((a, b) => a + b, 0) / rolls.length) / cur.lines.length;
+        if (rolls.length) {
+          // Averaged over the lines that have a range only: a fixed line must not pull the roll down (GdE 0.8.4).
+          const n = (cur.rollLines ?? 0) + 1;
+          cur.roll = ((cur.roll ?? 0) * (n - 1) + rolls.reduce((a, b) => a + b, 0) / rolls.length) / n;
+          cur.rollLines = n;
+        }
       }
       continue;
     }
@@ -267,7 +273,9 @@ function magicBase(item) {
 }
 
 /** Classes whose poe2db page is split by the defense attribute (Body_Armours_str_int etc.). */
-const DEFENCE_CLASSES = /^(Body Armours|Helmets|Gloves|Boots|Shields)$/;
+const DEFENCE_CLASSES = /^(Body Armours|Helmets|Gloves|Boots|Shields|Tower Shields|Crest Shields|Targes)$/;
+/** 1.0 shield classes still live on PoE2DB's Shields_<attr> pages. */
+const SHIELD_CLASSES = /^(Tower Shields|Crest Shields|Targes)$/;
 
 /**
  * Classes whose modifiers are listed on the page of each base, and how that base appears in the item name.
@@ -297,5 +305,6 @@ export function modifiersPage(item) {
     has(/^Evasion/i) ? 'dex' : '',
     has(/^Energy Shield/i) ? 'int' : '',
   ].filter(Boolean);
-  return attrs.length ? cls + '_' + attrs.join('_') : cls;
+  const page = SHIELD_CLASSES.test(cls) ? 'Shields' : cls;
+  return attrs.length ? page + '_' + attrs.join('_') : page;
 }

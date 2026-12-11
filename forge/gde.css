@@ -498,6 +498,15 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .gd-img figcaption { margin-top: 6px; font-size: 12.5px; color: var(--text-3); }
 .gd-pager { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); }
 .gd-img { margin: 0; }
+.gd-video { display: grid; grid-template-columns: minmax(0, 220px) 1fr; gap: 14px; align-items: center; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.gd-video:hover { border-color: var(--line-3); }
+.gd-video .th { position: relative; display: block; }
+.gd-video .th img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+.gd-video .play { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: #fff; text-shadow: 0 1px 6px rgb(0 0 0 / .7); }
+.gd-video .in { display: flex; flex-direction: column; gap: 4px; }
+.gd-video .meta { font-size: 12.5px; color: var(--text-3); }
+.gd-video .cta { margin-top: 4px; font-size: 13px; color: var(--brass-hi); }
+@media (max-width: 640px) { .gd-video { grid-template-columns: 1fr; } }
 .gd-img img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 16px; }
 
 /* decision tree */
@@ -1003,6 +1012,11 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .cr-tt td { padding: 1px 4px; color: var(--text-2); }
 .cr-tt tr.off td { opacity: .45; }
 .cr-tt tr.rt td { padding-bottom: 4px; color: var(--text-3); }
+.cr-tt td.add { width: 22px; text-align: right; }
+.cr-tt td.add button { width: 20px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--text-2); font: inherit; line-height: 1; cursor: pointer; }
+.cr-tt td.add button:hover:not(:disabled) { color: var(--brass-hi); border-color: var(--brass); }
+.cr-tt td.add button:disabled { opacity: .35; cursor: default; }
+.cr-grp .gc.unk { color: var(--text-3); font-style: italic; }
 .cr-tw { margin: 6px 0 0; color: var(--text-3); font-size: 11.5px; }
 .cr-orow { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--text-2); }
 .cr-orow.col { flex-direction: column; gap: 2px; }
