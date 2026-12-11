@@ -14,6 +14,15 @@ export const DROP_CLASSES = [
 ];
 export const ATTRS = ['str', 'dex', 'int', 'str_dex', 'str_int', 'dex_int'];
 
+/**
+ * Every equipment modifier on top of the chosen class (its own come first and keep their prefix/suffix side); bases
+ * stay the class's (GdE 0.8.4 "all equipment").
+ */
+export function mergeModData(own, others) {
+  const uniq = (lang) => [...new Set([own, ...others].flatMap((d) => d.extra?.[lang] ?? []))];
+  return { ...own, mods: [...own.mods, ...others.filter((d) => d !== own).flatMap((d) => d.mods)], extra: { en: uniq('en'), pt: uniq('pt') } };
+}
+
 /** The game search works line by line, so hybrid modifiers become their individual lines. */
 export function statLines(data) {
   const out = new Map();
@@ -42,12 +51,14 @@ const clean = (line) => line.toLowerCase().replace(/\s+/g, ' ').trim();
 /** Portuguese: accented letters become "." (the game search is a regex, so the token does not depend on accents). */
 const dotted = (line, lang) => (lang === 'pt' ? line.replace(/[^a-z0-9 #%+,:'-]/g, '.') : line);
 
+/** Every regex character but "." (which stands for any character, see dotted) (GdE 0.8.4). */
+const escapeRx = (piece) => piece.replace(/[\\+()[\]{}*?|^$]/g, '\\$&');
 /** Is the piece present in the other lines? A "." in it stands for any character. */
 function occurs(others, piece, before = '', after = '') {
   if (!piece.includes('.')) return others.includes(before + piece + after);
-  return new RegExp(before + piece.replace(/[+()[\]{}*?]/g, '\\$&') + after).test(others);
+  return new RegExp(before + escapeRx(piece) + after).test(others);
 }
-const toRegex = (token, dec = false) => token.replace(/[+()[\]{}*?]/g, '\\$&').replace(/#/g, dec ? '[\\d.]+' : '\\d+');
+const toRegex = (token, dec = false) => escapeRx(token).replace(/#/g, dec ? '[\\d.]+' : '\\d+');
 const render = (line, tk, dec = false) => (tk.start ? '^' : '') + toRegex(line.slice(tk.from, tk.to), dec) + (tk.end ? '$' : '');
 
 /**

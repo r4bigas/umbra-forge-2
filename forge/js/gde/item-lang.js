@@ -281,7 +281,14 @@ function translateModLine(line, d) {
   return filled;
   };
   // "Tem 2 espaços de patuá" on the item, "Tem # espaço de patuá" on the site: if not found, tries again with the words in singular.
-  const filled = tryBody(body) || tryBody(body.replace(/\b(\p{L}{3,})s\b/gu, '$1'));
+  // The site has some texts only in singular, and only "aumentado" (same id as "reduced") (GdE 0.8.4).
+  const reduced = /\breduzid([oa]s?)\b/.test(body) ? tryBody(body.replace(/\breduzid([oa]s?)\b/, 'aumentad$1')) : '';
+  // The game writes 1 in singular ("1 flecha adicional"); the site only has the plural ("# flechas adicionais").
+  const m1 = /(^|\s)1 (\p{L}+)(?: (\p{L}+))?$/u.exec(body);
+  const words = m1 ? [m1[2], m1[3]].filter(Boolean) : [];
+  const plural = (w) => (w.endsWith('al') ? w.slice(0, -2) + 'ais' : w + 's');
+  const one = m1 && words.every((w) => /(?:[ao]|al)$/.test(w)) ? body.slice(0, m1.index) + `${m1[1]}1 ${words.map(plural).join(' ')}` : '';
+  const filled = tryBody(body) || tryBody(body.replace(/\b(\p{L}{3,})s\b/gu, '$1')) || (one && tryBody(one)) || reduced.replace(/\bincreased\b/, 'reduced');
   if (!filled) return line;
   return filled + unscal + suffix;
 }
@@ -297,6 +304,20 @@ function translateProperty(line, d) {
   return `${label}: ${value}`;
 }
 
+/** English base inside a magic item's name ("Anel de Rubi Brilhante do X" -> "Ruby Ring"): the longest Portuguese base, whole words only. */
+function magicBasePt(line, d) {
+  let best = '';
+  for (const pt of d.bases.keys()) {
+    if (pt.length <= best.length) continue;
+    const at = line.indexOf(pt);
+    if (at < 0) continue;
+    const before = at === 0 || line[at - 1] === ' ';
+    const after = at + pt.length === line.length || line[at + pt.length] === ' ';
+    if (before && after) best = pt;
+  }
+  return best ? (d.bases.get(best) ?? null) : null;
+}
+
 /**
  * Translates the text of a Portuguese item into the English format. If the text is not Portuguese, returns it as it came.
  */
@@ -305,7 +326,6 @@ export function translateItemText(raw, d) {
   const lines = raw.replace(/\r/g, '').split('\n');
   const out = [];
   let section = 0;
-  let nameLines = 0;
   let rarity = '';
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -326,8 +346,15 @@ export function translateItemText(raw, d) {
         out.push(p);
         continue;
       }
-      nameLines++;
       const known = d.uniques.get(line) ?? d.bases.get(line) ?? d.items.get(line) ?? d.names.get(line);
+      if (!known && rarity === 'Magic') {
+        // Magic item: the line becomes the English base, or the base search would find nothing (GdE 0.8.4).
+        const base = magicBasePt(line, d);
+        if (base) {
+          out.push(base);
+          continue;
+        }
+      }
       // A rare's random name is not in the lists: stays as it came.
       out.push(known ? (d.exact?.get(known.toLowerCase().replace(/[’']/g, '')) ?? known) : line);
       continue;
@@ -355,6 +382,14 @@ export function translateItemText(raw, d) {
       out.push(`${req[1] === 'Nível' ? 'Level' : (ATTR[req[1]] ?? req[1])}: ${req[2]}${req[3]}`);
       continue;
     }
+    // Like EE2, "Concede Habilidade" is a skill mod on the site ("Grants Skill: Level # X"), not a property (GdE 0.8.4).
+    if (line.startsWith('Concede Habilidade: ')) {
+      const skill = translateModLine(line, d);
+      if (skill !== line) {
+        out.push(skill);
+        continue;
+      }
+    }
     const prop = translateProperty(line, d);
     if (prop) {
       out.push(prop);
@@ -366,7 +401,5 @@ export function translateItemText(raw, d) {
     }
     out.push(translateModLine(line, d));
   }
-  void nameLines;
-  void rarity;
   return out.join('\n');
 }

@@ -64,10 +64,13 @@ export function visibleSteps(all, g) {
  * opts: { all (flat steps), areas (Map), cfg () => guide settings, stepId, onStep(id), ended, onEnded(bool), now () => ms }
  * GdE 0.6.6: the last step can be completed too (finished(): 32/32), by "next" or by reaching its target.
  */
+// Steps removed from the guide, mapped to where a saved run should resume (GdE 0.8.4; 1.0: Una is summoned in The Grim Tangle).
+const REMOVED_STEPS = { 'a1-10': 'a1-11' };
+
 export function createEngine(opts) {
   const now = opts.now ?? Date.now;
   const e = {
-    currentId: opts.stepId ?? null,
+    currentId: (opts.stepId && REMOVED_STEPS[opts.stepId]) || opts.stepId || null,
     lastManual: 0,
     allowBackward: true, // the app just opened or the player changed character
     respawnPending: 0, // after a death the next area is only the respawn
@@ -84,6 +87,11 @@ export function createEngine(opts) {
     if (i >= 0) return i;
     // the current step was hidden by a filter: the next visible one in the original order
     const pos = opts.all.findIndex((s) => s.id === e.currentId);
+    // a step that no longer exists (guide update): resume at the start of its act, not of the campaign (GdE 0.8.4)
+    if (pos < 0) {
+      const act = Number(/^a(\d+)-/.exec(e.currentId)?.[1]);
+      return Math.max(0, list.findIndex((s) => s.act === act));
+    }
     const visible = new Set(list.map((s) => s.id));
     for (let k = pos + 1; k < opts.all.length; k++) if (visible.has(opts.all[k].id)) return list.findIndex((s) => s.id === opts.all[k].id);
     return list.length - 1;
@@ -127,8 +135,19 @@ export function createEngine(opts) {
       if (!initial && now() - e.lastManual < MANUAL_GRACE_MS) return;
       const cur = current();
       if (!cur) return;
-      if (!initial && cur.target && cur.target === areaId) { api.next(false); return; }
       if (api.isLast() && cur.target === areaId) { setEnded(true); return; }
+      // endgame town with the guide in its last act: the rest was done without it; in an earlier act it is likely
+      // another character (GdE 0.8.4)
+      const reached = actOf(opts.areas, areaId);
+      const all = steps();
+      if (reached && reached >= ENDGAME_ACT && cur.act === all[all.length - 1].act) { setIndex(all.length - 1, false); setEnded(true); return; }
+      if (!initial && cur.target && cur.target === areaId) {
+        // optional steps in other areas are passed over: the player went straight on with the main route (GdE 0.8.4)
+        let k = index() + 1;
+        while (k < all.length - 1 && all[k].tags?.includes('optional') && all[k].area !== areaId) k++;
+        if (k < all.length) setIndex(k, false); else setEnded(true);
+        return;
+      }
       // character in another act (logged a character already in Act 3): jump there. Backwards only right after
       // opening the app or a login, so a waypoint trip to an earlier act never undoes progress.
       const act = actOf(opts.areas, areaId);
@@ -227,6 +246,32 @@ export function optionalOf(o, names) {
   return { text, reward: [...(o.items ? parseRewards(o.items, true, names) : []), ...(o.reward ? parseRewards(o.reward.items, true, names) : [])] };
 }
 
+/**
+ * League mechanic reward of an area (GdE 0.8.3 league-rewards.json, guaranteed once per character): { text, reward }
+ * or undefined. names: as parseRewards plus { label } for the line's text.
+ */
+export function leagueOf(list, area, names) {
+  if (!area || !list?.length) return undefined;
+  const r = list.find((x) => x.areas?.includes(area));
+  if (!r) return undefined;
+  const text = names.label;
+  if (r.items) return { text, reward: parseRewards(r.items, false, names) };
+  if (!r.generic) return undefined;
+  const icon = REWARD_ICONS.find(([re]) => re.test(r.generic.en))?.[1] ?? 'relic';
+  return { text, reward: [{ icon, label: names.pt ? r.generic.pt : r.generic.en, title: r.generic.en }] };
+}
+
+/** The step's own area plus side areas only reachable through its optionals (Mud Burrow). areaName(id) for the side label. */
+export function leagueLinesOf(list, step, names, areaName) {
+  const own = leagueOf(list, step.area, names);
+  const side = (step.optionals ?? []).flatMap((o) => {
+    const area = typeof o === 'string' ? undefined : o.area;
+    const info = area && area !== step.area ? leagueOf(list, area, names) : undefined;
+    return info ? [{ ...info, text: `${info.text} (${areaName(area)})` }] : [];
+  });
+  return own ? [own, ...side] : side;
+}
+
 // ---------------------------------------------------------------- timer (GdE TimerService)
 
 /**
@@ -300,18 +345,64 @@ export function timerOnArea(tm, t, areaId, areas, lastAct = TIMER_ACTS) {
 export function timerOnLevel(tm, character, level, act, nowMs, firstAreaAt, lastAct = TIMER_ACTS) {
   const r = tm.run;
   if (!r || r.finished || !character) return null;
+  const startedAtMs = new Date(r.startedAt).getTime();
+  const decision = restartDecision({ owner: r.character, character, level, inFirstAct: (act ?? 1) <= 1, startedAtMs, nowMs, totalSeconds: totalSeconds(r), currentAct: tm.currentAct, firstAreaAt });
+  if (decision === 'adopt') return { tm: { ...tm, run: { ...r, character } } };
+  if (decision === 'restart') {
+    const archived = totalSeconds(r) > 0 ? r : null;
+    const history = archived ? [r, ...tm.history.filter((x) => x.id !== r.id)].slice(0, 50) : tm.history;
+    const run = { ...newRun(), character };
+    run.acts[0] = seedSeconds(firstAreaAt, startedAtMs, nowMs);
+    return { tm: { ...tm, run, history, currentAct: 1, manualPause: false }, archived };
+  }
+  if (r.character !== character) return null;
   // the run owner levelling up in a later act confirms a jump that timerOnArea does not accept on its own (GdE 0.7.0)
-  if (r.character === character) return (act ?? 0) <= lastAct && (act ?? 0) > tm.currentAct ? { tm: { ...tm, currentAct: act }, split: true } : null;
-  if (!r.character) return level > 2 ? { tm: { ...tm, run: { ...r, character } } } : null;
-  if (r.character === character || level > 2) return null;
-  if ((act ?? 1) > 1) return null;
-  const young = nowMs - new Date(r.startedAt).getTime() < 20 * 60_000 && totalSeconds(r) < 1200;
-  if (young) return { tm: { ...tm, run: { ...r, character } } };
-  const archived = totalSeconds(r) > 0 ? r : null;
-  const history = archived ? [r, ...tm.history.filter((x) => x.id !== r.id)].slice(0, 50) : tm.history;
-  const run = { ...newRun(), character };
-  run.acts[0] = firstAreaAt ? Math.min(600, (nowMs - firstAreaAt) / 1000) : 0;
-  return { tm: { ...tm, run, history, currentAct: 1, manualPause: false }, archived };
+  return (act ?? 0) <= lastAct && (act ?? 0) > tm.currentAct ? { tm: { ...tm, currentAct: act }, split: true } : null;
+}
+
+// When a level-up means a new character, so the campaign run starts over (GdE 0.8.4 timer-reset.ts).
+const YOUNG_RUN_MS = 20 * 60_000;
+const YOUNG_RUN_S = 1200;
+// the first area entered this long after the run began belongs to another character
+const REENTRY_MS = 60_000;
+// level 2 comes in the first minutes; reaching it again after this much play is a recreated character
+export const LEVEL2_LATE_S = 600;
+const MAX_SEED_S = 600;
+
+/**
+ * 'restart' (a new run for this character), 'adopt' (the run takes this character) or 'keep'. A character recreated
+ * with the same name restarts too. firstAreaAt: last time the first area was entered from outside Act 1 (0 = unknown).
+ */
+export function restartDecision(i) {
+  const young = i.nowMs - i.startedAtMs < YOUNG_RUN_MS && i.totalSeconds < YOUNG_RUN_S;
+  const restartedArea = i.firstAreaAt > i.startedAtMs + REENTRY_MS;
+  if (i.owner === i.character) {
+    const late = i.totalSeconds >= LEVEL2_LATE_S;
+    return i.level <= 2 && i.inFirstAct && (!young || restartedArea || late || i.currentAct > 1) ? 'restart' : 'keep';
+  }
+  if (!i.owner && i.level > 2) return 'adopt';
+  if (i.level > 2 || !i.inFirstAct) return 'keep';
+  return young && !restartedArea ? 'adopt' : 'restart';
+}
+
+/** Time already played by the new character, counted only from a first-area entry made after the old run began. */
+export function seedSeconds(firstAreaAt, startedAtMs, nowMs) {
+  return firstAreaAt > startedAtMs ? Math.min(MAX_SEED_S, Math.max(0, (nowMs - firstAreaAt) / 1000)) : 0;
+}
+
+/** One more death in the current run (GdE 0.8.4: deaths of the run in Performance). */
+export function timerOnDeath(run) {
+  return !run || run.finished ? run : { ...run, deaths: (run.deaths ?? 0) + 1 };
+}
+
+// Whose level-up the app follows when no character is set (GdE 0.8.4 character-pick.ts). After the character
+// selection screen a party member often levels first; two level-ups in a row of the same name confirm a real switch.
+export const SWITCH_AFTER_LOGIN = 2;
+/** s: { current, seeded, configured, afterLogin, timesSinceLogin }; ev: { character, level, initial } */
+export function acceptLevel(s, ev) {
+  if (s.configured || s.seeded || !s.current || ev.initial) return true;
+  if (ev.character === s.current) return true;
+  return ev.level <= 2 || (s.afterLogin && s.timesSinceLogin >= SWITCH_AFTER_LOGIN);
 }
 
 /** CSV with one row per run (the current one included), ';' separated for Excel in pt-BR. */
@@ -435,6 +526,36 @@ export function rewardGroups(rows, { act = 0, status = 'all', query = '' }, text
 }
 
 /** Progress and time per act against the best run. */
+/**
+ * Markdown summary of the run, ready to paste on Discord (GdE 0.8.4 progress-export.ts). d: { character, className,
+ * level, area, finished, totalTime, deaths, stepsDone, stepsTotal, acts: [{ label, done, total, time, recTime, diff }],
+ * bonuses: [{ title, where, done }] }; t(key, params) translates.
+ */
+export function campaignMarkdown(d, t) {
+  const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim() || '—';
+  const progress = (done, total) => `${done}/${total} (${total > 0 ? Math.round((done / total) * 100) : 0}%)`;
+  const row = (...cols) => `| ${cols.map(cell).join(' | ')} |`;
+  const info = [
+    row(t('timer.md.character'), d.className ? `${d.character || '—'} (${d.className})` : d.character),
+    ...(d.level != null ? [row(t('timer.md.level'), d.level)] : []),
+    row(t('timer.md.area'), d.area),
+    row(t('camp.col.progress'), progress(d.stepsDone, d.stepsTotal)),
+    row(t('camp.totalTime'), d.totalTime),
+    row(t('timer.md.deaths'), d.deaths),
+    row(t('timer.md.status'), t(d.finished ? 'timer.finished' : 'timer.md.ongoing')),
+  ];
+  const done = d.bonuses.filter((b) => b.done).length;
+  return [
+    `# ${t('timer.md.title')}`, '',
+    row(t('timer.md.field'), t('timer.md.value')), '| --- | --- |', ...info, '',
+    `## ${t('timer.md.acts')}`, '',
+    row(t('camp.col.act'), t('camp.col.progress'), t('camp.col.current'), t('camp.col.record'), t('camp.col.diff')), '| --- | --- | --- | --- | --- |',
+    ...d.acts.map((a) => row(a.label, progress(a.done, a.total), a.time, a.recTime, a.diff)), '',
+    `## ${t('timer.md.bonuses', { done, total: d.bonuses.length })}`, '',
+    ...(d.bonuses.length ? d.bonuses.map((b) => `- [${b.done ? 'x' : ' '}] ${b.title}${b.where ? ` (${b.where})` : ''}`) : [`_${t('timer.md.noBonuses')}_`]), '',
+  ].join('\n');
+}
+
 export function perfRows(steps, curIndex, acts, currentAct, run, best) {
   return acts.map((act) => {
     const list = steps.filter((s) => s.act === act);

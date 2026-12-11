@@ -878,6 +878,8 @@ button.mp-mm:hover { border-color: var(--line-3); }
 .rx-sel { width: 100%; margin: 0 0 8px; }
 .rx-stat { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rx-stat .rx-ck { flex: 1 1 220px; }
+.rx-stat.other .rx-ck { color: var(--muted); font-style: italic; }
+.rx-allmods { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .rx-min { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-3); }
 .rx-min input { width: 64px; }
 

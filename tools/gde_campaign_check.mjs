@@ -230,13 +230,62 @@ assert.deepEqual(C.titleParts('Fale com Renly'), { pre: 'Fale com Renly', hl: ''
   if (last.target) { e.onArea('g_some_other', false); e.onArea(last.target, false); assert.ok(e.finished(), 'reaching the last target completes it'); }
 }
 
+// GdE 0.8.4: a removed step resumes at its replacement; the endgame town ends a guide that is in its last act;
+// reaching a target passes over optional steps in other areas
+{
+  assert.equal(C.createEngine({ all, areas, cfg: () => cfg, stepId: 'a1-10', onStep: () => {}, now: () => clock }).current().id, 'a1-11');
+  assert.equal(C.createEngine({ all, areas, cfg: () => cfg, stepId: 'a3-99', onStep: () => {}, now: () => clock }).current().act, 3, 'unknown step: start of its act');
+  const lastAct = all[all.length - 1].act;
+  let ended = false;
+  const e = C.createEngine({ all, areas, cfg: () => cfg, stepId: all.find((x) => x.act === lastAct).id, onStep: () => {}, onEnded: (v) => { ended = v; }, now: () => clock });
+  clock += 10_000;
+  e.onArea('g_endgame_town', false);
+  assert.ok(ended && e.isLast(), 'endgame town finishes the guide from its last act');
+  const early = C.createEngine({ all, areas, cfg: () => cfg, stepId: 'a1-01', onStep: () => {}, now: () => clock });
+  clock += 10_000;
+  early.onArea('g_endgame_town', false);
+  assert.equal(early.current().id, 'a1-01', 'in Act 1 the endgame town is another character');
+  const iOpt = all.findIndex((x, i) => i > 0 && x.tags?.includes('optional') && all[i - 1].target && !all[i - 1].tags?.includes('optional') && x.area !== all[i - 1].target);
+  if (iOpt > 0) {
+    const before = all[iOpt - 1];
+    const o = C.createEngine({ all, areas, cfg: () => cfg, stepId: before.id, onStep: () => {}, now: () => clock });
+    clock += 10_000;
+    o.onArea(before.target, false);
+    assert.ok(!o.current().tags?.includes('optional') || o.current().area === before.target, 'optional step in another area passed over');
+  }
+}
+
+// GdE 0.8.3/0.8.4: league mechanic reward per area; Discord summary
+{
+  const league = json('league-rewards.json').rewards;
+  assert.ok(league.length > 20, 'league rewards loaded');
+  const nm = { gameName: (x) => x, pt: true, localize: (x) => x, label: 'Mecânica da liga' };
+  const r = C.leagueOf(league, 'g1_2', nm);
+  assert.equal(r.text, 'Mecânica da liga');
+  assert.match(r.reward[0].label, /Transmutation/);
+  assert.equal(C.leagueOf(league, 'g1_9', nm).reward[0].label, 'Amuleto', 'generic reward in Portuguese');
+  assert.equal(C.leagueOf(league, 'nowhere', nm), undefined);
+  for (const x of league) for (const a of x.areas) assert.ok(areas.has(a), 'league area known: ' + a);
+  const md = C.campaignMarkdown({ character: 'Me|You', className: 'Witch', level: 30, area: 'Clearfell', finished: false, totalTime: '1:02:03', deaths: 4,
+    stepsDone: 10, stepsTotal: 40, acts: [{ label: 'Ato 1', done: 10, total: 20, time: '30:00', recTime: '28:00', diff: '+2:00' }],
+    bonuses: [{ title: '+1 passiva', where: 'Clearfell', done: true }, { title: 'Espírito', where: '', done: false }] }, (k, p) => (p ? k + JSON.stringify(p) : k));
+  assert.match(md, /\| timer\.md\.deaths \| 4 \|/);
+  assert.match(md, /Me\\\|You \(Witch\)/, 'pipes escaped');
+  assert.match(md, /\| Ato 1 \| 10\/20 \(50%\) \| 30:00 \| 28:00 \| \+2:00 \|/);
+  assert.match(md, /- \[x\] \+1 passiva \(Clearfell\)/);
+  assert.match(md, /- \[ \] Espírito$/m);
+}
+
 // GdE 0.6.6: a new character (level 1–2, Act 1) starts a new run; a young run only takes the name
 {
   const t0 = Date.parse('2026-12-02T10:00:00Z');
   const old = { ...C.newRun(), startedAt: new Date(t0 - 3600_000).toISOString(), character: 'Velha' };
   old.acts[0] = 1800;
   const tm = { run: old, currentAct: 2, manualPause: true, history: [] };
-  assert.equal(C.timerOnLevel(tm, 'Velha', 2, 1, t0, 0), null, 'same character: no change');
+  assert.equal(C.timerOnLevel(tm, 'Velha', 3, 1, t0, 0), null, 'same character: no change');
+  // GdE 0.8.4: the same name at level 2 after 30 min of play is a recreated character
+  const again = C.timerOnLevel(tm, 'Velha', 2, 1, t0, 0);
+  assert.ok(again && again.archived === old && again.tm.run.character === 'Velha' && again.tm.run.id !== old.id, 'same name recreated: new run');
   assert.equal(C.timerOnLevel(tm, 'Outra', 30, 1, t0, 0), null, 'a party member at level 30 is not a new character');
   assert.equal(C.timerOnLevel(tm, 'Outra', 2, 3, t0, 0), null, 'outside Act 1: not a new run');
   const r = C.timerOnLevel(tm, 'Nova', 2, 1, t0, t0 - 120_000);

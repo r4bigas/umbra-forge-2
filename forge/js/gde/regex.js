@@ -7,7 +7,7 @@
 import { SEARCH_LIMIT, VENDOR_CLASSES, VENDOR_GROUPS, buildVendorRegex, optionAllowed } from './vendor-regex.js';
 import { REGEX_LIBRARY } from './regex-library.js';
 import { clientLang, setClientLang } from './client-lang.js';
-import { ATTRS, DROP_CLASSES, buildModSearch, hasMin, modData, modTokens, numberAtLeast, retryData, statLines } from './mod-regex.js';
+import { ATTRS, DROP_CLASSES, buildModSearch, hasMin, mergeModData, modData, modTokens, numberAtLeast, retryData, statLines } from './mod-regex.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { copyText } from './clip.js';
@@ -44,7 +44,7 @@ const S = {
   // GdE 0.6.6 builders for tablets, relics and item bases (category of the Criar view)
   cat: 'vendor', mod: { tablet: null, relic: null, base: null }, baseQuery: '', statQuery: '',
 };
-const emptyMod = (cls = 'rings') => ({ cls, bases: [], attr: '', rarity: [], mods: {}, mode: 'any', minUses: 0, minItemLevel: 0 });
+const emptyMod = (cls = 'rings', allMods = false) => ({ cls, bases: [], attr: '', rarity: [], mods: {}, mode: 'any', minUses: 0, minItemLevel: 0, allMods });
 for (const k of ['tablet', 'relic', 'base']) S.mod[k] = emptyMod();
 let root = null;
 let ctx = null;
@@ -186,10 +186,23 @@ function saveVendor(fav) {
 
 // ---------------------------------------------------------------- tablets, relics and item bases (GdE 0.6.6 mod-regex)
 const MOD_RARITIES = { tablet: ['rare', 'magic', 'normal'], relic: [], base: ['rare', 'magic', 'normal'] };
-const BASE_CLASSES = () => [...VENDOR_CLASSES.flatMap((g) => g.options), ...DROP_CLASSES];
+// the base builder keeps one shield file (regex/shields.json, split by attribute), so its class matches every 1.0 shield class
+const ANY_SHIELD = { id: 'shields', en: 'Shields', pt: 'Escudos', pattern: 's: (sh|tow|cre|targ)', ptPattern: 'm: esc' };
+const SPLIT_SHIELD_IDS = ['tower', 'crest', 'targes'];
+const BASE_CLASSES = () => [...VENDOR_CLASSES.flatMap((g) => g.options).filter((c) => !SPLIT_SHIELD_IDS.includes(c.id)).map((c) => (c.id === 'shields' ? ANY_SHIELD : c)), ...DROP_CLASSES];
 const modSel = () => S.mod[S.cat];
 const modFile = () => (S.cat === 'base' ? modSel().cls : S.cat);
-const modLoaded = () => { const d = modData(modFile(), () => paint()); return d && !d.error ? d : null; };
+const allMods = () => S.cat === 'base' && !!modSel().allMods;
+/** Files the builder needs: the class's, plus every equipment class with "all equipment" on (GdE 0.8.4). */
+const modFiles = () => (allMods() ? [modFile(), ...BASE_CLASSES().map((c) => c.id).filter((id) => id !== modFile())] : [modFile()]);
+const ownLoaded = () => { const d = modData(modFile(), () => paint()); return d && !d.error ? d : null; };
+/** The class's data, or merged with every class (null until all have loaded: a missing one would leave lines out of the token check). */
+function modLoaded() {
+  const own = ownLoaded();
+  if (!own || !allMods()) return own;
+  const list = modFiles().map((id) => modData(id, () => paint()));
+  return list.every((d) => d && !d.error) ? mergeModData(own, list) : null;
+}
 const rarityOpt = (id) => VENDOR_GROUPS.find((g) => g.id === 'rarity').options.find((o) => o.id === id);
 const optText = (o) => (clientLang() === 'pt' ? o.ptPattern ?? o.pattern : o.pattern);
 /** Short label of a tablet or relic type (the full name is long and repeated). */
@@ -199,33 +212,36 @@ function modView() {
   const kind = S.cat;
   const sel = modSel();
   const data = modLoaded();
-  const failed = modData(modFile())?.error;
+  const failed = modFiles().some((id) => modData(id)?.error);
   const lines = data ? statLines(data) : [];
+  const own = ownLoaded();
+  const ownKeys = new Set(own ? statLines(own).map((l) => l.key) : []);
   const chosen = (data?.bases ?? []).filter((b) => sel.bases.includes(b.en));
   // only the stats the chosen types, bases or attribute can have
   const subs = new Set(chosen.map((b) => b.sub).filter(Boolean));
   if (!subs.size && sel.attr) subs.add(sel.attr);
-  const possible = lines.filter((l) => !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s)));
+  const possible = allMods() ? lines : lines.filter((l) => !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s)));
   const q = S.statQuery.trim().toLowerCase();
   const shown = possible.filter((l) => !q || l.en.toLowerCase().includes(q) || l.pt.toLowerCase().includes(q)).sort((a, b) => nm(a).localeCompare(nm(b)));
   const pickedLines = possible.filter((l) => l.key in sel.mods);
   const r = modResult(data, chosen, pickedLines);
   const needBoth = sel.mode === 'affix' && pickedLines.length > 0 && !(pickedLines.some((l) => l.gen === 1) && pickedLines.some((l) => l.gen === 2));
-  const usedAttrs = ATTRS.filter((a) => data?.bases.some((b) => b.sub === a));
+  const usedAttrs = ATTRS.filter((a) => own?.bases.some((b) => b.sub === a));
   const bq = S.baseQuery.trim().toLowerCase();
-  const baseList = (data?.bases ?? []).filter((b) => (!sel.attr || b.sub === sel.attr) && (!bq || nm(b).toLowerCase().includes(bq)));
+  const baseList = (own?.bases ?? []).filter((b) => (!sel.attr || b.sub === sel.attr) && (!bq || nm(b).toLowerCase().includes(bq)));
   const btn = (on, act, attrs, label, cls = 'rx-eq') => `<button type="button" class="${cls}" aria-pressed="${on}" data-act="${act}" ${attrs}>${label}</button>`;
   const first = kind === 'base' ? `
       <select class="rx-sel" data-in="modCls" aria-label="${t('regex.x.mod.class')}">${BASE_CLASSES().map((c) => `<option value="${c.id}" ${c.id === sel.cls ? 'selected' : ''}>${esc(nm(c))}</option>`).join('')}</select>
       ${usedAttrs.length ? `<div class="chips">${btn(!sel.attr, 'mod-attr', 'data-v=""', t('regex.any'), 'rx-eq sm')}${usedAttrs.map((a) => btn(sel.attr === a, 'mod-attr', `data-v="${a}"`, t('regex.x.attr.' + a), 'rx-eq sm')).join('')}</div>` : ''}
       <input class="rx-search" type="search" data-in="baseQuery" placeholder="${t('regex.x.mod.searchBase')}" value="${esc(S.baseQuery)}" aria-label="${t('regex.x.mod.searchBase')}">
-      <div class="rx-grid2" data-scroll="bases">${baseList.map((b) => btn(sel.bases.includes(b.en), 'mod-base', `data-v="${esc(b.en)}"`, esc(nm(b)))).join('') || `<p class="muted">${t(data ? 'map.noMatch' : 'regex.x.mod.loading')}</p>`}</div>`
+      <div class="rx-grid2" data-scroll="bases">${baseList.map((b) => btn(sel.bases.includes(b.en), 'mod-base', `data-v="${esc(b.en)}"`, esc(nm(b)))).join('') || `<p class="muted">${t(own ? 'map.noMatch' : 'regex.x.mod.loading')}</p>`}</div>`
     : `<div class="rx-grid3">${(data?.bases ?? []).map((b) => btn(sel.bases.includes(b.en), 'mod-base', `data-v="${esc(b.en)}" title="${esc(nm(b))}"`, esc(typeName(b)))).join('')}</div>`;
   const rar = MOD_RARITIES[kind].map(rarityOpt);
   const groups = [1, 2].map((gen) => ({ gen, list: shown.filter((l) => l.gen === gen) })).filter((g) => g.list.length);
   const stat = (l) => {
     const on = l.key in sel.mods;
-    return `<div class="rx-stat"><button type="button" class="rx-ck" role="checkbox" aria-checked="${on}" data-act="mod-stat" data-key="${esc(l.key)}"><span class="rx-box">${on ? gi('check', 12, 3) : ''}</span>${esc(nm(l))}</button>
+    const other = allMods() && !ownKeys.has(l.key);
+    return `<div class="rx-stat${other ? ' other' : ''}"><button type="button" class="rx-ck" role="checkbox" aria-checked="${on}" data-act="mod-stat" data-key="${esc(l.key)}" ${other ? `title="${esc(t('regex.x.mod.otherHint'))}"` : ''}><span class="rx-box">${on ? gi('check', 12, 3) : ''}</span>${esc(nm(l))}</button>
       ${on && hasMin(l) ? `<label class="rx-min">${t('regex.x.mod.min')} <input type="number" min="0" data-in="modMin" data-key="${esc(l.key)}" value="${sel.mods[l.key] || ''}" placeholder="—" title="${esc(t('regex.x.mod.upTo', { n: l.max }))}"></label>` : ''}</div>`;
   };
   const sug = modName(chosen, pickedLines);
@@ -240,6 +256,7 @@ function modView() {
         <div class="seg" role="radiogroup" aria-label="${t('regex.x.combineModifiers')}">
           ${['any', 'all', 'affix'].map((m) => `<button type="button" role="radio" aria-checked="${sel.mode === m}" data-act="mod-mode" data-v="${m}" ${m === 'affix' ? `title="${esc(t('regex.x.mod.affixHint'))}"` : ''}>${t(m === 'any' ? 'regex.vendor.any' : m === 'all' ? 'atlas.all' : 'regex.x.mod.affix')}</button>`).join('')}
         </div></div>
+      ${kind === 'base' ? `<label class="rx-allmods" title="${esc(t('regex.x.mod.allModsHint'))}"><input type="checkbox" data-act="mod-allmods" ${sel.allMods ? 'checked' : ''}> ${t('regex.x.mod.allMods')}</label>` : ''}
       <input class="rx-search" type="search" data-in="statQuery" placeholder="${t('regex.modSearch')}" value="${esc(S.statQuery)}" aria-label="${t('regex.x.searchModifier')}">
       ${groups.map((g) => `<div class="rx-grp"><h4>${t(g.gen === 1 ? 'regex.x.mod.prefix' : 'regex.x.mod.suffix')}</h4>${g.list.map(stat).join('')}</div>`).join('')
         || (failed ? `<p class="rx-warn">${t('regex.x.mod.failed')}</p><button type="button" class="btn sm" data-act="mod-retry">${t('regex.x.mod.retry')}</button>` : `<p class="muted">${t(data ? 'map.noMatch' : 'regex.x.mod.loading')}</p>`)}
@@ -296,7 +313,7 @@ function modCurrent() {
   const chosen = (data?.bases ?? []).filter((b) => sel.bases.includes(b.en));
   const subs = new Set(chosen.map((b) => b.sub).filter(Boolean));
   if (!subs.size && sel.attr) subs.add(sel.attr);
-  const pickedLines = lines.filter((l) => (!subs.size || !l.subs.length || l.subs.some((s) => subs.has(s))) && l.key in sel.mods);
+  const pickedLines = lines.filter((l) => (allMods() || !subs.size || !l.subs.length || l.subs.some((s) => subs.has(s))) && l.key in sel.mods);
   return { data, chosen, pickedLines, r: modResult(data, chosen, pickedLines) };
 }
 function modSave(fav) {
@@ -315,8 +332,15 @@ function modClick(act, b) {
     case 'mod-attr': sel.attr = v; sel.bases = []; break;
     case 'mod-stat': { const k = b.dataset.key; if (k in sel.mods) delete sel.mods[k]; else sel.mods[k] = 0; break; }
     case 'mod-mode': sel.mode = v; break;
-    case 'mod-reset': S.mod[S.cat] = emptyMod(sel.cls); break;
-    case 'mod-retry': retryData(modFile()); break;
+    case 'mod-reset': S.mod[S.cat] = emptyMod(sel.cls, sel.allMods); break;
+    case 'mod-retry': modFiles().forEach((id) => { if (modData(id)?.error) retryData(id); }); break;
+    case 'mod-allmods': {
+      // back to the class's own list: picks from other equipment would stay hidden in the search, so they go
+      const on = !sel.allMods;
+      if (!on) { const own = ownLoaded(); const keys = new Set(own ? statLines(own).map((l) => l.key) : []); sel.mods = Object.fromEntries(Object.entries(sel.mods).filter(([k]) => keys.has(k))); }
+      sel.allMods = on;
+      break;
+    }
     case 'mod-copy': { const { r } = modCurrent(); if (r.text) void writeClip(r.text).then((ok) => { if (ok) { confirmBtn('copy'); paint(); } }); return true; }
     case 'mod-save': modSave(false); return true;
     case 'mod-save-fav': modSave(true); return true;
@@ -710,7 +734,7 @@ function onInput(e) {
   if (!k) return;
   const val = e.target.value;
   const m = S.mod[S.cat];
-  if (k === 'modCls') { S.mod.base = emptyMod(val); S.baseQuery = ''; S.statQuery = ''; }
+  if (k === 'modCls') { S.mod.base = emptyMod(val, S.mod.base.allMods); S.baseQuery = ''; S.statQuery = ''; }
   else if (k === 'modMin') m.mods[e.target.dataset.key] = num(val, 9999);
   else if (k === 'minUses') m.minUses = num(val, 100);
   else if (k === 'modIlvl') m.minItemLevel = num(val, 100);

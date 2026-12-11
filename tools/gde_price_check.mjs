@@ -365,4 +365,40 @@ Item Level: 82`).base, 'Expert Leather Vest');
   assert.deepEqual([life.value, life.min, life.max], [50, 40, 40]);
   for (const cls of ['Tower Shields', 'Crest Shields', 'Targes']) assert.equal(B.augCategoryOf(cls), 'Shield', cls);
 }
+// GdE 0.8.4: same stat on two mods is summed; fixed numbers, "reduced" and "an additional" wordings; Grants Skill; Relics
+{
+  const d2 = P.indexTradeData({
+    stats: [
+      { id: 'explicit', entries: [
+        { id: 'explicit.stat_life', text: '# to maximum Life' }, { id: 'explicit.stat_ms', text: '#% increased Movement Speed' },
+        { id: 'explicit.stat_arrow', text: 'Bow Attacks fire # additional Arrows' },
+        { id: 'explicit.stat_per', text: '#% increased Damage per 10 Strength' }] },
+      { id: 'fractured', entries: [{ id: 'fractured.stat_life', text: '# to maximum Life' }] },
+      { id: 'skill', entries: [{ id: 'skill.stat_skill', text: 'Grants Skill: Level # Ember Fusillade' }] },
+      { id: 'sanctum', entries: [{ id: 'sanctum.stat_honour', text: '#% increased Honour restored' }] },
+    ],
+    items: [], static: [],
+  });
+  const m = d2.matchStat('10% reduced Movement Speed', ['explicit']);
+  assert.equal(m.hit.id, 'explicit.stat_ms');
+  assert.deepEqual(m.values, [-10]);
+  assert.equal(d2.matchStat('Bow Attacks fire an additional Arrow', ['explicit']).hit.id, 'explicit.stat_arrow');
+  const per = d2.matchStat('5% increased Damage per 10 Strength', ['explicit']);
+  assert.equal(per.hit.id, 'explicit.stat_per');
+  assert.deepEqual(per.values, [5]);
+  const ring = parseItem(['Item Class: Rings', 'Rarity: Rare', 'Doom Loop', 'Ruby Ring', '--------', 'Item Level: 80', '--------',
+    '{ Prefix Modifier "Hale" (Tier: 3) }', '+40(35-44) to maximum Life', '{ Prefix Modifier "Healthy" (Tier: 5) }', '+20(15-24) to maximum Life'].join('\n'));
+  const rp = P.buildPlan(ring, d2, 10);
+  const lifeRows = rp.stats.filter((x) => x.kind === 'stat' && x.key === '# to maximum life' && x.tag !== 'pseudo');
+  assert.equal(lifeRows.length, 1, 'two life mods become one filter');
+  assert.equal(lifeRows[0].value, 60);
+  assert.equal(lifeRows[0].text, '60 to maximum Life');
+  assert.equal(lifeRows[0].tradeId, 'explicit.stat_life');
+  assert.equal(lifeRows[0].tier, 3);
+  const staff = parseItem(['Item Class: Staves', 'Rarity: Unique', 'Dusk Vigil', 'Ashen Staff', '--------', 'Item Level: 80', '--------', 'Grants Skill: Level 15 Ember Fusillade'].join('\n'));
+  const sp = P.buildPlan(staff, d2, 10);
+  assert.ok(sp.stats.some((x) => x.tradeId === 'skill.stat_skill' && !x.enabled), 'Grants Skill is a skill mod, not checked on uniques');
+  const relic = parseItem(['Item Class: Relics', 'Rarity: Magic', 'Urn Relic of Honour', '--------', 'Item Level: 60', '--------', '10% increased Honour restored'].join('\n'));
+  assert.ok(P.buildPlan(relic, d2, 10).stats.some((x) => x.tradeId === 'sanctum.stat_honour'), 'relic explicit is a sanctum mod');
+}
 console.log('gde price check ok');

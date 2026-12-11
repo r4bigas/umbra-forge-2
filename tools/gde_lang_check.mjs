@@ -53,6 +53,16 @@ assert.equal(L.translateItemText('Item Class: Rings\nRarity: Rare', dicts), 'Ite
 assert.equal(L.translateItemText('Classe do Item: Botas\n--------\n{ Modificador de Prefixo "Robusto" (Nível: 2) — Vida }\n+52(50-59) de Vida máxima', dicts).split('\n').slice(2).join('\n'),
   '{ Prefix Modifier "Robusto" (Tier: 2) — Vida }\n+52(50-59) to maximum Life');
 
+// GdE 0.8.4: "1 flecha adicional" (singular) matches the site's plural; a magic name becomes its English base
+{
+  const e2 = [{ entries: [{ id: 'explicit.stat_a', text: 'Bow Attacks fire # additional Arrows' }] }];
+  const p2 = [{ entries: [{ id: 'explicit.stat_a', text: 'Ataques com Arco disparam # flechas adicionais' }] }];
+  const d2 = L.buildDicts(names, L.buildStatMap(p2, e2));
+  const t = L.translateItemText('Classe do Item: Botas\nRaridade: Mágico\nSapatos de Couro Ágeis do Sábio\n--------\nAtaques com Arco disparam 1 flecha adicional', d2);
+  assert.match(t, /^Bow Attacks fire 1 additional Arrows$/m);
+  assert.match(t, /^Leather Shoes$/m, 'magic name becomes the English base');
+}
+
 // ---- client language: explicit choice > detected > app mode
 mem.clear();
 assert.equal(C.clientLang(), 'en');

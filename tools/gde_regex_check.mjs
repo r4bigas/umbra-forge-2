@@ -115,4 +115,26 @@ for (const exact of [true, false]) {
   assert.ok(re.test('Item Class: Staves') && !re.test('Item Class: Stackable Currency'), 'staves pattern');
 }
 
+// GdE 0.8.4: 1.0 shield classes and longer crossbow/talisman patterns; "all equipment" merges every class's lines
+{
+  const opts = VENDOR_CLASSES.flatMap((g) => g.options);
+  const cls = (id) => new RegExp(opts.find((o) => o.id === id).pattern, 'i');
+  assert.ok(cls('tower').test('Item Class: Tower Shields') && cls('crest').test('Item Class: Crest Shields') && cls('targes').test('Item Class: Targes'));
+  assert.ok(!cls('crossbows').test('Item Class: Crest Shields'), 'crossbows no longer hits Crest Shields');
+  assert.ok(!cls('talismans').test('Item Class: Targes'), 'talismans no longer hits Targes');
+  const r = buildVendorRegex(sel({ classes: new Set(['tower', 'crest']), lang: 'pt' }));
+  assert.ok(!/m: esc\|m: esc/.test(r.text), 'same Portuguese pattern only once');
+  const M = await import('../forge/js/gde/mod-regex.js');
+  const { readFileSync } = await import('node:fs');
+  const dir = new URL('../assets/gde/regex/', import.meta.url);
+  const rings = JSON.parse(readFileSync(new URL('rings.json', dir), 'utf8'));
+  const boots = JSON.parse(readFileSync(new URL('boots.json', dir), 'utf8'));
+  const merged = M.mergeModData(rings, [rings, boots]);
+  assert.equal(merged.bases, rings.bases, 'bases stay the class\'s');
+  assert.equal(merged.mods.length, rings.mods.length + boots.mods.length);
+  const ms = M.statLines(merged).find((l) => /Movement Speed/i.test(l.en));
+  assert.ok(ms, 'boots movement speed offered on rings');
+  assert.ok(M.modTokens(merged, 'en').term(ms.key), 'token made against every class');
+}
+
 console.log('gde regex check: ok');

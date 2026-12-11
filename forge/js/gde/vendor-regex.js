@@ -30,7 +30,11 @@ export const VENDOR_CLASSES = [
     en: 'Off-hand',
     pt: 'Mão secundária',
     options: [
-      o('shields', 'Shields', 'Escudos', 's: sh', 'm: esc'),
+      // 1.0 split Shields into three classes (GdE 0.8.4); their Portuguese names are not known yet, so pt keeps 'm: esc'.
+      o('tower', 'Tower Shields', 'Tower Shields', 's: tow', 'm: esc'),
+      o('crest', 'Crest Shields', 'Crest Shields', 's: cre', 'm: esc'),
+      o('targes', 'Targes', 'Targes', 's: targ', 'm: esc'),
+      o('shields', 'Shields (before 1.0)', 'Escudos (antes da 1.0)', 's: sh', 'm: esc'),
       o('bucklers', 'Bucklers', 'Broquéis', 's: bu', 'm: br'),
       o('foci', 'Foci', 'Focos', 's: fo', 'm: fo'),
       o('quivers', 'Quivers', 'Aljavas', 's: qui', 'm: al'),
@@ -58,13 +62,13 @@ export const VENDOR_CLASSES = [
     pt: 'Armas de duas mãos',
     options: [
       o('bows', 'Bows', 'Arcos', 's: bow', 'm: arc'),
-      o('crossbows', 'Crossbows', 'Bestas', 's: cr', 'm: be'),
+      o('crossbows', 'Crossbows', 'Bestas', 's: cro', 'm: be'),
       o('staves', 'Staves', 'Cajados', 's: stav', 'm: ca'),
       o('qstaves', 'Quarterstaves', 'Bastões', 's: qua', 'm: ba'),
       o('swords2', 'Two Hand Swords', 'Espadas de Duas Mãos', 's: two hand sw', 'm: espadas de d'),
       o('axes2', 'Two Hand Axes', 'Machados de Duas Mãos', 's: two hand ax', 'm: machados de d'),
       o('maces2', 'Two Hand Maces', 'Maças de Duas Mãos', 's: two hand m', 'm: ma.as de d'),
-      o('talismans', 'Talismans', 'Talismãs', 's: ta', 'm: tal'),
+      o('talismans', 'Talismans', 'Talismãs', 's: tal', 'm: tal'),
       o('traps', 'Traps', 'Armadilhas', 's: tra', 'm: arm'),
     ],
   },
@@ -192,7 +196,7 @@ export const VENDOR_GROUPS = [
 /* ------------------------------------------------------------------ what can exist on each class */
 
 const ARM = ['helmets', 'body', 'gloves', 'boots'];
-const SH = ['shields', 'bucklers'];
+const SH = ['shields', 'tower', 'crest', 'targes', 'bucklers'];
 const JEW = ['amulets', 'rings', 'belts'];
 const SPELLW = ['wands', 'sceptres', 'staves'];
 const MELEEW = ['swords1', 'axes1', 'maces1', 'spears', 'claws', 'daggers', 'flails', 'qstaves', 'swords2', 'axes2', 'maces2', 'talismans'];
@@ -230,8 +234,8 @@ const ALLOWED = {
   'speed:aspd': [...ATTACKW, 'gloves', 'quivers'],
   'speed:cspd': [...SPELLW, 'foci', 'rings', 'amulets'],
   'speed:crit': [...ALLW, 'quivers', 'amulets', 'foci'],
-  'skills:anyskill': [...ALLW, 'amulets'],
-  'skills:spell': [...SPELLW, 'amulets'],
+  'skills:anyskill': [...ALLW, 'foci', 'amulets'],
+  'skills:spell': [...SPELLW, 'foci', 'amulets'],
   'skills:fire': [...SPELLW, 'amulets'],
   'skills:cold': [...SPELLW, 'amulets'],
   'skills:light': [...SPELLW, 'amulets'],
@@ -284,7 +288,7 @@ export function buildVendorRegex(sel) {
   const pt = lang === 'pt';
   const terms = [];
   const cls = VENDOR_CLASSES.flatMap((g) => g.options).filter((c) => sel.classes.has(c.id));
-  if (cls.length) terms.push(cls.map((c) => optPattern(c, lang)).join('|'));
+  if (cls.length) terms.push([...new Set(cls.map((c) => optPattern(c, lang)))].join('|'));
 
   const modPieces = [];
   for (const g of VENDOR_GROUPS) {

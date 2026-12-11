@@ -1,22 +1,18 @@
 // Trade site data for the price check (English lists from native price_data, kept on disk for 12 h by trade.rs).
 // Ported from Guia do Exilado 0.6.6 (MIT: src/app/features/price/price-data.service.ts).
-// createPriceData(lists) -> { statId, optionStat, hasType, uniquesOf, currency, augments(), anoints() }
+// createPriceData(lists) -> { statId, matchStat, optionStat, hasType, uniquesOf, currency, augments(), anoints() }
+import { findStat, statCandidates, tradeKey } from './stat-match.js';
 
 /** Normalizes a modifier text: numbers become "#", without a leading "+". Same for the item and for the site. */
 export function normalizeStat(text) {
   const values = [];
-  const t = text
-    .replace(/[+-]?\d+(?:\.\d+)?/g, (m) => {
-      values.push(parseFloat(m));
-      return '#';
-    })
-    .replace(/\+#/g, '#')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-  return { key: t, values };
+  const t = text.replace(/[+-]?\d+(?:\.\d+)?/g, (m) => {
+    values.push(parseFloat(m));
+    return '#';
+  });
+  return { key: tradeKey(t), values };
 }
-const normalizeTrade = (text) => text.replace(/\+#/g, '#').replace(/\s+/g, ' ').trim().toLowerCase();
+const normalizeTrade = tradeKey;
 
 let augmentList = null;
 let anointData = null;
@@ -71,19 +67,13 @@ export function createPriceData(raw) {
   return {
     /** Site id for a normalized text, preferring the types in the given order. */
     statId(key, types) {
-      // the site has "Has # Charm Slot" in singular; the item "Has 2 Charm Slots": tries each word in singular too
-      const words = key.split(' ');
-      const tries = [key];
-      words.forEach((w, i) => {
-        if (w.length > 3 && w.endsWith('s') && !w.includes('#')) tries.push([...words.slice(0, i), w.slice(0, -1), ...words.slice(i + 1)].join(' '));
-      });
-      for (const k of tries) {
-        const m = statByKey.get(k);
-        if (!m) continue;
-        for (const t of types) {
-          const hit = m.get(t);
-          if (hit) return { ...hit, type: t };
-        }
+      return findStat(statByKey, key, types);
+    },
+    /** The item line as the site knows it: plain form first, then fixed numbers and the game's other wordings (GdE 0.8.4). */
+    matchStat(text, types) {
+      for (const c of statCandidates(text)) {
+        const hit = findStat(statByKey, c.key, types);
+        if (hit) return { hit, key: c.key, values: c.values };
       }
       return null;
     },

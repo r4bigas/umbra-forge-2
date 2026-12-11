@@ -6,7 +6,7 @@
       "name": "Path of Building Community (PoE2)",
       "repo": "PathOfBuildingCommunity/PathOfBuilding-PoE2",
       "kind": "engine",
-      "ported": "0.23.1",
+      "ported": "0.25.0",
       "what": "The calculation engine, used unmodified from the local PoB2 install (%APPDATA%\\Path of Building Community (PoE2)), which PoB2 updates itself. A new engine reaches players through a new installer (it bundles the engine)."
     },
     {

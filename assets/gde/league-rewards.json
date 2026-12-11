@@ -1,0 +1,456 @@
+{
+ "_source": "Recompensa garantida (uma vez por personagem) ao completar a mecânica da liga em cada área da campanha. Lista das ligas 0.3/0.4; não confirmada no 1.0. Escrito à mão para este projeto.",
+ "rewards": [
+  {
+   "act": 1,
+   "areas": [
+    "g1_2"
+   ],
+   "items": "Orb of Transmutation"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_3"
+   ],
+   "items": "Orb of Augmentation"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_4"
+   ],
+   "items": "Orb of Transmutation"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_5"
+   ],
+   "items": "Uncut Skill Gem (Level 2)"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_6"
+   ],
+   "items": "Uncut Skill Gem (Level 3)"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_7"
+   ],
+   "items": "Regal Orb"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_9"
+   ],
+   "generic": {
+    "en": "Amulet",
+    "pt": "Amuleto"
+   },
+   "art": "Amber Amulet"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_8"
+   ],
+   "generic": {
+    "en": "Lesser Rune",
+    "pt": "Runa menor"
+   },
+   "art": "Lesser Desert Rune"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_11"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_13_1"
+   ],
+   "items": "Uncut Skill Gem (Level 4)"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_12"
+   ],
+   "items": "Uncut Support Gem"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_13_2"
+   ],
+   "items": "Artificer's Orb"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_14"
+   ],
+   "items": "Uncut Skill Gem (Level 5)"
+  },
+  {
+   "act": 1,
+   "areas": [
+    "g1_15"
+   ],
+   "items": "Orb of Alchemy"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_1"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_10_1"
+   ],
+   "items": "Uncut Spirit Gem (Level 5)"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_10_2"
+   ],
+   "items": "Uncut Support Gem (Level 2)"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_2"
+   ],
+   "items": "Artificer's Orb"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_3",
+    "g2_3a"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_4_1"
+   ],
+   "items": "Gemcutter's Prism"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_4_2"
+   ],
+   "items": "Orb of Alchemy"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_4_3"
+   ],
+   "items": "Lesser Jeweller's Orb"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_5_1"
+   ],
+   "items": "Regal Orb"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_5_2"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_6"
+   ],
+   "generic": {
+    "en": "Unique item",
+    "pt": "Item único"
+   }
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_7"
+   ],
+   "items": "Chance Shard"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_8"
+   ],
+   "generic": {
+    "en": "Lesser Rune",
+    "pt": "Runa menor"
+   },
+   "art": "Lesser Desert Rune"
+  },
+  {
+   "act": 2,
+   "areas": [
+    "g2_9_2"
+   ],
+   "items": "Gemcutter's Prism"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_1"
+   ],
+   "items": "Uncut Support Gem (Level 3)"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_3"
+   ],
+   "items": "Orb of Alchemy"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_4"
+   ],
+   "generic": {
+    "en": "Magic Ring",
+    "pt": "Anel mágico"
+   },
+   "art": "Ruby Ring"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_2_1"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_7"
+   ],
+   "generic": {
+    "en": "Rune",
+    "pt": "Runa"
+   },
+   "art": "Desert Rune"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_5"
+   ],
+   "items": "Uncut Skill Gem (Level 9)"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_6_1"
+   ],
+   "items": "Artificer's Orb"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_6_2"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_2_2"
+   ],
+   "items": "Uncut Spirit Gem (Level 10)"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_8"
+   ],
+   "items": "Uncut Support Gem (Level 3)"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_9"
+   ],
+   "generic": {
+    "en": "Unique item",
+    "pt": "Item único"
+   }
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_11"
+   ],
+   "items": "Vaal Orb"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_12"
+   ],
+   "items": "Uncut Spirit Gem (Level 11)"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_14"
+   ],
+   "generic": {
+    "en": "Random Jewel (can be Time-Lost)",
+    "pt": "Joia aleatória (pode ser Perdida no Tempo)"
+   },
+   "art": "Ruby"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_16"
+   ],
+   "items": "Uncut Skill Gem (Level 11)"
+  },
+  {
+   "act": 3,
+   "areas": [
+    "g3_17"
+   ],
+   "items": "Vaal Orb"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_2_1"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_2_2"
+   ],
+   "items": "Orb of Alchemy"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_1_1"
+   ],
+   "items": "Gemcutter's Prism"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_1_2"
+   ],
+   "items": "Uncut Support Gem (Level 4)"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_3_1"
+   ],
+   "items": "Artificer's Orb"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_3_2"
+   ],
+   "generic": {
+    "en": "Magic Charm",
+    "pt": "Patuá mágico"
+   },
+   "art": "Ruby Charm"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_5_1"
+   ],
+   "items": "Exalted Orb"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_5_2"
+   ],
+   "generic": {
+    "en": "Rune",
+    "pt": "Runa"
+   },
+   "art": "Desert Rune"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_7"
+   ],
+   "items": "Uncut Support Gem (Level 4)"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_4_1"
+   ],
+   "items": "Chaos Orb"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_8b",
+    "g4_8a"
+   ],
+   "items": "Uncut Skill Gem (Level 12)"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_10"
+   ],
+   "generic": {
+    "en": "Rare Amulet",
+    "pt": "Amuleto raro"
+   },
+   "art": "Amber Amulet"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_11_1b",
+    "g4_11_1a"
+   ],
+   "items": "Greater Jeweller's Orb"
+  },
+  {
+   "act": 4,
+   "areas": [
+    "g4_11_2"
+   ],
+   "items": "Uncut Spirit Gem (Level 12)"
+  }
+ ]
+}

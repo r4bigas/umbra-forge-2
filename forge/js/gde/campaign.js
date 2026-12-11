@@ -8,6 +8,7 @@ import * as C from './campaign-core.js';
 import { load, save } from './store.js';
 import { gi } from './icons.js';
 import { gameIcon, guideText, rewardLine } from './game-icons.js';
+import { copyText } from './clip.js';
 import { native } from '../native.js';
 import { t, getLang, uiLang, locale, gameName, localize, onLangChange } from '../i18n.js';
 import { layoutIndex, layoutsHTML, layoutsClick } from '../overlay/layouts.js';
@@ -50,6 +51,9 @@ const persist = () => save('campaign.v1', st);
 const saveCfg = () => save('campaign.cfg', cfg);
 const names = () => ({ gameName, pt: getLang() === 'pt', localize, en: uiLang() === 'en' });
 const areaName = (id) => (id ? gameName(data?.areas.get(id)?.name ?? id, 'areas') : '');
+// league mechanic reward lines (GdE 0.8.3): the step's area and side areas of its optionals
+const leagueNames = () => ({ ...names(), label: t('camp.league') });
+const leagueLines = (step) => (step ? C.leagueLinesOf(data?.league, step, leagueNames(), areaName) : []);
 export const actLabel = (act) => t('act.short', { n: act });
 const shortAct = (act) => ['I', 'II', 'III', 'IV', 'V', 'VI'][act - 1] ?? String(act);
 /** Last act with guide steps (4 until acts 5 and 6 get theirs). */
@@ -94,14 +98,19 @@ async function exportCsv(quiet) {
 }
 
 // ---------------------------------------------------------------- log events (GdE LogWatcherService)
-let firstAreaAt = 0; // when the character last entered the first area (Riverbank)
+let firstAreaAt = 0; // when a character last entered the first area (Riverbank) from outside Act 1
+let lastArea = '';
+// character switch after the selection screen (GdE 0.8.4): level-ups in a row of one name since the last login
+const pick = { afterLogin: false, name: '', times: 0 };
 function onLog(ev) {
   switch (ev.type) {
     case 'status': log.status = ev; break;
     case 'area':
       log.areaId = ev.areaId; log.areaLevel = ev.areaLevel; log.seed = ev.seed ?? null; log.atLogin = false;
       if (layoutsOpen) syncLayouts();
-      if (!ev.initial && ev.areaId === 'g1_1') firstAreaAt = Date.now(); // a new character's first minutes count
+      // a new character's first minutes count; coming back from Act 1 (town, death) or a hideout is the same one (GdE 0.8.4)
+      if (!ev.initial && ev.areaId === 'g1_1' && (!data || C.actOf(data.areas, lastArea) !== 1) && !/hideout/i.test(lastArea)) firstAreaAt = Date.now();
+      lastArea = ev.areaId;
       engine?.onArea(ev.areaId, !!ev.initial);
       if (!ev.initial && data) {
         const next = C.timerOnArea({ run: st.timer.run, currentAct: st.timer.currentAct, history: st.history }, cfg.timer, ev.areaId, data.areas, lastAct());
@@ -116,7 +125,10 @@ function onLog(ev) {
     case 'level': {
       // no character set: follow the first one seen and ignore party members; a new character (level ≤ 2) takes over
       // a remembered level never blocks a real one, even from another character (GdE 0.8.0)
-      if (!seeded && !characterSet && log.character && ev.character !== log.character && ev.level > 2 && !ev.initial) break;
+      // after the character screen, two level-ups in a row of another name are a real switch (GdE 0.8.4)
+      if (pick.afterLogin && !ev.initial) { pick.times = pick.name === ev.character ? pick.times + 1 : 1; pick.name = ev.character; }
+      if (!C.acceptLevel({ current: log.character, seeded, configured: characterSet, afterLogin: pick.afterLogin, timesSinceLogin: pick.times }, ev)) break;
+      if (!ev.initial) pick.afterLogin = false;
       seeded = false;
       log.character = ev.character; log.className = ev.className; log.level = ev.level;
       save('lastLevel', { character: ev.character, className: ev.className, level: ev.level }); // a failed write only forgets it
@@ -132,8 +144,14 @@ function onLog(ev) {
       }
       break;
     }
-    case 'death': if (!ev.initial && (seeded || !log.character || ev.character === log.character)) engine?.onDeath(); break;
-    case 'login': log.atLogin = true; engine?.onLogin(); break;
+    case 'death':
+      if (!ev.initial && (seeded || !log.character || ev.character === log.character)) {
+        engine?.onDeath();
+        const run = C.timerOnDeath(st.timer.run);
+        if (run !== st.timer.run) { st.timer.run = run; persist(); }
+      }
+      break;
+    case 'login': log.atLogin = true; pick.afterLogin = true; pick.name = ''; pick.times = 0; engine?.onLogin(); break;
   }
   changed();
 }
@@ -164,13 +182,15 @@ function snapshot() {
   const r = reason();
   // permanent bonuses of the step (GdE 0.6.6 HUD); on an optional area, only the ones of that area
   const bonuses = step ? C.bonusesOfStep(bonusStepList(), step.id).filter((b) => !focus || b.area === here) : [];
+  // extra line on top of the usual optionals: the step's area, or the optional side area being played (GdE 0.8.3)
+  const leagueInfo = cfg.guide.showOptionals ? C.leagueOf(data.league, focus ? here : step?.area, leagueNames()) : undefined;
   return {
     bonuses: bonuses.map((b) => ({ title: b.title, where: bonusPlace(b, focus && here ? areaName(here) : areaName(step?.area)) })),
     actLabel: step ? actLabel(step.act) : '',
     areaName: focus && here ? areaName(here) : step ? areaName(step.area) : t('cmp.x.hudWaiting'),
     stepTitle: focusInfo ? focusInfo.text : step ? localize(step.title) : '',
     stepKind: focus ? 'optional' : step?.kind ?? 'quest',
-    optionals: focus || !cfg.guide.showOptionals ? [] : (step?.optionals ?? []).map((o) => C.optionalOf(o, nm)),
+    optionals: [...(leagueInfo ? [{ ...leagueInfo, league: true }] : []), ...(focus || !cfg.guide.showOptionals ? [] : (step?.optionals ?? []).map((o) => C.optionalOf(o, nm)))],
     rewards: focusInfo ? (focusInfo.reward.length ? [{ items: focusInfo.reward }] : []) : (step?.rewards ?? []).map((x) => C.questReward(x, nm)).filter((x) => x.items.length),
     destination: !focus && step?.target ? areaName(step.target) : '',
     optionalFocus: !!focus,
@@ -246,9 +266,9 @@ export async function startCampaign(c) {
   ctx = c;
   try {
     const get = (p) => fetch('../assets/gde/' + p).then((r) => r.json());
-    const [guide, areas, bonuses, guideEn, bonusesEn] = await Promise.all([get('guide.json'), get('areas.json'), get('campaign-bonuses.json').catch(() => ({ bonuses: [] })),
-      get('en/guide.json').catch(() => ({})), get('en/campaign-bonuses.json').catch(() => [])]);
-    data = { all: C.flatten(guide), areas: C.areaMap(areas.areas), bonuses: bonuses.bonuses ?? [] };
+    const [guide, areas, bonuses, guideEn, bonusesEn, league] = await Promise.all([get('guide.json'), get('areas.json'), get('campaign-bonuses.json').catch(() => ({ bonuses: [] })),
+      get('en/guide.json').catch(() => ({})), get('en/campaign-bonuses.json').catch(() => []), get('league-rewards.json').catch(() => ({ rewards: [] }))]);
+    data = { all: C.flatten(guide), areas: C.areaMap(areas.areas), bonuses: bonuses.bonuses ?? [], league: league.rewards ?? [] };
     english = { guide: guideEn, bonuses: Array.isArray(bonusesEn) && bonusesEn.length === data.bonuses.length ? bonusesEn : null,
       pt: { steps: data.all.map((x) => ({ title: x.title, notes: x.notes })), bonuses: data.bonuses.map((b) => ({ ...b })) } };
     applyGuideLang();
@@ -341,10 +361,8 @@ function progressView() {
       ${stepBonuses(step)}
       ${rws.length ? `<div class="cp-blk"><span class="k">${gi('gift', 15)} ${t('camp.rewardHere')}</span>${rws.map((r) => `<div>${rewardLine(r.from, r.items, 22)}</div>`).join('')}</div>` : ''}
       ${C.stepIsTown(step) ? `<div class="cp-blk"><span class="k">${gi('bag', 15)} ${t('camp.vendor')}</span><span class="v">${t('camp.vendorFavs', { n: favCount() })} · <button type="button" class="linkish" data-act="regex">${t('cmp.x.openRegex')} →</button></span></div>` : ''}
-      ${cfg.guide.showOptionals && step.optionals?.length ? `<div class="cp-blk"><span class="k">${gi('plus', 15)} ${t('camp.optionals')}</span><ul class="cp-opts">${step.optionals.map((o) => {
-        const op = C.optionalOf(o, names());
-        return `<li>${guideText(op.text)}${op.reward.length ? ` <span class="opt-rw">${rewardLine('', op.reward, 20)}</span>` : ''}</li>`;
-      }).join('')}</ul></div>` : ''}
+      ${cfg.guide.showOptionals && (step.optionals?.length || leagueLines(step).length) ? `<div class="cp-blk"><span class="k">${gi('plus', 15)} ${t('camp.optionals')}</span><ul class="cp-opts">${[...leagueLines(step), ...(step.optionals ?? []).map((o) => C.optionalOf(o, names()))].map((op) =>
+        `<li>${guideText(op.text)}${op.reward.length ? ` <span class="opt-rw">${rewardLine('', op.reward, 20)}</span>` : ''}</li>`).join('')}</ul></div>` : ''}
       ${(step.notes?.length ?? 0) > 1 ? `<ul class="cp-notes">${step.notes.slice(1).map((n) => `<li>${G(n)}</li>`).join('')}</ul>` : ''}
       ${layoutsBlock(step)}
       ${step.target ? `<div class="cp-blk next"><span class="k">${t('campaign.nextDestination')}</span><span class="cp-dest">${esc(areaName(step.target))} →</span></div>` : ''}
@@ -431,6 +449,22 @@ function rewardsView() {
     ${list || `<p class="muted">${t('camp.searchNone')}</p>`}`;
 }
 
+/** Run summary for Discord (GdE 0.8.4): character, progress, time per act, deaths and permanent bonuses. */
+function summaryMarkdown() {
+  const steps = engine.steps();
+  const finished = engine.finished();
+  const curIndex = engine.index() + (finished ? 1 : 0);
+  const rows = C.perfRows(steps, curIndex, engine.acts(), engine.currentAct(), st.timer.run, C.bestRun(st.history));
+  const perm = C.permanent(data.all, data.bonuses, finished ? null : engine.current()?.id);
+  const bonuses = C.BONUS_CATS.flatMap((c) => perm.groups[c] ?? []).map((x) => ({ title: x.b.title, where: localize(x.b.where ?? ''), done: finished || x.done }));
+  return C.campaignMarkdown({
+    character: st.timer.run?.character || log.character || '', className: log.className ? gameName(log.className, 'classes') : '', level: log.level,
+    area: areaName(log.areaId), finished: !!st.timer.run?.finished || finished, totalTime: C.formatSeconds(C.totalSeconds(st.timer.run)),
+    deaths: st.timer.run?.deaths ?? 0, stepsDone: Math.min(curIndex, steps.length), stepsTotal: steps.length,
+    acts: rows.map((a) => ({ ...a, label: actLabel(a.act) })), bonuses,
+  }, t);
+}
+
 function perfView() {
   const steps = engine.steps();
   const best = C.bestRun(st.history);
@@ -446,6 +480,7 @@ function perfView() {
       <div class="panel"><span>${t('camp.totalTime')}</span><b data-live="total">${C.formatSeconds(C.totalSeconds(st.timer.run))}</b></div>
       <div class="panel"><span>${t('camp.actTime')}</span><b data-live="act">${C.formatSeconds(C.actSeconds(st.timer.run, st.timer.currentAct, lastAct()))}</b></div>
       <div class="panel"><span>${best ? t('camp.bestRun') : t('camp.progress')}</span><b>${best ? C.formatSeconds(C.totalSeconds(best)) : pct.toFixed(0) + '%'}</b></div>
+      ${st.timer.run ? `<div class="panel"><span>${t('timer.md.deaths')}</span><b>${st.timer.run.deaths ?? 0}</b></div>` : ''}
       ${od != null ? `<div class="panel"><span>${t('camp.compare')}</span><b class="${od < 0 ? 'good' : 'bad'}">${C.signed(od)}</b></div>` : ''}
     </section>
     <div class="cp-tact">
@@ -453,7 +488,8 @@ function perfView() {
       ${s === 'idle' || s === 'finished' ? `<button type="button" class="btn sm" data-act="timer-start">${gi('play', 16)} ${t('timer.start')}</button>`
         : `<button type="button" class="btn sm" data-act="timer-pause">${gi(st.timer.manualPause ? 'play' : 'pause', 16)} ${t(st.timer.manualPause ? 'timer.resume' : 'timer.pause')}</button>`}
       <button type="button" class="btn sm danger-ghost" data-act="timer-reset" ${st.timer.run ? '' : 'disabled'}>${gi('reset', 16)} ${t('timer.reset')}</button>
-      <button type="button" class="btn sm" data-act="csv">${gi('download', 16)} ${t('timer.exportCsv')}</button>
+      <button type="button" class="btn sm" data-act="csv" title="${esc(t('timer.exportCsvHint'))}">${gi('download', 16)} ${t('timer.exportCsv')}</button>
+      <button type="button" class="btn sm" data-act="summary" title="${esc(t('timer.copySummaryHint'))}">${gi('copy', 16)} ${t('timer.copySummary')}</button>
       ${native.full() ? `<button type="button" class="btn sm ghost" data-act="folder" title="${esc(t('timer.openFolder'))}" aria-label="${esc(t('timer.openFolder'))}">${gi('folder', 16)}</button>` : ''}
     </div>
     <table class="cp-perf"><thead><tr><th>${t('camp.col.act')}</th><th class="w">${t('camp.col.progress')}</th><th>${t('camp.col.current')}</th><th>${t('camp.col.record')}</th><th>${t('camp.col.diff')}</th></tr></thead>
@@ -556,6 +592,7 @@ function onClick(e) {
     case 'timer-pause': togglePause(); return;
     case 'timer-reset': if (confirm(t('timer.resetConfirm'))) resetTimer(); return;
     case 'csv': exportCsv(false); return;
+    case 'summary': copyText(summaryMarkdown(), ctx?.toast).then((ok) => { if (ok) ctx?.toast(t('timer.summaryCopied')); }); return;
     case 'folder': native.call('open_exports').catch(() => {}); return;
     case 'hud-pos': native.call('overlay_reset').then(() => ctx?.toast(t('nat.saved'))).catch(() => {}); return;
     default: return;

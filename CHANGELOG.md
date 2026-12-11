@@ -15,12 +15,22 @@ Path of Exile 2 1.0: motor e árvore do Path of Building 2 0.25, mais dados e co
   e joias), escolhidas por categoria. Regras da 1.0: o Fracturing Orb não conta nem fratura modificadores profanados, o
   Flux troca uma resistência só, joias aceitam 2 prefixos e 2 sufixos, e bases como Dusk Ring ou Twisted Amulet mudam
   o limite de prefixos e sufixos. O botão "+" na lista de modificadores coloca um modificador direto no item.
-- Consulta de preço: os escudos da 1.0 (Tower Shields, Crest Shields, Targes) são reconhecidos.
+- Consulta de preço: os escudos da 1.0 (Tower Shields, Crest Shields, Targes) são reconhecidos. O mesmo atributo em
+  dois mods (por exemplo vida no prefixo e num mod fraturado) vira um filtro só, com a soma. Reconhece mais itens:
+  textos com "reduced"/"less", "an additional Arrow", números fixos ("per 10 Strength"), "Grants Skill" (agora um mod
+  de skill, que não vem marcado nos únicos), mods de relíquias e gemas brutas com o nível no nome. Com o jogo em
+  português, "1 flecha adicional" e o nome de itens mágicos também são entendidos.
 - Integração com o jogo: com o jogo em português (e outros idiomas), o app acompanha o nível e as mortes. Uma mensagem
-  de chat que copia o texto do jogo não conta mais como subida de nível, morte ou troca de área.
+  de chat que copia o texto do jogo não conta mais como subida de nível, morte ou troca de área. Depois da tela de
+  seleção de personagem, um colega de grupo que sobe de nível não toma o lugar do seu personagem.
 - Guias: novo guia "Divines no começo da liga" (ChibaTTV) e guias de endgame e farm atualizados para a 1.0
   (Forgemaster's Bench, pontos do Atlas, Expedition).
-- Campanha: dados de missões e bônus atualizados.
+- Campanha: dados de missões e bônus atualizados. Cada área mostra a recompensa da mecânica da liga, no guia e no HUD.
+  O guia termina sozinho ao chegar no endgame, pula opcionais quando você segue direto pela rota e retoma no lugar
+  certo quando uma etapa deixa de existir. O cronômetro conta as mortes da run e recomeça quando você recria o
+  personagem com o mesmo nome. Desempenho: mortes da run e "Copiar resumo", um texto pronto para colar no Discord.
+- Regex: escudos da 1.0 (Tower, Crest e Targes) no vendedor; Bestas e Talismãs não pegam mais os escudos novos. Em
+  Bases de itens, "Todos os equipamentos" deixa marcar mods de qualquer equipamento.
 
 ## 0.8.0 (2026-12-07)
 
